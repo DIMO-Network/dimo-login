@@ -36,6 +36,12 @@ import { VehicleSkeleton } from '../VehicleList';
 import { AddCar } from './AddCar';
 import { CarList, shortDid } from './CarList';
 import { ManageCar } from './ManageCar';
+import {
+  clearSharedCars,
+  readSharedCars,
+  saveSharedCars,
+  shareProgressKey,
+} from './shareProgress';
 import { useCarSession } from './useCarSession';
 
 /**
@@ -48,7 +54,9 @@ import { useCarSession } from './useCarSession';
  * the login returns to it as a v1 share does. Cancel after a share that
  * stopped partway answers with the cars it shared. Every car action here and
  * in the screens below runs useCarSession first, and stops quietly when that
- * sends the person to sign in.
+ * sends the person to sign in; the cars shared before then are kept for the
+ * screen that comes back (shareProgress), so they're neither shared twice nor
+ * left out of the answer.
  * Redirect URIs aren't checked against the app DID until phase 3 (only their
  * scheme is, DevCredentialsContext), so the share result is all that goes
  * there: never a token or a code (the sign-in made none, signInSteps).
@@ -57,8 +65,16 @@ export const ShareRequest: React.FC = () => {
   const t = useT();
   const hintId = useId();
   const { user } = useAuthContext();
-  const { clientId, redirectUri, utm, grantee, abilities, permissions, expirationDate } =
-    useDevCredentials<VehicleManagerMandatoryParams>();
+  const {
+    clientId,
+    redirectUri,
+    utm,
+    grantee,
+    abilities,
+    permissions,
+    expirationDate,
+    dimoState,
+  } = useDevCredentials<VehicleManagerMandatoryParams>();
   const { setUiState, setBusy } = useUIManager();
   const ready = useCarSession();
   const person = user as V2User;
@@ -72,6 +88,13 @@ export const ShareRequest: React.FC = () => {
   // The app exchanging a grant to itself is the caller, and dauth refuses a
   // client assertion naming the caller: such a grant names no client.
   const client = to === String(clientId) ? undefined : String(clientId);
+  const progressKey = shareProgressKey({
+    dimoState,
+    clientId,
+    redirectUri,
+    to,
+    abilities: 'abilities' in request ? request.abilities : [],
+  });
 
   const [cars, setCars] = useState<CarEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -79,8 +102,11 @@ export const ShareRequest: React.FC = () => {
   const [managing, setManaging] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
-  // Cars a share that stopped partway granted: not shared again, still reported.
-  const [sharedBefore, setSharedBefore] = useState<SharedCar[]>([]);
+  // Cars a share that stopped partway granted: not shared again, still
+  // reported, and kept until the request is answered (shareProgress).
+  const [sharedBefore, setSharedBefore] = useState<SharedCar[]>(() =>
+    readSharedCars(progressKey),
+  );
   // Embedded, the page stays once the app has its answer.
   const [done, setDone] = useState(false);
 
@@ -133,13 +159,20 @@ export const ShareRequest: React.FC = () => {
 
   const handleShare = async () => {
     if (!('abilities' in request) || !selected.length) return;
+    // A car shared before (on this screen, or before the code step) isn't shared again.
+    const toShare = selected.filter((car) => !sharedBefore.some((s) => s.car === car));
+    if (!toShare.length) {
+      setSelected([]);
+      answer(sharedBefore);
+      return;
+    }
     setShareFailed(false);
     setSharing(true);
     setBusy(true);
     try {
       if (!(await ready())) return;
       const granted = await shareCars(person, {
-        cars: selected,
+        cars: toShare,
         to,
         abilities: request.abilities,
         ...(!end.noEnd && { validTo: end.date }),
@@ -154,7 +187,9 @@ export const ShareRequest: React.FC = () => {
       captureException(error);
       const granted = error instanceof ShareCarsError ? error.shared : [];
       if (granted.length) {
-        setSharedBefore((before) => [...before, ...granted]);
+        const shared = [...sharedBefore, ...granted];
+        setSharedBefore(shared);
+        saveSharedCars(progressKey, shared);
         setSelected((current) =>
           current.filter((did) => !granted.some(({ car }) => car === did)),
         );
@@ -168,6 +203,7 @@ export const ShareRequest: React.FC = () => {
 
   // The app hears which cars were shared and their grants, as a v1 share answers.
   const answer = (shared: SharedCar[]) => {
+    clearSharedCars(progressKey);
     const sharedVehicles = shared.map(({ car }) => car);
     const grants = shared.map(({ uri }) => uri);
     sendMessageToReferrer(
@@ -183,10 +219,14 @@ export const ShareRequest: React.FC = () => {
   };
 
   // Cars a share that stopped partway granted stay shared, so the app hears of them.
-  const handleCancel = () =>
-    sharedBefore.length
-      ? answer(sharedBefore)
-      : sendErrorToParent('User cancelled vehicle sharing', redirectUri, utm, setUiState);
+  const handleCancel = () => {
+    if (sharedBefore.length) {
+      answer(sharedBefore);
+      return;
+    }
+    clearSharedCars(progressKey);
+    sendErrorToParent('User cancelled vehicle sharing', redirectUri, utm, setUiState);
+  };
 
   // A refused v1 permission is named by its label, an ability as sent.
   const refusedName = (name: string) =>

@@ -77,6 +77,7 @@ const UNFINISHED = 'did:dimo:unfinishedunfinishedunfin';
 const END = new Date('2027-06-01T00:00:00Z');
 
 beforeEach(() => {
+  sessionStorage.clear();
   mockValidateSession.mockResolvedValue(true);
   vi.mocked(emailSessionForCars).mockResolvedValue(true);
   Object.keys(mockCreds).forEach((key) => delete mockCreds[key]);
@@ -487,5 +488,131 @@ describe('the session check', () => {
 
     await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(2));
     expect(loadCars).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The code step (an email session without the time a car call needs) unmounts
+// the screen; the cars a share granted before it must neither be shared again
+// nor left out of the answer by the screen that comes back after the code.
+describe('a share that stopped partway, across the code step', () => {
+  const stopThenCodeStep = async () => {
+    Object.assign(mockCreds, { permissions: '1', dimoState: 'state-1' });
+    vi.mocked(shareCars).mockRejectedValueOnce(
+      new ShareCarsError(
+        [{ car: CAR, uri: 'at://x/y/1', pending: false }],
+        new Error('down'),
+      ),
+    );
+    const view = render(<ShareRequest />);
+    await choose(CAR);
+    await choose(OTHER);
+    fireEvent.click(screen.getByRole('button', { name: 'Share 2 vehicles' }));
+    await screen.findByRole('alert');
+    vi.mocked(emailSessionForCars).mockResolvedValue(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(mockUi.setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT),
+    );
+    view.unmount();
+    vi.mocked(emailSessionForCars).mockResolvedValue(true);
+  };
+
+  it('Cancel on the screen after the code answers with the earlier grants', async () => {
+    await stopThenCodeStep();
+    render(<ShareRequest />);
+    await screen.findByText(shortDid(CAR));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(sendErrorToParent).not.toHaveBeenCalled();
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+      sharedVehicles: CAR,
+      grants: 'at://x/y/1',
+    });
+  });
+
+  it('shares only the cars not shared before, answers with all, and keeps nothing after', async () => {
+    await stopThenCodeStep();
+    const view = render(<ShareRequest />);
+    await choose(CAR);
+    await choose(OTHER);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share 2 vehicles' }));
+
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(vi.mocked(shareCars).mock.calls.map(([, req]) => req.cars)).toEqual([
+      [CAR, OTHER],
+      [OTHER],
+    ]);
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+      sharedVehicles: `${CAR},${OTHER}`,
+      grants: `at://x/y/1,${grantOf(OTHER)}`,
+    });
+    expect(sessionStorage.length).toBe(0);
+
+    // Answered: a screen for the same request starts from nothing.
+    view.unmount();
+    render(<ShareRequest />);
+    await screen.findByText(shortDid(CAR));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(sendErrorToParent).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers at once when every car chosen was shared before', async () => {
+    await stopThenCodeStep();
+    render(<ShareRequest />);
+    await choose(CAR);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+      sharedVehicles: CAR,
+      grants: 'at://x/y/1',
+    });
+    expect(shareCars).toHaveBeenCalledTimes(1);
+  });
+
+  it('is kept for that request only', async () => {
+    await stopThenCodeStep();
+    mockCreds.dimoState = 'state-2';
+    render(<ShareRequest />);
+    await screen.findByText(shortDid(CAR));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(sendErrorToParent).toHaveBeenCalledTimes(1);
+    expect(backToThirdParty).not.toHaveBeenCalled();
+  });
+
+  it('is kept for the screen alone where storage is blocked', async () => {
+    const blocked = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+    const spies = (['getItem', 'setItem', 'removeItem'] as const).map((method) =>
+      vi.spyOn(Storage.prototype, method).mockImplementation(blocked),
+    );
+    try {
+      Object.assign(mockCreds, { permissions: '1' });
+      vi.mocked(shareCars).mockRejectedValueOnce(
+        new ShareCarsError(
+          [{ car: CAR, uri: 'at://x/y/1', pending: false }],
+          new Error('down'),
+        ),
+      );
+      render(<ShareRequest />);
+      await choose(CAR);
+      await choose(OTHER);
+      fireEvent.click(screen.getByRole('button', { name: 'Share 2 vehicles' }));
+      await screen.findByRole('alert');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+        sharedVehicles: CAR,
+        grants: 'at://x/y/1',
+      });
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
   });
 });
