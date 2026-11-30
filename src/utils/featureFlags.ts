@@ -33,3 +33,15 @@ export const signUpProofEnabled = () => process.env.REACT_APP_SIGN_UP_PROOF === 
  */
 export const accountsV2SendsEnabled = () =>
   process.env.REACT_APP_ACCOUNTS_V2_SENDS === 'true';
+
+/**
+ * Cars and sharing on the org host (accounts v2, phase 1): the person's own
+ * repository, cars as did:dimo DIDs, and share requests from an app DID. Dev
+ * only: it needs v2 sessions and REACT_APP_ORG_HOST_URL, and stays off in
+ * prod, since an app DID's redirect URIs aren't checked until phase 3.
+ */
+export const v2CarsEnabled = () =>
+  process.env.REACT_APP_V2_CARS === 'true' &&
+  accountsV2SendsEnabled() &&
+  process.env.REACT_APP_ENVIRONMENT !== 'prod' &&
+  !!process.env.REACT_APP_ORG_HOST_URL?.trim();

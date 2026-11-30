@@ -1,0 +1,92 @@
+/* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+
+vi.mock('../../../../services/v2/cars', () => ({ carAccess: vi.fn(), revoke: vi.fn() }));
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+
+import { carAccess, revoke } from '../../../../services/v2/cars';
+import { ManageCar } from '../ManageCar';
+
+const USER = { subOrganizationId: 'sub-jun' };
+const PERSON = 'did:dimo:personpersonpersonperson';
+const CAR = 'did:dimo:carcarcarcarcarcarcarcarca';
+const APP = 'did:dimo:appappappappappappappapp';
+const PARTNER = 'did:dimo:partnerpartnerpartnerpa';
+const OWN = `at://${PERSON}/network.dimo.delegation/3kabc`;
+const BELOW = `at://${APP}/network.dimo.delegation/3kdef`;
+
+const grant = {
+  to: APP,
+  from: PERSON,
+  abilities: ['telemetry:read', 'location:precise'],
+  uri: OWN,
+  revocable: true,
+};
+const redelegated = {
+  to: PARTNER,
+  from: APP,
+  abilities: ['telemetry:read'],
+  uri: BELOW,
+  revocable: false,
+};
+
+it('lists who can reach the car and what they can read', async () => {
+  vi.mocked(carAccess).mockResolvedValue([grant, redelegated]);
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  const app = (await screen.findByText(APP)).closest('li')!;
+  expect(within(app).getByText('Vehicle data and Precise location')).toBeInTheDocument();
+  expect(within(app).getByRole('button', { name: 'Stop sharing' })).toBeInTheDocument();
+  const partner = screen.getByText(PARTNER).closest('li')!;
+  expect(within(partner).queryByRole('button')).not.toBeInTheDocument();
+  expect(carAccess).toHaveBeenCalledWith(USER, CAR);
+});
+
+it('revokes a grant and reads the access again', async () => {
+  vi.mocked(carAccess).mockResolvedValueOnce([grant]).mockResolvedValueOnce([]);
+  vi.mocked(revoke).mockResolvedValue(undefined);
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  expect(revoke).toHaveBeenCalledWith(USER, OWN);
+  expect(carAccess).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the grant and says so when revoking fails', async () => {
+  vi.mocked(carAccess).mockResolvedValue([grant]);
+  vi.mocked(revoke).mockRejectedValue(new Error('org host down'));
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t change sharing');
+  expect(screen.getByText(APP)).toBeInTheDocument();
+  expect(carAccess).toHaveBeenCalledTimes(1);
+});
+
+it('offers to try again when the access could not be read', async () => {
+  vi.mocked(carAccess)
+    .mockRejectedValueOnce(new Error('org host down'))
+    .mockResolvedValueOnce([grant]);
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Couldn’t load who has access',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByText(APP)).toBeInTheDocument();
+});
+
+it('goes back', async () => {
+  vi.mocked(carAccess).mockResolvedValue([]);
+  const onBack = vi.fn();
+  render(<ManageCar user={USER} car={CAR} onBack={onBack} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(onBack).toHaveBeenCalled();
+  await waitFor(() => expect(carAccess).toHaveBeenCalled());
+});

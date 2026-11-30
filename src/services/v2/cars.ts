@@ -1,0 +1,262 @@
+/**
+ * cars.ts
+ *
+ * Cars and sharing on the org host (REACT_APP_V2_CARS, design 4.6): the
+ * person's own DID is the repository, a car is a did:dimo DID whose custody
+ * key sits in the person's Turnkey sub-org, and a share is a delegation
+ * record. Built from accounts v2's pieces (accountsV2.ts): its dauth session
+ * names the person, and the wallet and the custody keys sign with the same
+ * Turnkey session stamper, so nothing shows an extra prompt. Org host sessions
+ * and the DPoP key stay in module memory. Loaded with the v2 car screens only.
+ */
+import {
+  type AccessEntry,
+  addCar as sdkAddCar,
+  carAccess as sdkCarAccess,
+  type CarEntry,
+  type CarsContext,
+  DirectoryClient,
+  finishCar as sdkFinishCar,
+  listCars,
+  normalizeUrl,
+  openRepository,
+  OrgHostClient,
+  type OrgHostSessions,
+  type ReadAbility,
+  revokeShare,
+  type Scope,
+  type Session,
+  shareCar,
+  signIn,
+  TurnkeyCarCustody,
+  TurnkeyWalletSigner,
+  turnkeyWalletDidKey,
+} from '@dimo-network/transactions/accounts';
+import type { ApiKeyStamper } from '@turnkey/api-key-stamper';
+import { TurnkeyClient } from '@turnkey/http';
+
+import { v2CarsEnabled } from '../../utils/featureFlags';
+import { getSessionStamper } from '../sessionStamper';
+import { getKernelSigner } from '../turnkeyService';
+import { ensureV2Session, v2Config, type V2Unavailable, type V2User } from './accountsV2';
+
+export type { CarEntry, ReadAbility };
+
+/** A session is signed in again once it has less than this left. */
+const SESSION_MARGIN_MS = 20_000;
+
+/** Why the person's cars can't be reached: the flag, or why v2 can't serve the account. */
+export class CarsUnavailableError extends Error {
+  readonly reason: 'flag_off' | V2Unavailable['reason'];
+  constructor(reason: CarsUnavailableError['reason']) {
+    super(`Cars are unavailable (${reason})`);
+    this.name = 'CarsUnavailableError';
+    this.reason = reason;
+  }
+}
+
+/**
+ * The org host, as REACT_APP_ORG_HOST_URL names it, without surrounding space
+ * or trailing slashes: the DID's dimo_org_host and the host's own audience are
+ * compared as exact strings, so `https://host/` would read as another host.
+ */
+export const orgHostUrl = (): string => {
+  const url = normalizeUrl(process.env.REACT_APP_ORG_HOST_URL?.trim() ?? '');
+  if (!url) throw new CarsUnavailableError('config_missing');
+  return url;
+};
+
+/**
+ * Org host sessions for the person, one per scope, signed in by the wallet
+ * with the org host as the audience. A session is used until it has 20 s left
+ * by the device clock, which is the clock signIn set expiresAt by; `fresh`
+ * (after the host said the token expired) always signs in again. A failed
+ * sign-in isn't kept.
+ */
+const orgHostSessions = (sign: (scope: Scope) => Promise<Session>): OrgHostSessions => {
+  const sessions = new Map<Scope, Promise<Session>>();
+  return async (scope, opts) => {
+    const cached = sessions.get(scope);
+    if (cached && !opts?.fresh) {
+      const session = await cached.catch(() => undefined);
+      if (session && session.expiresAt.getTime() - SESSION_MARGIN_MS > Date.now()) {
+        return session;
+      }
+    }
+    const signing = sign(scope);
+    sessions.set(scope, signing);
+    signing.catch(() => {
+      if (sessions.get(scope) === signing) sessions.delete(scope);
+    });
+    return signing;
+  };
+};
+
+// The context, for one account, its DID and the Turnkey session that signs.
+let cached: { key: string; stamper: ApiKeyStamper; ctx: Promise<CarsContext> } | null =
+  null;
+// Contexts whose repository is open (design 4.1), so it's opened once each.
+const opened = new WeakMap<CarsContext, Promise<unknown>>();
+
+const buildContext = async (
+  user: V2User & { walletAddress: `0x${string}` },
+  person: string,
+  dpopKey: Session['dpopKey'],
+  stamper: ApiKeyStamper,
+): Promise<CarsContext> => {
+  const cfg = v2Config();
+  const url = orgHostUrl();
+  const { subOrganizationId: organizationId, walletAddress } = user;
+  const client = new TurnkeyClient(
+    { baseUrl: getKernelSigner().config.turnkeyApiBaseUrl },
+    stamper,
+  );
+  const wallet = new TurnkeyWalletSigner({
+    client,
+    organizationId,
+    walletAddress,
+    didKey: await turnkeyWalletDidKey(client, organizationId, walletAddress),
+  });
+  const sessions = orgHostSessions((scope) =>
+    signIn(cfg, {
+      did: person,
+      signer: wallet,
+      fragment: 'wallet',
+      scope: [scope],
+      audience: [url],
+      dpopKey,
+    }),
+  );
+  return {
+    person,
+    wallet,
+    directory: new DirectoryClient(cfg.directoryUrl),
+    orgHost: new OrgHostClient({ url, sessions }),
+    orgHostUrl: url,
+    custody: new TurnkeyCarCustody({ client, organizationId }),
+  };
+};
+
+/**
+ * What the SDK's car flows need for the signed-in account: its person DID
+ * (from the accounts v2 session, claimed first if need be), the wallet that
+ * signs its DID updates, the directory, the org host and the car custody.
+ * Reused for the same account and Turnkey session. Throws
+ * CarsUnavailableError with the flag off or when v2 can't serve the account.
+ */
+export const carsContext = async (user: V2User): Promise<CarsContext> => {
+  if (!v2CarsEnabled()) throw new CarsUnavailableError('flag_off');
+  const ready = await ensureV2Session(user);
+  if (ready.kind !== 'ready') {
+    // Signed out, or v2 can't serve the account now: drop what it signed in with.
+    cached = null;
+    throw new CarsUnavailableError(ready.reason);
+  }
+  const stamper = getSessionStamper();
+  const { walletAddress } = user;
+  if (!stamper) throw new CarsUnavailableError('no_session');
+  if (!walletAddress) throw new CarsUnavailableError('address_mismatch');
+
+  const { did, dpopKey } = ready.session;
+  const key = `${user.subOrganizationId} ${walletAddress.toLowerCase()} ${did}`;
+  if (cached?.key === key && cached.stamper === stamper) return cached.ctx;
+  const ctx = buildContext({ ...user, walletAddress }, did, dpopKey, stamper);
+  const entry = { key, stamper, ctx };
+  cached = entry;
+  ctx.catch(() => {
+    if (cached === entry) cached = null;
+  });
+  return ctx;
+};
+
+/** The context, with the person's repository open: opened on first use, again after a failure. */
+const openContext = async (user: V2User): Promise<CarsContext> => {
+  const ctx = await carsContext(user);
+  let opening = opened.get(ctx);
+  if (!opening) {
+    opening = openRepository(ctx);
+    opened.set(ctx, opening);
+    opening.catch(() => {
+      if (opened.get(ctx) === opening) opened.delete(ctx);
+    });
+  }
+  await opening;
+  return ctx;
+};
+
+/** The person's cars. The first visit opens their repository on the org host. */
+export const loadCars = async (user: V2User): Promise<CarEntry[]> =>
+  listCars(await openContext(user));
+
+/** Adds a car. `finished: false` when its DID wasn't submitted: finishCar does that. */
+export const addCar = async (user: V2User): Promise<CarEntry> =>
+  sdkAddCar(await openContext(user));
+
+/** Submits the DID of a car added without one. */
+export const finishCar = async (user: V2User, car: string): Promise<void> =>
+  sdkFinishCar(await openContext(user), car);
+
+/** Who can reach a car now; only the person's own grants can be revoked here. */
+export type CarAccessEntry = AccessEntry & { revocable: boolean };
+
+export const carAccess = async (user: V2User, car: string): Promise<CarAccessEntry[]> => {
+  const ctx = await openContext(user);
+  const own = `at://${ctx.person}/network.dimo.delegation/`;
+  return (await sdkCarAccess(ctx, car)).map((entry) => ({
+    ...entry,
+    revocable: entry.uri.startsWith(own),
+  }));
+};
+
+/** Revokes one of the person's grants by its URI. */
+export const revoke = async (user: V2User, uri: string): Promise<void> =>
+  revokeShare(await openContext(user), uri);
+
+export type ShareCarsRequest = {
+  cars: string[];
+  to: string;
+  abilities: ReadAbility[];
+  validTo?: Date;
+  /** The app the grant is limited to (its client allowlist). */
+  client?: string;
+};
+
+export type SharedCar = { car: string; uri: string; pending: boolean };
+
+/** shareCars stopped at `cause`: `shared` are the cars it granted before. */
+export class ShareCarsError extends Error {
+  readonly shared: SharedCar[];
+  constructor(shared: SharedCar[], cause: unknown) {
+    super('Sharing stopped partway', { cause });
+    this.name = 'ShareCarsError';
+    this.shared = shared;
+  }
+}
+
+/**
+ * Grants `to` the abilities on each car, one delegation per car, in order. It
+ * stops at the first failure with ShareCarsError, whose `shared` are the cars
+ * granted before it: they stay shared, so they mustn't be shared again.
+ */
+export const shareCars = async (
+  user: V2User,
+  { cars, to, abilities, validTo, client }: ShareCarsRequest,
+): Promise<SharedCar[]> => {
+  const ctx = await openContext(user);
+  const shared: SharedCar[] = [];
+  for (const car of cars) {
+    try {
+      const { uri, pending } = await shareCar(ctx, {
+        vehicle: car,
+        to,
+        abilities,
+        ...(validTo && { validTo }),
+        ...(client && { clients: [client] }),
+      });
+      shared.push({ car, uri, pending });
+    } catch (error) {
+      throw new ShareCarsError(shared, error);
+    }
+  }
+  return shared;
+};

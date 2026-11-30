@@ -71,4 +71,10 @@ describe('filterMessageParams', () => {
       responseMode: 'fragment',
     });
   });
+
+  it("lets a v2 share request's grantee and abilities through", () => {
+    expect(
+      filterMessageParams({ grantee: 'did:dimo:a', abilities: 'raw:read', evil: 1 }),
+    ).toEqual({ grantee: 'did:dimo:a', abilities: 'raw:read' });
+  });
 });

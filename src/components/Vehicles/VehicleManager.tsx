@@ -2,12 +2,23 @@ import React, { useEffect } from 'react';
 
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
+import { lazyScreen } from '../../screens';
 import { VehicleManagerMandatoryParams } from '../../types/params';
+import { v2CarsEnabled } from '../../utils/featureFlags';
 import SelectVehicles from './SelectVehicles';
 
-/** The share-vehicles flow's entry: the request, then the vehicle list. */
+// The v2 share screen and the accounts SDK it reaches load only when shown.
+const ShareRequest = lazyScreen(() =>
+  import('./v2/ShareRequest').then((m) => ({ default: m.ShareRequest })),
+);
+
+/**
+ * The share-vehicles flow's entry: the request, then the vehicle list. With
+ * REACT_APP_V2_CARS on, a request whose clientId is an app DID shares cars on
+ * the org host instead (ShareRequest).
+ */
 export const VehicleManager: React.FC = () => {
-  const { permissionTemplateId, permissions } =
+  const { clientId, permissionTemplateId, permissions } =
     useDevCredentials<VehicleManagerMandatoryParams>();
   const { setComponentData } = useUIManager();
 
@@ -20,6 +31,7 @@ export const VehicleManager: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionTemplateId, permissions]);
 
+  if (v2CarsEnabled() && clientId?.startsWith('did:')) return <ShareRequest />;
   // Missing permissions are reported by the entry validations.
   if (!permissionTemplateId && !permissions) return null;
   return <SelectVehicles />;

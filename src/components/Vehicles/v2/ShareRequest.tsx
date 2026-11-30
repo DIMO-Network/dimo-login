@@ -1,0 +1,267 @@
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { captureException } from '@sentry/react';
+
+import { useAuthContext } from '../../../context/AuthContext';
+import { useDevCredentials } from '../../../context/DevCredentialsContext';
+import { useUIManager } from '../../../context/UIManagerContext';
+import { useSendAuthPayloadToParent } from '../../../hooks/useSendAuthPayloadToParent';
+import { useT, type TranslationKey } from '../../../i18n';
+import {
+  loadCars,
+  ShareCarsError,
+  shareCars,
+  type CarEntry,
+} from '../../../services/v2/cars';
+import type { V2User } from '../../../services/v2/accountsV2';
+import { UiStates } from '../../../enums';
+import { VehicleManagerMandatoryParams } from '../../../types';
+import { PERMISSIONS } from '../../../types/permissions';
+import { shareEndOf } from '../../../utils/dateUtils';
+import { sendErrorToParent } from '../../../utils/errorUtils';
+import { backToThirdParty } from '../../../utils/messageHandler';
+import { getRedirectHost } from '../../../utils/urlHelpers';
+import { abilitiesFromRequest, abilityLabelKey } from '../../../utils/v2Abilities';
+import { LegalNotice } from '../../Shared/LegalNotice';
+import { ActionBar, Button, ErrorBox, Notice, Screen, ScreenHeader } from '../../ui';
+import { getShareButtonLabel } from '../shareButtonLabel';
+import { VehicleSkeleton } from '../VehicleList';
+import { AddCar } from './AddCar';
+import { CarList, shortDid } from './CarList';
+import { ManageCar } from './ManageCar';
+
+/**
+ * A share request from an app DID (REACT_APP_V2_CARS, design 4.6): the
+ * grantee (`grantee`, else the app itself), what it may read (`abilities`,
+ * else the v1 `permissions` mapped), and the person's cars to choose. Each
+ * chosen car gets a delegation on the org host, limited to the app and ending
+ * at the request's expirationDate when it names one; then the app hears which
+ * cars, as a v1 share reports its vehicles, and the login returns to it.
+ * Redirect URIs aren't checked against the app DID until phase 3.
+ */
+export const ShareRequest: React.FC = () => {
+  const t = useT();
+  const hintId = useId();
+  const { user } = useAuthContext();
+  const { clientId, redirectUri, utm, grantee, abilities, permissions, expirationDate } =
+    useDevCredentials<VehicleManagerMandatoryParams>();
+  const { setUiState, setBusy } = useUIManager();
+  const sendAuthPayloadToParent = useSendAuthPayloadToParent();
+  const person = user as V2User;
+
+  const to = grantee || String(clientId);
+  const request = useMemo(
+    () => abilitiesFromRequest({ abilities, permissions }),
+    [abilities, permissions],
+  );
+  const end = shareEndOf(expirationDate);
+
+  const [cars, setCars] = useState<CarEntry[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [managing, setManaging] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
+  // Cars a share that stopped partway granted: not shared again, still reported.
+  const [sharedBefore, setSharedBefore] = useState<string[]>([]);
+
+  const load = async () => {
+    setLoadFailed(false);
+    try {
+      const list = await loadCars(person);
+      setCars(list);
+      // A car can only stay chosen while it's listed and finished.
+      setSelected((current) =>
+        current.filter((did) => list.some((car) => car.did === did && car.finished)),
+      );
+    } catch (error) {
+      captureException(error);
+      setLoadFailed(true);
+    }
+  };
+
+  const answerable = 'abilities' in request;
+  useEffect(() => {
+    if (answerable && cars === null) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answerable]);
+
+  if (managing) {
+    return <ManageCar user={person} car={managing} onBack={() => setManaging(null)} />;
+  }
+
+  const toggle = (car: string) => {
+    if (sharing) return;
+    setShareFailed(false);
+    setSelected((current) =>
+      current.includes(car) ? current.filter((did) => did !== car) : [...current, car],
+    );
+  };
+
+  const handleShare = async () => {
+    if (!('abilities' in request) || !selected.length) return;
+    setShareFailed(false);
+    setSharing(true);
+    setBusy(true);
+    try {
+      await shareCars(person, {
+        cars: selected,
+        to,
+        abilities: request.abilities,
+        ...(!end.noEnd && { validTo: end.date }),
+        client: String(clientId),
+      });
+      // Shared now, whatever happens next: never shared again from here.
+      const shared = [...sharedBefore, ...selected];
+      setSharedBefore(shared);
+      setSelected([]);
+      // Embedded, the page stays: it moves on to the done screen.
+      sendAuthPayloadToParent({ sharedVehicles: shared }, (authPayload) =>
+        backToThirdParty(authPayload, redirectUri, utm, () =>
+          setUiState(UiStates.SUCCESS),
+        ),
+      );
+    } catch (error) {
+      captureException(error);
+      const granted =
+        error instanceof ShareCarsError ? error.shared.map((s) => s.car) : [];
+      if (granted.length) {
+        setSharedBefore((before) => [...before, ...granted]);
+        setSelected((current) => current.filter((did) => !granted.includes(did)));
+      }
+      setShareFailed(true);
+    } finally {
+      setSharing(false);
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = () =>
+    sendErrorToParent('User cancelled vehicle sharing', redirectUri, utm, setUiState);
+
+  // A refused v1 permission is named by its label, an ability as sent.
+  const refusedName = (name: string) =>
+    name in PERMISSIONS && Number.isNaN(Number(name))
+      ? t(`permission.${name}.label` as TranslationKey)
+      : name;
+
+  if ('refused' in request) {
+    return (
+      <Screen
+        actions={
+          <ActionBar>
+            <Button variant="secondary" onClick={handleCancel}>
+              {t('common.cancel')}
+            </Button>
+          </ActionBar>
+        }
+      >
+        <ScreenHeader
+          title={t('share.title', { appName: shortDid(to) })}
+          host={getRedirectHost(redirectUri)}
+        />
+        <ErrorBox title={t('share.error.title')}>
+          {request.refused
+            ? t('cars.refused', { name: refusedName(request.refused) })
+            : t('cars.refused_none')}
+        </ErrorBox>
+      </Screen>
+    );
+  }
+
+  const finishedCars = cars?.filter((car) => car.finished) ?? [];
+  let hint: string | undefined;
+  if (sharing) hint = t('share.keep_open');
+  else if (finishedCars.length && !selected.length) hint = t('share.hint.select');
+
+  return (
+    <Screen
+      actions={
+        <ActionBar hint={hint} hintId={hintId}>
+          <Button variant="secondary" onClick={handleCancel} disabled={sharing}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            onClick={handleShare}
+            loading={sharing}
+            loadingLabel={t('share.sharing')}
+            disabled={!selected.length}
+            disabledReasonId={hintId}
+          >
+            {shareFailed
+              ? t('common.try_again')
+              : getShareButtonLabel(selected.length, 0, t)}
+          </Button>
+        </ActionBar>
+      }
+    >
+      <ScreenHeader
+        title={t('share.title', { appName: shortDid(to) })}
+        host={getRedirectHost(redirectUri)}
+      />
+
+      <div className="flex flex-col gap-3 rounded-card bg-card px-4 py-3.5">
+        <div className="flex flex-col gap-0.5">
+          <p className="text-label text-muted">{t('cars.grantee')}</p>
+          <p className="text-body-sm font-medium text-ink wrap-anywhere">{to}</p>
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <p className="text-label text-muted">{t('cars.abilities')}</p>
+          <ul className="flex flex-col gap-0.5 text-body-sm text-ink">
+            {request.abilities.map((ability) => (
+              <li key={ability}>{t(abilityLabelKey(ability)!)}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <section className="flex flex-col gap-2.5" aria-labelledby={`${hintId}-cars`}>
+        <h2 id={`${hintId}-cars`} className="text-card-title text-ink">
+          {t('share.vehicles_heading')}
+        </h2>
+
+        {/* "Nothing was shared" only while it's true. */}
+        {shareFailed && (
+          <ErrorBox title={t('share.error.title')}>
+            {sharedBefore.length ? t('share.load_error.body') : t('share.error.body')}
+          </ErrorBox>
+        )}
+
+        {loadFailed ? (
+          <Notice tone="warning" role="alert" title={t('share.load_error.title')}>
+            <p>{t('share.load_error.body')}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              onClick={() => void load()}
+            >
+              {t('common.try_again')}
+            </Button>
+          </Notice>
+        ) : cars === null ? (
+          <VehicleSkeleton />
+        ) : (
+          <>
+            {cars.length === 0 && (
+              <p className="text-body-sm text-muted">{t('cars.empty')}</p>
+            )}
+            <CarList
+              user={person}
+              cars={cars}
+              selected={selected}
+              onToggle={toggle}
+              onManage={setManaging}
+              onChanged={() => void load()}
+              disabled={sharing}
+            />
+            <AddCar user={person} onAdded={() => void load()} disabled={sharing} />
+          </>
+        )}
+      </section>
+
+      <LegalNotice />
+    </Screen>
+  );
+};
+
+export default ShareRequest;

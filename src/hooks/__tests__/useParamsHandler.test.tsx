@@ -130,3 +130,41 @@ describe('screens only a sign-in leads to', () => {
     },
   );
 });
+
+describe('a v2 share request (grantee, abilities)', () => {
+  it('keeps the grantee DID, trimmed', () => {
+    const { apply, state } = setup();
+    apply({ grantee: ' did:dimo:granteegranteegranteegra ' });
+    expect(state().grantee).toBe('did:dimo:granteegranteegranteegra');
+  });
+
+  it.each([[['did:dimo:a', 'did:dimo:b']], [{}], [1]])(
+    'ignores a grantee that is not one string (%j)',
+    (value) => {
+      const { apply, state } = setup();
+      apply({ grantee: 'did:dimo:a' });
+      apply({ grantee: value });
+      expect(state().grantee).toBe('did:dimo:a');
+    },
+  );
+
+  it('keeps the abilities as one comma-separated list', () => {
+    const { apply, state } = setup();
+    apply({ abilities: 'telemetry:read,raw:read' });
+    expect(state().abilities).toBe('telemetry:read,raw:read');
+  });
+
+  it('joins a repeated abilities param', () => {
+    const { apply, state } = setup();
+    apply({ abilities: ['telemetry:read', 'raw:read'] });
+    expect(state().abilities).toBe('telemetry:read,raw:read');
+  });
+
+  it('ignores abilities that are not strings', () => {
+    const { apply, state } = setup();
+    apply({ abilities: 'raw:read' });
+    apply({ abilities: { raw: true } });
+    apply({ abilities: ['raw:read', 1] });
+    expect(state().abilities).toBe('raw:read');
+  });
+});

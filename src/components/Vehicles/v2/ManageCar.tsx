@@ -1,0 +1,141 @@
+import React, { useEffect, useState } from 'react';
+import { captureException } from '@sentry/react';
+
+import { useT } from '../../../i18n';
+import { formatList } from '../../../i18n/format';
+import { carAccess, revoke, type CarAccessEntry } from '../../../services/v2/cars';
+import type { V2User } from '../../../services/v2/accountsV2';
+import { abilityLabelKey } from '../../../utils/v2Abilities';
+import { ActionBar, Button, ErrorBox, Screen, ScreenHeader } from '../../ui';
+import { VehicleSkeleton } from '../VehicleList';
+import { shortDid } from './CarList';
+
+/**
+ * Manage a car (v2): who can reach it now, as the org host computes it, and
+ * revoke the person's own grants. Grants made below them (an app sharing on)
+ * are listed without Stop sharing.
+ */
+export const ManageCar = ({
+  user,
+  car,
+  onBack,
+}: {
+  user: V2User;
+  car: string;
+  onBack: () => void;
+}) => {
+  const t = useT();
+  const [access, setAccess] = useState<CarAccessEntry[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [revokeFailed, setRevokeFailed] = useState(false);
+
+  const load = async () => {
+    setLoadFailed(false);
+    try {
+      setAccess(await carAccess(user, car));
+    } catch (error) {
+      captureException(error);
+      setLoadFailed(true);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [car]);
+
+  const stop = async (uri: string) => {
+    if (revoking) return;
+    setRevoking(uri);
+    setRevokeFailed(false);
+    try {
+      await revoke(user, uri);
+      await load();
+    } catch (error) {
+      captureException(error);
+      setRevokeFailed(true);
+    } finally {
+      setRevoking(null);
+    }
+  };
+
+  const abilities = (entry: CarAccessEntry) =>
+    formatList(
+      entry.abilities.map((ability) => {
+        const key = abilityLabelKey(ability);
+        return key ? t(key) : ability;
+      }),
+    );
+
+  return (
+    <Screen
+      actions={
+        <ActionBar>
+          <Button variant="secondary" onClick={onBack} disabled={!!revoking}>
+            {t('common.back')}
+          </Button>
+        </ActionBar>
+      }
+    >
+      <ScreenHeader
+        title={shortDid(car)}
+        subtitle={<span className="wrap-anywhere">{car}</span>}
+      />
+
+      {revokeFailed && (
+        <ErrorBox title={t('manage.error.title')}>{t('manage.error.body')}</ErrorBox>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-card-title text-ink">{t('cars.access_heading')}</h2>
+
+        {loadFailed ? (
+          <div className="flex flex-col items-start gap-2">
+            <ErrorBox title={t('cars.access_error')}>
+              {t('share.load_error.body')}
+            </ErrorBox>
+            <Button variant="secondary" size="sm" onClick={() => void load()}>
+              {t('common.try_again')}
+            </Button>
+          </div>
+        ) : access === null ? (
+          <VehicleSkeleton rows={2} />
+        ) : access.length === 0 ? (
+          <p className="text-body-sm text-muted">{t('cars.access_none')}</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {access.map((entry) => (
+              <li
+                key={entry.uri}
+                className="flex min-w-0 items-center gap-3 rounded-control bg-card px-3 py-2.5"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-body-sm font-medium text-ink wrap-anywhere">
+                    {entry.to}
+                  </span>
+                  <span className="text-label font-normal text-muted">
+                    {abilities(entry)}
+                  </span>
+                </span>
+                {entry.revocable && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void stop(entry.uri)}
+                    loading={revoking === entry.uri}
+                    disabled={!!revoking && revoking !== entry.uri}
+                  >
+                    {t('manage.stop')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </Screen>
+  );
+};
+
+export default ManageCar;

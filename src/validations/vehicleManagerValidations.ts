@@ -1,12 +1,17 @@
 import { ValidationFunction } from '../hooks/useErrorHandler';
 import { PERMISSIONS } from '../types';
 import { message } from '../i18n';
+import { v2CarsEnabled } from '../utils/featureFlags';
 
+// A v2 share request from an app DID may name abilities instead (ShareRequest).
 const validatePermissionTemplate: ValidationFunction = ({
+  clientId,
   permissionTemplateId,
   permissions,
+  abilities,
 }) => {
-  if (!permissionTemplateId && !permissions) {
+  const v2Abilities = !!abilities && v2CarsEnabled() && !!clientId?.startsWith('did:');
+  if (!permissionTemplateId && !permissions && !v2Abilities) {
     return {
       isValid: false,
       error: {

@@ -193,6 +193,17 @@ export const useParamsHandler = (DEFAULT_CONTEXT: AllParams) => {
       warnAboutUnsupportedCloudEvents(cloudEvent).catch(() => {});
       setDevCredentialsState((prev) => ({ ...prev, cloudEvent }));
     },
+    // A v2 share request (REACT_APP_V2_CARS). Anything but strings keeps an
+    // earlier value; a repeated `abilities` param is one list.
+    grantee: (value: unknown) => {
+      if (typeof value !== 'string') return;
+      setDevCredentialsState((prev) => ({ ...prev, grantee: value.trim() }));
+    },
+    abilities: (value: unknown) => {
+      const list = [value].flat();
+      if (!list.every((item) => typeof item === 'string')) return;
+      setDevCredentialsState((prev) => ({ ...prev, abilities: list.join(',') }));
+    },
   };
 
   const applyDevCredentialsConfig = (config: Record<string, unknown>) => {

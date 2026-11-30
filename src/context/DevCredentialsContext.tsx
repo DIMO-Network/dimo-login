@@ -41,6 +41,7 @@ import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelper
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
 import { CALLER_PARAM_KEYS, filterMessageParams } from '../utils/messageParams';
+import { v2CarsEnabled } from '../utils/featureFlags';
 
 const DEFAULT_CONTEXT: AllParams = {
   clientId: null,
@@ -341,6 +342,9 @@ export const DevCredentialsProvider = ({
     // what this flow sets up. Skip all license validation so KernelSigner is
     // always initialized and the user can proceed to provisioning.
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
+    // An app DID (REACT_APP_V2_CARS, dev only) has no license: its redirect
+    // URIs aren't checked until phase 3. The caller check below still applies.
+    const isV2App = v2CarsEnabled() && clientId.startsWith('did:');
     let alias: string;
     let isRegistered: boolean;
     let awaitedBrand: OemBrand | null;
@@ -353,9 +357,10 @@ export const DevCredentialsProvider = ({
       if (isStale()) return;
       alias = await getLicenseAlias(licenseData, clientId);
       if (isStale()) return;
-      isRegistered = isProvisionFlow
-        ? true
-        : await isValidDeveloperLicense(licenseData, redirectUri);
+      isRegistered =
+        isProvisionFlow || isV2App
+          ? true
+          : await isValidDeveloperLicense(licenseData, redirectUri);
     } catch (error) {
       if (isStale()) return;
       console.error('Could not check the app’s developer license', error);

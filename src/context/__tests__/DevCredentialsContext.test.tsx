@@ -550,6 +550,48 @@ describe('DevCredentialsContext: who may configure the login', () => {
   });
 });
 
+describe('DevCredentialsContext: an app DID (REACT_APP_V2_CARS)', () => {
+  const APP_DID = 'did:dimo:appappappappappappappapp';
+  const V2 = {
+    REACT_APP_V2_CARS: 'true',
+    REACT_APP_ACCOUNTS_V2_SENDS: 'true',
+    REACT_APP_ENVIRONMENT: 'dev',
+    REACT_APP_ORG_HOST_URL: 'https://org-host.example',
+  };
+
+  beforeEach(() => {
+    Object.assign(process.env, V2);
+    // No developer license has a DID for its client ID.
+    (isValidDeveloperLicense as Mock).mockResolvedValue(false);
+  });
+  afterEach(() => Object.keys(V2).forEach((key) => delete process.env[key]));
+
+  it('takes the app without a license check until phase 3', async () => {
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit({ clientId: APP_DID });
+
+    await waitFor(() => expect(probe()).toBe('false'));
+    expect(isValidDeveloperLicense).not.toHaveBeenCalled();
+  });
+
+  it("still refuses an opener that isn't the redirect URI's origin", async () => {
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit({ clientId: APP_DID }, { origin: 'https://attacker.example' });
+
+    await waitFor(() => expect(reportRefusal).toHaveBeenCalled());
+    expect(probe()).toBe('true');
+  });
+
+  it('checks the license as before with the flag off', async () => {
+    process.env.REACT_APP_ENVIRONMENT = 'prod';
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit({ clientId: APP_DID });
+
+    await waitFor(() => expect(isValidDeveloperLicense).toHaveBeenCalled());
+    expect(probe()).toBe('true');
+  });
+});
+
 describe('DevCredentialsContext: every config source is allowlisted', () => {
   it('URL params can only set known keys', async () => {
     window.history.pushState(

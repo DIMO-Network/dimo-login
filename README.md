@@ -54,6 +54,8 @@ REACT_APP_PASSKEY_FIRST=false
 REACT_APP_SIGN_IN_NOTICE=false
 REACT_APP_SIGN_UP_PROOF=false
 REACT_APP_ACCOUNTS_V2_SENDS=false
+REACT_APP_V2_CARS=false
+REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 ```
 
 Features that ship dark are off unless their variable is exactly `true` at build time (`src/utils/featureFlags.ts`):
@@ -76,6 +78,17 @@ Before turning the flag on, check the services it talks to:
 Which path sent a transaction shows in the browser console, and in Sentry as a breadcrumb (no event of its own): `Sent through accounts v2: UserOperation <userOpHash> via <provider>` after a v2 send lands, or `Sent through the wallet signer: accounts v2 unavailable (<reason>)` when v2 couldn't serve the account. With the flag off neither line is written. A v2 send with no answer after 240 s is reported as pending: an operation already being signed or sent may still land, so it is never retried automatically. With the flag on, a signing screen renews a passkey session that has less than 3 minutes left (its one prompt comes then), but a user who waits more than about 8 minutes on a signing screen before approving can still drop back to the wallet signer.
 
 Users whose account still holds a phone number stay on the wallet signer: accounts refuses their DID claim until the phone is removed (`claim_refused`), and the login doesn't remove it until that step is approved.
+
+### Cars and sharing on the org host (dev only)
+
+`REACT_APP_V2_CARS=true` turns on accounts v2 cars (`src/services/v2/cars.ts`): the person's own DID is their repository on the org host named by `REACT_APP_ORG_HOST_URL` (surrounding space and trailing slashes are dropped), a car is a `did:dimo` DID whose custody key the login creates in the person's Turnkey sub-org, and a share is a delegation record. It is on only together with `REACT_APP_ACCOUNTS_V2_SENDS=true` and `REACT_APP_ORG_HOST_URL`, and never when `REACT_APP_ENVIRONMENT=prod`.
+
+With it on, a share request (`entryState=VEHICLE_MANAGER`) whose `clientId` is a DID goes to the v2 share screen. `grantee` names who gets access (a DID; the `clientId` when unset) and `abilities` what it may read, comma-separated (`telemetry:read`, `location:precise`, `location:approximate`, `events:read`, `documents:read`, `raw:read`). Without `abilities`, the v1 `permissions` are mapped: non-location data to `telemetry:read`, current and all-time location to `location:precise`, approximate location to `location:approximate`, raw data to `raw:read`. Any other permission, commands above all, is refused by name. Each grant is limited to the `clientId` and ends at `expirationDate` when the request names one. The app gets the shared car DIDs as `sharedVehicles`. The first visit opens the person's repository; the screen lists their cars, adds one, finishes one whose DID wasn't submitted, and shows who can reach a car with Stop sharing for the person's own grants.
+
+An app DID has no developer license, so its redirect URI isn't checked until phase 3: the login only checks that the caller is the redirect URI's origin. That is why the flag refuses prod. Before turning it on in dev, check:
+
+- dauth's `SIGNIN_ALLOWED_AUDIENCES` includes the org host URL exactly as `REACT_APP_ORG_HOST_URL` gives it, and the org host's `IDENTITY_AUDIENCE` (and `PUBLIC_URL`, when set) is that same URL.
+- The DIMO auth server (dex) signs the user in for that `clientId`. It looks clients up as developer licenses, so a DID `clientId` needs a client entry there.
 
 🗂️ Folder Structure Overview
 
