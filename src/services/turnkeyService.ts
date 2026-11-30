@@ -94,20 +94,22 @@ let passkeyRefresh: Promise<void> | null = null;
  * unflagged signer does through its kept passkey client.
  *
  * Coupled to KernelSigner internals (transactions src/KernelSigner.ts, the same
- * in 0.4.1 and 0.5.0); check these lines on every SDK bump:
- * - getActiveClient (:201-230) is what every action calls, as
+ * in 0.4.1 and 0.5.0, one line lower in 0.6.0); check these lines on every SDK
+ * bump:
+ * - getActiveClient (:202-231) is what every action calls, as
  *   `this.getActiveClient()`, before the send and again for the receipt, so
- *   this override sees both: executeTransaction :1286 and :1304,
- *   setVehiclePermissions :590 and :604, setVehiclePermissionsBulk :620 and
- *   :626, setAccountPermissions :697 and :711;
- * - openSessionWithApiStamper (:436-462) sets walletAddress and
- *   subOrganizationId (:450-451) and then `apiSessionClient.expires` (:458), as
- *   now + 75% of sessionTimeoutSeconds (:438); smartContractAddress comes from
- *   _createKernelAccount (:492);
- * - resetClient (:158-180) clears those fields and every client;
- * - hasActiveSession (:186-199) reads `apiSessionClient.expires` and, with
+ *   this override sees both: executeTransaction :1287 and :1305,
+ *   setVehiclePermissions :591 and :605, setVehiclePermissionsBulk :621 and
+ *   :627, setAccountPermissions :698 and :712;
+ * - openSessionWithApiStamper (:437-463) sets walletAddress (the person's
+ *   wallet, never the car-custody one, from 0.6.0) and subOrganizationId
+ *   (:451-452) and then `apiSessionClient.expires` (:459), as now + 75% of
+ *   sessionTimeoutSeconds (:439); smartContractAddress comes from
+ *   _createKernelAccount (:493);
+ * - resetClient (:159-181) clears those fields and every client;
+ * - hasActiveSession (:187-200) reads `apiSessionClient.expires` and, with
  *   useWalletSession, `passkeySessionClient.expires` and `passkeyClient.valid`
- *   (:115-126), which a flagged passkey session never sets.
+ *   (:116-127), which a flagged passkey session never sets.
  */
 class SessionKernelSigner extends KernelSigner {
   /** `passkeySub` marks a session a flagged passkey sign-in opened. */
