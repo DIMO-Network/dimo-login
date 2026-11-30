@@ -89,6 +89,7 @@ export const ShareRequest: React.FC = () => {
   // client assertion naming the caller: such a grant names no client.
   const client = to === String(clientId) ? undefined : String(clientId);
   const progressKey = shareProgressKey({
+    person: person.subOrganizationId,
     dimoState,
     clientId,
     redirectUri,

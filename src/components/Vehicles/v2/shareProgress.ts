@@ -7,11 +7,15 @@ const PREFIX = 'dimo-login.v2-shared:';
  * sessionStorage until the request is answered (shared, or cancelled). The
  * code step (useCarSession) unmounts the share screen, and the one it comes
  * back to must neither share those cars again nor answer "cancelled" while
- * their grants are live. Only car DIDs and grant URIs, nothing that signs.
+ * their grants are live. Keyed to the person as well as the request, so
+ * someone else signing in for the same request in this tab starts from
+ * nothing. Only car DIDs and grant URIs, nothing that signs.
  * Where storage can't be used (blocked, full), nothing is kept and the screen
  * works as before.
  */
 export const shareProgressKey = (request: {
+  /** The person's sub-organization. */
+  person: string;
   dimoState?: string;
   clientId: unknown;
   redirectUri: string;
@@ -20,6 +24,7 @@ export const shareProgressKey = (request: {
 }): string =>
   PREFIX +
   JSON.stringify([
+    request.person,
     request.dimoState ?? null,
     String(request.clientId),
     request.redirectUri,

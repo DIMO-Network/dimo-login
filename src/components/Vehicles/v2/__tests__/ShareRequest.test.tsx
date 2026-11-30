@@ -584,6 +584,23 @@ describe('a share that stopped partway, across the code step', () => {
     expect(backToThirdParty).not.toHaveBeenCalled();
   });
 
+  it('is kept for that person only: someone else signing in for the request starts from nothing', async () => {
+    await stopThenCodeStep();
+    const before = USER.subOrganizationId;
+    USER.subOrganizationId = 'sub-someone-else';
+    try {
+      render(<ShareRequest />);
+      await screen.findByText(shortDid(CAR));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(sendErrorToParent).toHaveBeenCalledTimes(1);
+      expect(backToThirdParty).not.toHaveBeenCalled();
+    } finally {
+      USER.subOrganizationId = before;
+    }
+  });
+
   it('is kept for the screen alone where storage is blocked', async () => {
     const blocked = () => {
       throw new DOMException('The operation is insecure.', 'SecurityError');
