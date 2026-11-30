@@ -61,6 +61,7 @@ import {
 } from '../../../../utils/messageHandler';
 import { sendErrorToParent } from '../../../../utils/errorUtils';
 import { getDefaultExpirationDate } from '../../../../utils/dateUtils';
+import { formatDate } from '../../../../i18n/format';
 import { shortDid } from '../CarList';
 import { ShareRequest } from '../ShareRequest';
 
@@ -173,7 +174,9 @@ it('returns only the share result to the redirect: the cars and their grants, no
   expect(screen.queryByRole('button', { name: /Share/ })).not.toBeInTheDocument();
 });
 
-it('grants the app itself when the request names no grantee, with no end date by default', async () => {
+// The app exchanging a grant to itself is the caller, and dauth refuses a client
+// assertion naming the caller: such a grant carries no client allowlist (C1).
+it('grants the app itself when the request names no grantee, with no end date and no client allowlist', async () => {
   Object.assign(mockCreds, {
     abilities: 'documents:read',
     permissions: '11',
@@ -189,8 +192,41 @@ it('grants the app itself when the request names no grantee, with no end date by
     cars: [CAR],
     to: APP,
     abilities: ['documents:read'],
-    client: APP,
   });
+});
+
+it('sends no client allowlist when the grantee is the app itself', async () => {
+  Object.assign(mockCreds, { grantee: APP, permissions: '1' });
+  render(<ShareRequest />);
+
+  await choose(CAR);
+  fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+
+  await waitFor(() => expect(shareCars).toHaveBeenCalled());
+  expect(vi.mocked(shareCars).mock.calls[0][1]).not.toHaveProperty('client');
+  expect(vi.mocked(shareCars).mock.calls[0][1].to).toBe(APP);
+});
+
+it("shows when the access ends: the request's end date", async () => {
+  Object.assign(mockCreds, { grantee: GRANTEE, permissions: '1' });
+  render(<ShareRequest />);
+
+  expect(screen.getByText('How long')).toBeInTheDocument();
+  expect(screen.getByText(`Until ${formatDate(END)}`)).toBeInTheDocument();
+  await screen.findByText(shortDid(CAR));
+});
+
+it('shows when the access ends: no end date', async () => {
+  Object.assign(mockCreds, {
+    grantee: GRANTEE,
+    permissions: '1',
+    expirationDate: getDefaultExpirationDate(),
+  });
+  render(<ShareRequest />);
+
+  expect(screen.getByText('How long')).toBeInTheDocument();
+  expect(screen.getByText('No end date')).toBeInTheDocument();
+  await screen.findByText(shortDid(CAR));
 });
 
 it('refuses a request for what the login cannot share, and only offers Cancel', async () => {
@@ -258,6 +294,68 @@ it('keeps cars shared before a failure out of the retry, and reports them with t
   expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
     sharedVehicles: `${CAR},${OTHER}`,
     grants: `at://x/y/1,${grantOf(OTHER)}`,
+  });
+});
+
+it('cancels as before when nothing was shared', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  render(<ShareRequest />);
+
+  await screen.findByText(shortDid(CAR));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(sendErrorToParent).toHaveBeenCalledWith(
+    'User cancelled vehicle sharing',
+    REDIRECT_URI,
+    'utm_source=x',
+    mockUi.setUiState,
+  );
+  expect(backToThirdParty).not.toHaveBeenCalled();
+});
+
+describe('after a share that stopped partway', () => {
+  const stopAfterCar = async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    vi.mocked(shareCars).mockRejectedValueOnce(
+      new ShareCarsError(
+        [{ car: CAR, uri: 'at://x/y/1', pending: false }],
+        new Error('down'),
+      ),
+    );
+    render(<ShareRequest />);
+    await choose(CAR);
+    await choose(OTHER);
+    fireEvent.click(screen.getByRole('button', { name: 'Share 2 vehicles' }));
+    return screen.findByRole('alert');
+  };
+
+  it('names the cars already shared in the error', async () => {
+    const alert = await stopAfterCar();
+
+    expect(alert).toHaveTextContent('Couldn’t share your vehicles');
+    expect(within(alert).getByText('Already shared')).toBeInTheDocument();
+    expect(within(alert).getByText(shortDid(CAR))).toBeInTheDocument();
+    expect(within(alert).queryByText(shortDid(OTHER))).toBeNull();
+  });
+
+  it('Cancel answers with what was shared, not "cancelled"', async () => {
+    await stopAfterCar();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(sendErrorToParent).not.toHaveBeenCalled();
+    expect(sendMessageToReferrer).toHaveBeenCalledWith(
+      { eventType: 'authResponse', sharedVehicles: [CAR], grants: ['at://x/y/1'] },
+      REDIRECT_URI,
+    );
+    const [payload, redirect, utm, onEmbed] = vi.mocked(backToThirdParty).mock.calls[0];
+    expect(payload).toEqual({ sharedVehicles: CAR, grants: 'at://x/y/1' });
+    expect([redirect, utm]).toEqual([REDIRECT_URI, 'utm_source=x']);
+    expect(shareCars).toHaveBeenCalledTimes(1);
+
+    act(() => onEmbed!());
+    expect(
+      screen.getByRole('heading', { name: `Shared 1 vehicle with ${shortDid(APP)}` }),
+    ).toBeInTheDocument();
   });
 });
 

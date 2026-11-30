@@ -5,6 +5,7 @@ import { useAuthContext } from '../../../context/AuthContext';
 import { useDevCredentials } from '../../../context/DevCredentialsContext';
 import { useUIManager } from '../../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../../i18n';
+import { formatDate, formatList } from '../../../i18n/format';
 import {
   loadCars,
   ShareCarsError,
@@ -39,13 +40,15 @@ import { ManageCar } from './ManageCar';
 /**
  * A share request from an app DID (REACT_APP_V2_CARS, design 4.6): the
  * grantee (`grantee`, else the app itself), what it may read (`abilities`,
- * else the v1 `permissions` mapped), and the person's cars to choose. Each
- * chosen car gets a delegation on the org host, limited to the app and ending
- * at the request's expirationDate when it names one; then the app hears which
- * cars and their grants, and the login returns to it as a v1 share does.
- * Redirect URIs aren't checked against the app DID until phase 3, so the
- * share result is all that goes there: never a token or a code (the sign-in
- * made none, signInSteps).
+ * else the v1 `permissions` mapped), until when, and the person's cars to
+ * choose. Each chosen car gets a delegation on the org host, ending at the
+ * request's expirationDate when it names one, and limited to the app when the
+ * grantee is another DID; then the app hears which cars and their grants, and
+ * the login returns to it as a v1 share does. Cancel after a share that
+ * stopped partway answers with the cars it shared.
+ * Redirect URIs aren't checked against the app DID until phase 3 (only their
+ * scheme is, DevCredentialsContext), so the share result is all that goes
+ * there: never a token or a code (the sign-in made none, signInSteps).
  */
 export const ShareRequest: React.FC = () => {
   const t = useT();
@@ -62,6 +65,9 @@ export const ShareRequest: React.FC = () => {
     [abilities, permissions],
   );
   const end = shareEndOf(expirationDate);
+  // The app exchanging a grant to itself is the caller, and dauth refuses a
+  // client assertion naming the caller: such a grant names no client.
+  const client = to === String(clientId) ? undefined : String(clientId);
 
   const [cars, setCars] = useState<CarEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -131,24 +137,13 @@ export const ShareRequest: React.FC = () => {
         to,
         abilities: request.abilities,
         ...(!end.noEnd && { validTo: end.date }),
-        client: String(clientId),
+        ...(client && { client }),
       });
       // Shared now, whatever happens next: never shared again from here.
       const shared = [...sharedBefore, ...granted];
       setSharedBefore(shared);
       setSelected([]);
-      const sharedVehicles = shared.map(({ car }) => car);
-      const grants = shared.map(({ uri }) => uri);
-      sendMessageToReferrer(
-        { eventType: 'authResponse', sharedVehicles, grants },
-        redirectUri,
-      );
-      backToThirdParty(
-        { sharedVehicles: sharedVehicles.join(','), grants: grants.join(',') },
-        redirectUri,
-        utm,
-        () => setDone(true),
-      );
+      answer(shared);
     } catch (error) {
       captureException(error);
       const granted = error instanceof ShareCarsError ? error.shared : [];
@@ -165,8 +160,27 @@ export const ShareRequest: React.FC = () => {
     }
   };
 
+  // The app hears which cars were shared and their grants, as a v1 share answers.
+  const answer = (shared: SharedCar[]) => {
+    const sharedVehicles = shared.map(({ car }) => car);
+    const grants = shared.map(({ uri }) => uri);
+    sendMessageToReferrer(
+      { eventType: 'authResponse', sharedVehicles, grants },
+      redirectUri,
+    );
+    backToThirdParty(
+      { sharedVehicles: sharedVehicles.join(','), grants: grants.join(',') },
+      redirectUri,
+      utm,
+      () => setDone(true),
+    );
+  };
+
+  // Cars a share that stopped partway granted stay shared, so the app hears of them.
   const handleCancel = () =>
-    sendErrorToParent('User cancelled vehicle sharing', redirectUri, utm, setUiState);
+    sharedBefore.length
+      ? answer(sharedBefore)
+      : sendErrorToParent('User cancelled vehicle sharing', redirectUri, utm, setUiState);
 
   // A refused v1 permission is named by its label, an ability as sent.
   const refusedName = (name: string) =>
@@ -242,6 +256,14 @@ export const ShareRequest: React.FC = () => {
             ))}
           </ul>
         </div>
+        <div className="flex flex-col gap-0.5">
+          <p className="text-label text-muted">{t('terms.duration')}</p>
+          <p className="text-body-sm text-ink">
+            {end.noEnd
+              ? t('share_end.no_end')
+              : t('share_end.until', { date: formatDate(end.date) })}
+          </p>
+        </div>
       </div>
 
       <section className="flex flex-col gap-2.5" aria-labelledby={`${hintId}-cars`}>
@@ -249,10 +271,20 @@ export const ShareRequest: React.FC = () => {
           {t('share.vehicles_heading')}
         </h2>
 
-        {/* "Nothing was shared" only while it's true. */}
+        {/* "Nothing was shared" only while it's true; else which cars were. */}
         {shareFailed && (
           <ErrorBox title={t('share.error.title')}>
-            {sharedBefore.length ? t('share.load_error.body') : t('share.error.body')}
+            {sharedBefore.length ? (
+              <>
+                {t('share.load_error.body')}
+                <span className="mt-1 font-medium text-ink">
+                  {t('share.group.shared')}
+                </span>
+                <span>{formatList(sharedBefore.map(({ car }) => shortDid(car)))}</span>
+              </>
+            ) : (
+              t('share.error.body')
+            )}
           </ErrorBox>
         )}
 

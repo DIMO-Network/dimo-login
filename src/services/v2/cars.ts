@@ -97,6 +97,9 @@ let cached: { key: string; stamper: ApiKeyStamper; ctx: Promise<CarsContext> } |
   null;
 // Contexts whose repository is open (design 4.1), so it's opened once each.
 const opened = new WeakMap<CarsContext, Promise<unknown>>();
+// The latest v2 session's offset from dauth's clock: grants start (and their
+// end is checked) by the server's time, not the device's.
+let clockOffsetMs: number | undefined;
 
 const buildContext = async (
   user: V2User & { walletAddress: `0x${string}` },
@@ -134,14 +137,16 @@ const buildContext = async (
     orgHost: new OrgHostClient({ url, sessions }),
     orgHostUrl: url,
     custody: new TurnkeyCarCustody({ client, organizationId }),
+    now: () => new Date(Date.now() + (clockOffsetMs ?? 0)),
   };
 };
 
 /**
  * What the SDK's car flows need for the signed-in account: its person DID
  * (from the accounts v2 session, claimed first if need be), the wallet that
- * signs its DID updates, the directory, the org host and the car custody.
- * Reused for the same account and Turnkey session. Throws
+ * signs its DID updates, the directory, the org host and the car custody,
+ * and its clock is dauth's, by the v2 session's clockOffsetMs. Reused for the
+ * same account and Turnkey session. Throws
  * CarsUnavailableError with the flag off or when v2 can't serve the account.
  */
 export const carsContext = async (user: V2User): Promise<CarsContext> => {
@@ -158,6 +163,7 @@ export const carsContext = async (user: V2User): Promise<CarsContext> => {
   if (!walletAddress) throw new CarsUnavailableError('address_mismatch');
 
   const { did, dpopKey } = ready.session;
+  clockOffsetMs = ready.session.clockOffsetMs;
   const key = `${user.subOrganizationId} ${walletAddress.toLowerCase()} ${did}`;
   if (cached?.key === key && cached.stamper === stamper) return cached.ctx;
   const ctx = buildContext({ ...user, walletAddress }, did, dpopKey, stamper);
@@ -217,7 +223,11 @@ export type ShareCarsRequest = {
   to: string;
   abilities: ReadAbility[];
   validTo?: Date;
-  /** The app the grant is limited to (its client allowlist). */
+  /**
+   * The app the grant is limited to (its client allowlist), when `to` is
+   * another DID. Never `to` itself: the grantee exchanging the grant is the
+   * caller, never a client, so the SDK refuses it (client_is_grantee).
+   */
   client?: string;
 };
 

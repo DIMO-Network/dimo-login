@@ -32,7 +32,10 @@ export const AddCar = ({
     setAdding(true);
     setFailed(false);
     try {
-      onAdded(await addCar(user));
+      const car = await addCar(user);
+      // Listed as not finished, for Finish to complete; Sentry hears why.
+      if (!car.finished) captureException(car.error);
+      onAdded(car);
     } catch (error) {
       captureException(error);
       setFailed(true);

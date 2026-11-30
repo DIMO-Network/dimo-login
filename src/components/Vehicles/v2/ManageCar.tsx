@@ -13,7 +13,8 @@ import { shortDid } from './CarList';
 /**
  * Manage a car (v2): who can reach it now, as the org host computes it, and
  * revoke the person's own grants. Grants made below them (an app sharing on)
- * are listed without Stop sharing.
+ * are listed without Stop sharing. A grant the host marks `refused` gives
+ * nothing now (one past its end, say), so it isn't listed.
  */
 export const ManageCar = ({
   user,
@@ -33,7 +34,9 @@ export const ManageCar = ({
   const load = async () => {
     setLoadFailed(false);
     try {
-      setAccess(await carAccess(user, car));
+      setAccess(
+        (await carAccess(user, car)).filter((entry) => entry.refused === undefined),
+      );
     } catch (error) {
       captureException(error);
       setLoadFailed(true);

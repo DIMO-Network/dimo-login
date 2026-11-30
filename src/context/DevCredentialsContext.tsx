@@ -344,9 +344,10 @@ export const DevCredentialsProvider = ({
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
     // An app DID (REACT_APP_V2_CARS, dev only) has no developer license, so
     // none is looked up. It may only ask to share cars (v2ShareRequest), which
-    // hands back the share result and never a login: its redirect URI goes
-    // unchecked until phase 3, the caller check below still applies, and any
-    // other request from a DID is refused.
+    // hands back the share result and never a login. No license names its
+    // redirect URIs until phase 3, so the URI need only be https, or http on a
+    // loopback host (never javascript: or data:); the caller check below still
+    // applies, and any other request from a DID is refused.
     const appDid = clientId.startsWith('did:');
     let alias: string;
     let isRegistered: boolean;
@@ -361,7 +362,10 @@ export const DevCredentialsProvider = ({
       alias = appDid ? '' : await getLicenseAlias(licenseData, clientId);
       if (isStale()) return;
       isRegistered = appDid
-        ? v2ShareRequest(clientId, entryState)
+        ? v2ShareRequest(clientId, entryState) &&
+          /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(
+            originOf(redirectUri) ?? '',
+          )
         : isProvisionFlow || (await isValidDeveloperLicense(licenseData, redirectUri));
     } catch (error) {
       if (isStale()) return;

@@ -647,6 +647,52 @@ describe('DevCredentialsContext: an app DID (REACT_APP_V2_CARS)', () => {
     expect(probe()).toBe('true');
   });
 
+  // No license names an app DID's redirect URIs (phase 3), so its scheme is
+  // checked here: https, or http on a loopback host (T7-4). Redirect mode, where
+  // no page calls, so only the scheme stands between the request and the redirect.
+  describe('the redirect URI of a DID share request', () => {
+    const viaRedirect = (redirectUri: string) => {
+      window.history.pushState(
+        {},
+        '',
+        `/?clientId=${APP_DID}&entryState=VEHICLE_MANAGER&redirectUri=${encodeURIComponent(redirectUri)}`,
+      );
+      renderVerdict();
+    };
+
+    it.each([
+      // eslint-disable-next-line no-script-url -- the scheme under test
+      'javascript:alert(document.domain)',
+      'data:text/html,<script>alert(1)</script>',
+      'http://evil.example/callback',
+      'ftp://app.example/callback',
+      'http://localhost.evil.example/callback',
+    ])('refuses %s', async (redirectUri) => {
+      viaRedirect(redirectUri);
+
+      // The URL's params land one by one, so a first check refuses before
+      // entryState arrives; let every check run before reading the verdict.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(probe()).toBe('[false,true]');
+      expect(initKernelSigner).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      'https://app.example/callback',
+      'http://localhost:3000/callback',
+      'http://localhost/callback',
+      'http://127.0.0.1:8080/callback',
+      'http://[::1]:3000/callback',
+    ])('accepts %s', async (redirectUri) => {
+      viaRedirect(redirectUri);
+
+      await waitFor(() => expect(probe()).toBe('[false,false]'));
+      expect(initKernelSigner).toHaveBeenCalledWith(APP_DID, APP_DID, redirectUri);
+    });
+  });
+
   it('refuses a DID share request with the flag off, with no license lookup', async () => {
     process.env.REACT_APP_ENVIRONMENT = 'staging';
     renderVerdict();

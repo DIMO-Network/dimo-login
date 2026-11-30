@@ -247,6 +247,51 @@ describe('carsContext', () => {
   });
 });
 
+// Grant times (validFrom, issuedAt, the validTo check) follow dauth's clock, not the device's (M3).
+describe("the context's clock", () => {
+  const withOffset = (clockOffsetMs?: number): V2Ready => {
+    const r = ready();
+    return {
+      ...r,
+      session: {
+        ...r.session,
+        ...(clockOffsetMs === undefined ? {} : { clockOffsetMs }),
+      },
+    };
+  };
+
+  it("is the device clock corrected by the v2 session's offset", async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
+    vi.mocked(ensureV2Session).mockImplementation(async () => withOffset(-90_000));
+
+    const ctx = await carsContext(USER);
+
+    expect(ctx.now?.().toISOString()).toBe('2026-11-30T11:58:30.000Z');
+  });
+
+  it('follows the latest session, and is the device clock when the session has no offset', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
+    vi.mocked(ensureV2Session).mockImplementationOnce(async () => withOffset(5_000));
+    const ctx = await carsContext(USER);
+    expect(ctx.now?.().toISOString()).toBe('2026-11-30T12:00:05.000Z');
+
+    vi.mocked(ensureV2Session).mockImplementation(async () => withOffset());
+    expect(await carsContext(USER)).toBe(ctx);
+    expect(ctx.now?.().toISOString()).toBe('2026-11-30T12:00:00.000Z');
+  });
+
+  it('is the clock shareCar gets', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
+    vi.mocked(ensureV2Session).mockImplementation(async () => withOffset(60_000));
+    vi.mocked(shareCar).mockResolvedValue({ uri: 'at://x/y/z', pending: false });
+
+    await shareCars(USER, { cars: [CAR], to: APP, abilities: ['raw:read'] });
+
+    const [ctx] = vi.mocked(shareCar).mock.calls[0];
+    expect(ctx.now?.().toISOString()).toBe('2026-11-30T12:01:00.000Z');
+  });
+});
+
 describe('org host sessions', () => {
   it('signs the wallet in with the org host as the audience and the scope asked for', async () => {
     const ctx = await carsContext(USER);
@@ -397,6 +442,7 @@ describe('the flows', () => {
 
   it('shares each car with the grantee, limited to the app', async () => {
     const other = 'did:dimo:othercarothercarothercar';
+    const grantee = 'did:dimo:granteegranteegranteegra';
     const validTo = new Date('2027-01-01T00:00:00Z');
     vi.mocked(shareCar).mockImplementation(async (_, { vehicle }) => ({
       uri: `at://${PERSON}/network.dimo.delegation/${vehicle.slice(-4)}`,
@@ -405,7 +451,7 @@ describe('the flows', () => {
 
     const shared = await shareCars(USER, {
       cars: [CAR, other],
-      to: APP,
+      to: grantee,
       abilities: ['telemetry:read', 'location:approximate'],
       validTo,
       client: APP,
@@ -417,7 +463,7 @@ describe('the flows', () => {
         ctx,
         {
           vehicle: CAR,
-          to: APP,
+          to: grantee,
           abilities: ['telemetry:read', 'location:approximate'],
           validTo,
           clients: [APP],
@@ -427,7 +473,7 @@ describe('the flows', () => {
         ctx,
         {
           vehicle: other,
-          to: APP,
+          to: grantee,
           abilities: ['telemetry:read', 'location:approximate'],
           validTo,
           clients: [APP],

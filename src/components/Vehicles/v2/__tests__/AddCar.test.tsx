@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 vi.mock('../../../../services/v2/cars', () => ({ addCar: vi.fn() }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
+import { captureException } from '@sentry/react';
 import { addCar } from '../../../../services/v2/cars';
 import { AddCar } from '../AddCar';
 
@@ -40,4 +41,29 @@ it('says so when the car could not be added', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t add a vehicle');
   expect(onAdded).not.toHaveBeenCalled();
+});
+
+it('reports why a car was left unfinished, and still lists it', async () => {
+  const cause = new Error('directory down');
+  const unfinished = { did: CAR.did, finished: false, error: cause };
+  vi.mocked(addCar).mockResolvedValue(unfinished);
+  const onAdded = vi.fn();
+  render(<AddCar user={USER} onAdded={onAdded} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+
+  await waitFor(() => expect(onAdded).toHaveBeenCalledWith(unfinished));
+  expect(captureException).toHaveBeenCalledWith(cause);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('reports nothing for a finished car', async () => {
+  vi.mocked(addCar).mockResolvedValue(CAR);
+  const onAdded = vi.fn();
+  render(<AddCar user={USER} onAdded={onAdded} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+
+  await waitFor(() => expect(onAdded).toHaveBeenCalledWith(CAR));
+  expect(captureException).not.toHaveBeenCalled();
 });

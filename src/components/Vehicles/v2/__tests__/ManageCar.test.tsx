@@ -43,6 +43,29 @@ it('lists who can reach the car and what they can read', async () => {
   expect(carAccess).toHaveBeenCalledWith(USER, CAR);
 });
 
+// The org host lists live grants with `refused` set when they give nothing now
+// (an ended one is not_valid): they are left out of "Who has access" (M1).
+it('leaves out grants that give no access now', async () => {
+  vi.mocked(carAccess).mockResolvedValue([
+    grant,
+    { ...redelegated, refused: 'not_valid' },
+  ]);
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  expect(await screen.findByText(APP)).toBeInTheDocument();
+  expect(screen.queryByText(PARTNER)).toBeNull();
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+});
+
+it('says no one has access when every grant gives nothing now', async () => {
+  vi.mocked(carAccess).mockResolvedValue([{ ...grant, refused: 'not_valid' }]);
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  expect(screen.queryByText(APP)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Stop sharing' })).toBeNull();
+});
+
 it('revokes a grant and reads the access again', async () => {
   vi.mocked(carAccess).mockResolvedValueOnce([grant]).mockResolvedValueOnce([]);
   vi.mocked(revoke).mockResolvedValue(undefined);
