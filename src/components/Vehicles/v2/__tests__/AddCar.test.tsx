@@ -2,15 +2,30 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-vi.mock('../../../../services/v2/cars', () => ({ addCar: vi.fn() }));
+vi.mock('../../../../services/v2/cars', () => ({
+  addCar: vi.fn(),
+  emailSessionForCars: vi.fn(),
+}));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+// useCarSession is the real one, over these.
+const mockValidateSession = vi.fn();
+vi.mock('../../../../context/AuthContext', () => ({
+  useAuthContext: () => ({ user: USER, validateSession: mockValidateSession }),
+}));
+const mockUi = { setUiState: vi.fn() };
+vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
 import { captureException } from '@sentry/react';
-import { addCar } from '../../../../services/v2/cars';
+import { addCar, emailSessionForCars } from '../../../../services/v2/cars';
 import { AddCar } from '../AddCar';
 
 const USER = { subOrganizationId: 'sub-jun' };
 const CAR = { did: 'did:dimo:aaaaaaaaaaaaaaaaaaaaaaaa', finished: true };
+
+beforeEach(() => {
+  mockValidateSession.mockResolvedValue(true);
+  vi.mocked(emailSessionForCars).mockResolvedValue(true);
+});
 
 it('adds a car once, however often it is clicked, then refreshes the list', async () => {
   let resolve!: (car: typeof CAR) => void;
@@ -66,4 +81,34 @@ it('reports nothing for a finished car', async () => {
 
   await waitFor(() => expect(onAdded).toHaveBeenCalledWith(CAR));
   expect(captureException).not.toHaveBeenCalled();
+});
+
+it('checks the session first, and adds nothing once the person is sent to sign in', async () => {
+  mockValidateSession.mockResolvedValue(null);
+  const onAdded = vi.fn();
+  render(<AddCar user={USER} onAdded={onAdded} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+
+  await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Add a vehicle' })).not.toHaveAttribute(
+      'aria-busy',
+    ),
+  );
+  expect(addCar).not.toHaveBeenCalled();
+  expect(onAdded).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('checks the session before it adds', async () => {
+  vi.mocked(addCar).mockResolvedValue(CAR);
+  render(<AddCar user={USER} onAdded={vi.fn()} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+
+  await waitFor(() => expect(addCar).toHaveBeenCalled());
+  expect(mockValidateSession.mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(addCar).mock.invocationCallOrder[0],
+  );
 });

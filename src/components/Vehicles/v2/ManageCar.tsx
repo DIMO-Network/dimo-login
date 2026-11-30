@@ -9,6 +9,7 @@ import { abilityLabelKey } from '../../../utils/v2Abilities';
 import { ActionBar, Button, ErrorBox, Screen, ScreenHeader } from '../../ui';
 import { VehicleSkeleton } from '../VehicleList';
 import { shortDid } from './CarList';
+import { useCarSession } from './useCarSession';
 
 /**
  * Manage a car (v2): who can reach it now, as the org host computes it, and
@@ -26,6 +27,7 @@ export const ManageCar = ({
   onBack: () => void;
 }) => {
   const t = useT();
+  const ready = useCarSession();
   const [access, setAccess] = useState<CarAccessEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -34,6 +36,7 @@ export const ManageCar = ({
   const load = async () => {
     setLoadFailed(false);
     try {
+      if (!(await ready())) return;
       setAccess(
         (await carAccess(user, car)).filter((entry) => entry.refused === undefined),
       );
@@ -53,6 +56,7 @@ export const ManageCar = ({
     setRevoking(uri);
     setRevokeFailed(false);
     try {
+      if (!(await ready())) return;
       await revoke(user, uri);
       await load();
     } catch (error) {

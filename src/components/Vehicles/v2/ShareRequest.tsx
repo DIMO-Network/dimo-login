@@ -36,6 +36,7 @@ import { VehicleSkeleton } from '../VehicleList';
 import { AddCar } from './AddCar';
 import { CarList, shortDid } from './CarList';
 import { ManageCar } from './ManageCar';
+import { useCarSession } from './useCarSession';
 
 /**
  * A share request from an app DID (REACT_APP_V2_CARS, design 4.6): the
@@ -45,7 +46,9 @@ import { ManageCar } from './ManageCar';
  * request's expirationDate when it names one, and limited to the app when the
  * grantee is another DID; then the app hears which cars and their grants, and
  * the login returns to it as a v1 share does. Cancel after a share that
- * stopped partway answers with the cars it shared.
+ * stopped partway answers with the cars it shared. Every car action here and
+ * in the screens below runs useCarSession first, and stops quietly when that
+ * sends the person to sign in.
  * Redirect URIs aren't checked against the app DID until phase 3 (only their
  * scheme is, DevCredentialsContext), so the share result is all that goes
  * there: never a token or a code (the sign-in made none, signInSteps).
@@ -57,6 +60,7 @@ export const ShareRequest: React.FC = () => {
   const { clientId, redirectUri, utm, grantee, abilities, permissions, expirationDate } =
     useDevCredentials<VehicleManagerMandatoryParams>();
   const { setUiState, setBusy } = useUIManager();
+  const ready = useCarSession();
   const person = user as V2User;
 
   const to = grantee || String(clientId);
@@ -83,6 +87,7 @@ export const ShareRequest: React.FC = () => {
   const load = async () => {
     setLoadFailed(false);
     try {
+      if (!(await ready())) return;
       const list = await loadCars(person);
       setCars(list);
       // A car can only stay chosen while it's listed and finished.
@@ -132,6 +137,7 @@ export const ShareRequest: React.FC = () => {
     setSharing(true);
     setBusy(true);
     try {
+      if (!(await ready())) return;
       const granted = await shareCars(person, {
         cars: selected,
         to,

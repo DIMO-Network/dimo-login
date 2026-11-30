@@ -32,12 +32,18 @@ import {
   TurnkeyWalletSigner,
   turnkeyWalletDidKey,
 } from '@dimo-network/transactions/accounts';
+import { captureException } from '@sentry/react';
 import type { ApiKeyStamper } from '@turnkey/api-key-stamper';
 import { TurnkeyClient } from '@turnkey/http';
 
 import { v2CarsEnabled } from '../../utils/featureFlags';
-import { getSessionStamper } from '../sessionStamper';
-import { getKernelSigner } from '../turnkeyService';
+import { clearWalletSession, getWalletSession } from '../accountStore';
+import {
+  getSessionStamper,
+  getSessionStamperExpiry,
+  SEND_MARGIN_MS,
+} from '../sessionStamper';
+import { getApiKeyStamper, getKernelSigner } from '../turnkeyService';
 import { ensureV2Session, v2Config, type V2Unavailable, type V2User } from './accountsV2';
 
 export type { CarEntry, ReadAbility };
@@ -181,6 +187,42 @@ export const carsContext = async (user: V2User): Promise<CarsContext> => {
     if (cached === entry) cached = null;
   });
   return ctx;
+};
+
+/**
+ * Whether the account's email-code session can serve car calls, which need
+ * SEND_MARGIN_MS left on the Turnkey session (ensureV2Session is no_session
+ * with less). The car screens ask after validateSession, which renews a
+ * passkey session that ends soon but lets an email session through with any
+ * time left (a send falls back to v1; cars can't). So, as validateSession
+ * treats a passkey: the session is opened again from the stored credential
+ * when that outlasts the margin and the open one doesn't; false, for a new
+ * code, when the credential doesn't outlast it or can't be used. The stored
+ * end counts even when the open session claims more: KernelSigner counts a
+ * session opened again after a reload from then, but the credential ends
+ * when it did. True for a passkey session.
+ */
+export const emailSessionForCars = async (
+  subOrganizationId: string,
+): Promise<boolean> => {
+  const stored = getWalletSession(subOrganizationId);
+  if (stored?.sessionType !== 'api_key') return true;
+  const outlasts = (at: number) => at - Date.now() >= SEND_MARGIN_MS;
+  if (!outlasts(stored.expiresAt)) return false;
+  if (outlasts(getSessionStamperExpiry() ?? 0)) return true;
+  try {
+    await getKernelSigner().openSessionWithApiStamper(
+      subOrganizationId,
+      getApiKeyStamper(stored),
+    );
+    return true;
+  } catch {
+    // As validateSession does: fixed text for Sentry (the caught error can
+    // quote the key), and a new code is the way back in.
+    captureException(new Error('Stored wallet session could not be used'));
+    clearWalletSession(subOrganizationId);
+    return false;
+  }
 };
 
 /** The context, with the person's repository open: opened on first use, again after a failure. */

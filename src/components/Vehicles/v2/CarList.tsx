@@ -7,6 +7,7 @@ import type { V2User } from '../../../services/v2/accountsV2';
 import { Button, Checkbox, ErrorBox, StatusChip } from '../../ui';
 import { cn } from '../../ui/cn';
 import { VehicleTile } from '../VehicleRow';
+import { useCarSession } from './useCarSession';
 
 /**
  * A car by a short form of its DID (`did:dimo:abcdef…wxyz`), until phase 2
@@ -96,6 +97,7 @@ export const CarList = ({
   disabled?: boolean;
 }) => {
   const t = useT();
+  const ready = useCarSession();
   const [finishing, setFinishing] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -104,6 +106,7 @@ export const CarList = ({
     setFinishing(car);
     setFailed(false);
     try {
+      if (!(await ready())) return;
       await finishCar(user, car);
       onChanged();
     } catch (error) {

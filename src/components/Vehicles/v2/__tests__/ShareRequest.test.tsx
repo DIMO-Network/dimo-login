@@ -17,13 +17,16 @@ vi.mock('../../../../services/v2/cars', () => ({
   carAccess: vi.fn(),
   revoke: vi.fn(),
   shareCars: vi.fn(),
+  emailSessionForCars: vi.fn(),
 }));
 const USER = {
   subOrganizationId: 'sub-jun',
   smartContractAddress: '0x1111111111111111111111111111111111111111',
 };
+// useCarSession is the real one, over these.
+const mockValidateSession = vi.fn();
 vi.mock('../../../../context/AuthContext', () => ({
-  useAuthContext: () => ({ user: USER }),
+  useAuthContext: () => ({ user: USER, validateSession: mockValidateSession }),
 }));
 const APP = 'did:dimo:appappappappappappappapp';
 const REDIRECT_URI = 'https://app.example/callback';
@@ -51,10 +54,12 @@ vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 import {
   addCar,
   carAccess,
+  emailSessionForCars,
   loadCars,
   ShareCarsError,
   shareCars,
 } from '../../../../services/v2/cars';
+import { UiStates } from '../../../../enums';
 import {
   backToThirdParty,
   sendMessageToReferrer,
@@ -72,6 +77,8 @@ const UNFINISHED = 'did:dimo:unfinishedunfinishedunfin';
 const END = new Date('2027-06-01T00:00:00Z');
 
 beforeEach(() => {
+  mockValidateSession.mockResolvedValue(true);
+  vi.mocked(emailSessionForCars).mockResolvedValue(true);
   Object.keys(mockCreds).forEach((key) => delete mockCreds[key]);
   Object.assign(mockCreds, {
     clientId: APP,
@@ -408,4 +415,77 @@ it('offers to try again when the cars could not be read', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
   expect(await screen.findByText(shortDid(CAR))).toBeInTheDocument();
+});
+
+// Every car action checks the session first, as the signing screens do: a
+// session near its end is renewed, or the person is sent to sign in (the
+// check then returns null) and the action stops without a car call or an error.
+describe('the session check', () => {
+  beforeEach(() => {
+    Object.assign(mockCreds, { permissions: '1' });
+  });
+
+  it('runs before the cars are read', async () => {
+    render(<ShareRequest />);
+
+    expect(await screen.findByText(shortDid(CAR))).toBeInTheDocument();
+    expect(mockValidateSession).toHaveBeenCalledTimes(1);
+    expect(mockValidateSession.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(loadCars).mock.invocationCallOrder[0],
+    );
+  });
+
+  it('reads no cars, and shows no error, once the person is sent to sign in', async () => {
+    mockValidateSession.mockResolvedValue(null);
+    render(<ShareRequest />);
+
+    await waitFor(() => expect(mockValidateSession).toHaveBeenCalled());
+    await act(async () => {});
+    expect(loadCars).not.toHaveBeenCalled();
+    expect(emailSessionForCars).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sends an email session without the time a car call needs to the code step', async () => {
+    vi.mocked(emailSessionForCars).mockResolvedValue(false);
+    render(<ShareRequest />);
+
+    await waitFor(() =>
+      expect(mockUi.setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT),
+    );
+    expect(emailSessionForCars).toHaveBeenCalledWith(USER.subOrganizationId);
+    expect(loadCars).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('runs before sharing, and shares nothing once the person is sent to sign in', async () => {
+    render(<ShareRequest />);
+    await choose(CAR);
+    mockValidateSession.mockResolvedValue(null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+
+    await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Share 1 vehicle' })).not.toHaveAttribute(
+        'aria-busy',
+      ),
+    );
+    expect(shareCars).not.toHaveBeenCalled();
+    expect(backToThirdParty).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mockUi.setBusy).toHaveBeenLastCalledWith(false);
+  });
+
+  it('runs before Try again reads the cars', async () => {
+    vi.mocked(loadCars).mockRejectedValueOnce(new Error('no_session'));
+    render(<ShareRequest />);
+    expect(await screen.findByText('Couldn’t load your vehicles')).toBeInTheDocument();
+    mockValidateSession.mockResolvedValue(null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(2));
+    expect(loadCars).toHaveBeenCalledTimes(1);
+  });
 });

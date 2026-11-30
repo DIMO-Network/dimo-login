@@ -1,11 +1,22 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../services/v2/cars', () => ({ carAccess: vi.fn(), revoke: vi.fn() }));
+vi.mock('../../../../services/v2/cars', () => ({
+  carAccess: vi.fn(),
+  revoke: vi.fn(),
+  emailSessionForCars: vi.fn(),
+}));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+// useCarSession is the real one, over these.
+const mockValidateSession = vi.fn();
+vi.mock('../../../../context/AuthContext', () => ({
+  useAuthContext: () => ({ user: USER, validateSession: mockValidateSession }),
+}));
+const mockUi = { setUiState: vi.fn() };
+vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
-import { carAccess, revoke } from '../../../../services/v2/cars';
+import { carAccess, emailSessionForCars, revoke } from '../../../../services/v2/cars';
 import { ManageCar } from '../ManageCar';
 
 const USER = { subOrganizationId: 'sub-jun' };
@@ -30,6 +41,11 @@ const redelegated = {
   uri: BELOW,
   revocable: false,
 };
+
+beforeEach(() => {
+  mockValidateSession.mockResolvedValue(true);
+  vi.mocked(emailSessionForCars).mockResolvedValue(true);
+});
 
 it('lists who can reach the car and what they can read', async () => {
   vi.mocked(carAccess).mockResolvedValue([grant, redelegated]);
@@ -112,4 +128,44 @@ it('goes back', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalled();
   await waitFor(() => expect(carAccess).toHaveBeenCalled());
+});
+
+describe('the session check', () => {
+  it('runs before the access is read, and reads nothing once the person is sent to sign in', async () => {
+    mockValidateSession.mockResolvedValue(null);
+    render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+    await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(carAccess).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('runs before a revoke, which then neither revokes nor reads again', async () => {
+    vi.mocked(carAccess).mockResolvedValue([grant]);
+    render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+    const stop = await screen.findByRole('button', { name: 'Stop sharing' });
+    mockValidateSession.mockResolvedValue(null);
+
+    fireEvent.click(stop);
+
+    await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(stop).not.toHaveAttribute('aria-busy'));
+    expect(revoke).not.toHaveBeenCalled();
+    expect(carAccess).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('runs before the revoke, and again before the access is read again', async () => {
+    vi.mocked(carAccess).mockResolvedValueOnce([grant]).mockResolvedValueOnce([]);
+    vi.mocked(revoke).mockResolvedValue(undefined);
+    render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+
+    expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+    const [, beforeRevoke, beforeRead] = mockValidateSession.mock.invocationCallOrder;
+    expect(beforeRevoke).toBeLessThan(vi.mocked(revoke).mock.invocationCallOrder[0]);
+    expect(beforeRead).toBeLessThan(vi.mocked(carAccess).mock.invocationCallOrder[1]);
+  });
 });

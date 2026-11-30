@@ -6,6 +6,7 @@ import { useT } from '../../../i18n';
 import { addCar, type CarEntry } from '../../../services/v2/cars';
 import type { V2User } from '../../../services/v2/accountsV2';
 import { Dots, ErrorBox } from '../../ui';
+import { useCarSession } from './useCarSession';
 
 /**
  * Adds a car (v2): one button, with no make, model or VIN until phase 2. A
@@ -22,6 +23,7 @@ export const AddCar = ({
   disabled?: boolean;
 }) => {
   const t = useT();
+  const ready = useCarSession();
   const running = useRef(false);
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -32,6 +34,7 @@ export const AddCar = ({
     setAdding(true);
     setFailed(false);
     try {
+      if (!(await ready())) return;
       const car = await addCar(user);
       // Listed as not finished, for Finish to complete; Sentry hears why.
       if (!car.finished) captureException(car.error);

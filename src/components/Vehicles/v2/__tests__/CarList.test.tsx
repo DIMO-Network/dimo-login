@@ -2,13 +2,28 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../services/v2/cars', () => ({ finishCar: vi.fn() }));
+vi.mock('../../../../services/v2/cars', () => ({
+  finishCar: vi.fn(),
+  emailSessionForCars: vi.fn(),
+}));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+// useCarSession is the real one, over these.
+const mockValidateSession = vi.fn();
+vi.mock('../../../../context/AuthContext', () => ({
+  useAuthContext: () => ({ user: USER, validateSession: mockValidateSession }),
+}));
+const mockUi = { setUiState: vi.fn() };
+vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
-import { finishCar } from '../../../../services/v2/cars';
+import { emailSessionForCars, finishCar } from '../../../../services/v2/cars';
 import { CarList, shortDid } from '../CarList';
 
 const USER = { subOrganizationId: 'sub-jun' };
+
+beforeEach(() => {
+  mockValidateSession.mockResolvedValue(true);
+  vi.mocked(emailSessionForCars).mockResolvedValue(true);
+});
 const DONE = 'did:dimo:aaaaaaaaaaaaaaaaaaaaaaaa';
 const OPEN = 'did:dimo:bbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -81,4 +96,31 @@ it('lets a finished car be chosen and managed', () => {
     screen.getByRole('button', { name: `Manage sharing for ${shortDid(DONE)}` }),
   );
   expect(onManage).toHaveBeenCalledWith(DONE);
+});
+
+it('checks the session first, and finishes nothing once the person is sent to sign in', async () => {
+  mockValidateSession.mockResolvedValue(null);
+  const { onChanged } = renderList();
+  const finishButton = () =>
+    screen.getByRole('button', { name: `Finish ${shortDid(OPEN)}` });
+
+  fireEvent.click(finishButton());
+
+  await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(finishButton()).not.toHaveAttribute('aria-busy'));
+  expect(finishCar).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('checks the session before it finishes', async () => {
+  vi.mocked(finishCar).mockResolvedValue(undefined);
+  const { onChanged } = renderList();
+
+  fireEvent.click(screen.getByRole('button', { name: `Finish ${shortDid(OPEN)}` }));
+
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(mockValidateSession.mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(finishCar).mock.invocationCallOrder[0],
+  );
 });
