@@ -54,6 +54,7 @@ REACT_APP_PASSKEY_FIRST=false
 REACT_APP_SIGN_IN_NOTICE=false
 REACT_APP_SIGN_UP_PROOF=false
 REACT_APP_ACCOUNTS_V2_SENDS=false
+# Dev only: on only when REACT_APP_ENVIRONMENT is dev, development or local.
 REACT_APP_V2_CARS=false
 REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 ```
@@ -81,14 +82,11 @@ Users whose account still holds a phone number stay on the wallet signer: accoun
 
 ### Cars and sharing on the org host (dev only)
 
-`REACT_APP_V2_CARS=true` turns on accounts v2 cars (`src/services/v2/cars.ts`): the person's own DID is their repository on the org host named by `REACT_APP_ORG_HOST_URL` (surrounding space and trailing slashes are dropped), a car is a `did:dimo` DID whose custody key the login creates in the person's Turnkey sub-org, and a share is a delegation record. It is on only together with `REACT_APP_ACCOUNTS_V2_SENDS=true` and `REACT_APP_ORG_HOST_URL`, and never when `REACT_APP_ENVIRONMENT=prod`.
+`REACT_APP_V2_CARS=true` turns on accounts v2 cars (`src/services/v2/cars.ts`): the person's own DID is their repository on the org host named by `REACT_APP_ORG_HOST_URL` (surrounding space and trailing slashes are dropped), a car is a `did:dimo` DID whose custody key the login creates in the person's Turnkey sub-org, and a share is a delegation record. It is on only together with `REACT_APP_ACCOUNTS_V2_SENDS=true` and `REACT_APP_ORG_HOST_URL`, and only when `REACT_APP_ENVIRONMENT` is `dev`, `development` or `local`. Anything else, unset included, keeps it off.
 
-With it on, a share request (`entryState=VEHICLE_MANAGER`) whose `clientId` is a DID goes to the v2 share screen. `grantee` names who gets access (a DID; the `clientId` when unset) and `abilities` what it may read, comma-separated (`telemetry:read`, `location:precise`, `location:approximate`, `events:read`, `documents:read`, `raw:read`). Without `abilities`, the v1 `permissions` are mapped: non-location data to `telemetry:read`, current and all-time location to `location:precise`, approximate location to `location:approximate`, raw data to `raw:read`. Any other permission, commands above all, is refused by name. Each grant is limited to the `clientId` and ends at `expirationDate` when the request names one. The app gets the shared car DIDs as `sharedVehicles`. The first visit opens the person's repository; the screen lists their cars, adds one, finishes one whose DID wasn't submitted, and shows who can reach a car with Stop sharing for the person's own grants.
+With it on, a share request (`entryState=VEHICLE_MANAGER`) whose `clientId` is a DID goes to the v2 share screen. `grantee` names who gets access (a DID; the `clientId` when unset) and `abilities` what it may read, comma-separated (`telemetry:read`, `location:precise`, `location:approximate`, `events:read`, `documents:read`, `raw:read`). Without `abilities`, the v1 `permissions` are mapped: non-location data to `telemetry:read`, current and all-time location to `location:precise`, approximate location to `location:approximate`, raw data to `raw:read`. Any other permission, commands above all, is refused by name. Each grant is limited to the `clientId` and ends at `expirationDate` when the request names one. The app gets only the share result: the shared car DIDs as `sharedVehicles` and their grant URIs as `grants` (comma-separated in a redirect, arrays in the `authResponse` message). It never gets a token, a code or the account's wallet. The first visit opens the person's repository; the screen lists their cars, adds one, finishes one whose DID wasn't submitted, and shows who can reach a car with Stop sharing for the person's own grants.
 
-An app DID has no developer license, so its redirect URI isn't checked until phase 3: the login only checks that the caller is the redirect URI's origin. That is why the flag refuses prod. Before turning it on in dev, check:
-
-- dauth's `SIGNIN_ALLOWED_AUDIENCES` includes the org host URL exactly as `REACT_APP_ORG_HOST_URL` gives it, and the org host's `IDENTITY_AUDIENCE` (and `PUBLIC_URL`, when set) is that same URL.
-- The DIMO auth server (dex) signs the user in for that `clientId`. It looks clients up as developer licenses, so a DID `clientId` needs a client entry there.
+An app DID has no developer license, so none is looked up and its redirect URI isn't checked until phase 3: the login only checks that the caller is the redirect URI's origin. So a DID `clientId` is taken for that share request alone. Any other entry state with a DID `clientId` is refused as invalid credentials. Signing in for it opens the person's Turnkey session and the accounts v2 session, but never the DIMO auth server (dex), which knows no DID as a client: no app token is made, stored or sent. That is why the flag stays off outside development. Before turning it on in dev, check that dauth's `SIGNIN_ALLOWED_AUDIENCES` includes the org host URL exactly as `REACT_APP_ORG_HOST_URL` gives it, and that the org host's `IDENTITY_AUDIENCE` (and `PUBLIC_URL`, when set) is that same URL.
 
 🗂️ Folder Structure Overview
 

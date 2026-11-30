@@ -227,7 +227,8 @@ export const AuthProvider = ({
       user: storedUser,
       turnkeySessionData: { ...turnkeySessionData, expiresAt: turnkeySessionExpiration },
     });
-    if (firstHere) sendSignInNotice(accessToken);
+    // A v2 share request from an app DID signs in with no token (signInSteps).
+    if (firstHere && accessToken) sendSignInNotice(accessToken);
 
     const proceed = () =>
       handlePostAuthUIState({

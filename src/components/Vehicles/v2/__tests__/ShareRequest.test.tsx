@@ -1,6 +1,6 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../../../services/v2/cars', () => ({
   ShareCarsError: class extends Error {
@@ -35,13 +35,15 @@ const mockUi = { setUiState: vi.fn(), setBusy: vi.fn() };
 vi.mock('../../../../context/UIManagerContext', () => ({
   useUIManager: () => mockUi,
 }));
-const mockSend = vi.fn();
+// The login's own answer, which a share from an app DID must never send.
+const mockSendLogin = vi.fn();
 vi.mock('../../../../hooks/useSendAuthPayloadToParent', () => ({
-  useSendAuthPayloadToParent: () => mockSend,
+  useSendAuthPayloadToParent: () => mockSendLogin,
 }));
 vi.mock('../../../../utils/messageHandler', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/messageHandler')>()),
   backToThirdParty: vi.fn(),
+  sendMessageToReferrer: vi.fn(),
 }));
 vi.mock('../../../../utils/errorUtils', () => ({ sendErrorToParent: vi.fn() }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
@@ -53,10 +55,12 @@ import {
   ShareCarsError,
   shareCars,
 } from '../../../../services/v2/cars';
-import { backToThirdParty } from '../../../../utils/messageHandler';
+import {
+  backToThirdParty,
+  sendMessageToReferrer,
+} from '../../../../utils/messageHandler';
 import { sendErrorToParent } from '../../../../utils/errorUtils';
 import { getDefaultExpirationDate } from '../../../../utils/dateUtils';
-import { UiStates } from '../../../../enums';
 import { shortDid } from '../CarList';
 import { ShareRequest } from '../ShareRequest';
 
@@ -86,10 +90,11 @@ beforeEach(() => {
       pending: false,
     })),
   );
-  mockSend.mockImplementation((extra: object, onSuccess: (payload: object) => void) =>
-    onSuccess({ token: 'jwt', walletAddress: USER.smartContractAddress, ...extra }),
-  );
 });
+
+const grantOf = (car: string) => `at://x/network.dimo.delegation/${car}`;
+// Nothing of a login: no token, code, JWT, wallet or email.
+const LOGIN_KEYS = ['token', 'code', 'jwt', 'access_token', 'walletAddress', 'email'];
 
 const choose = async (did: string) =>
   fireEvent.click(
@@ -129,23 +134,43 @@ it('shares the chosen cars with the parsed request, then returns to the app', as
     validTo: END,
     client: APP,
   });
-  expect(mockSend).toHaveBeenCalledWith(
-    { sharedVehicles: [CAR, OTHER] },
-    expect.any(Function),
-  );
-  expect(backToThirdParty).toHaveBeenCalledWith(
-    {
-      token: 'jwt',
-      walletAddress: USER.smartContractAddress,
-      sharedVehicles: [CAR, OTHER],
-    },
-    REDIRECT_URI,
-    'utm_source=x',
-    expect.any(Function),
-  );
-  // Embedded, the page stays: it moves on to the done screen, so nothing is shared twice.
-  vi.mocked(backToThirdParty).mock.calls[0][3]!();
-  expect(mockUi.setUiState).toHaveBeenCalledWith(UiStates.SUCCESS);
+});
+
+it('returns only the share result to the redirect: the cars and their grants, no login', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  render(<ShareRequest />);
+
+  await choose(CAR);
+  await choose(OTHER);
+  fireEvent.click(screen.getByRole('button', { name: 'Share 2 vehicles' }));
+
+  await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+  const [payload, redirect, utm, onEmbed] = vi.mocked(backToThirdParty).mock.calls[0];
+  expect(payload).toEqual({
+    sharedVehicles: `${CAR},${OTHER}`,
+    grants: `${grantOf(CAR)},${grantOf(OTHER)}`,
+  });
+  expect([redirect, utm]).toEqual([REDIRECT_URI, 'utm_source=x']);
+  expect(sendMessageToReferrer).toHaveBeenCalledTimes(1);
+  const [message, to] = vi.mocked(sendMessageToReferrer).mock.calls[0];
+  expect(message).toEqual({
+    eventType: 'authResponse',
+    sharedVehicles: [CAR, OTHER],
+    grants: [grantOf(CAR), grantOf(OTHER)],
+  });
+  expect(to).toBe(REDIRECT_URI);
+  for (const key of LOGIN_KEYS) {
+    expect(payload).not.toHaveProperty(key);
+    expect(message).not.toHaveProperty(key);
+  }
+  expect(mockSendLogin).not.toHaveBeenCalled();
+
+  // Embedded, the page stays: it shows the share done, so nothing is shared twice.
+  act(() => onEmbed!());
+  expect(
+    screen.getByRole('heading', { name: `Shared 2 vehicles with ${shortDid(APP)}` }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Share/ })).not.toBeInTheDocument();
 });
 
 it('grants the app itself when the request names no grantee, with no end date by default', async () => {
@@ -201,7 +226,7 @@ it('keeps the screen and says so when sharing fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
 
   expect(await screen.findByText('Couldn’t share your vehicles')).toBeInTheDocument();
-  expect(mockSend).not.toHaveBeenCalled();
+  expect(sendMessageToReferrer).not.toHaveBeenCalled();
   expect(backToThirdParty).not.toHaveBeenCalled();
 });
 
@@ -230,10 +255,10 @@ it('keeps cars shared before a failure out of the retry, and reports them with t
     [CAR, OTHER],
     [OTHER],
   ]);
-  expect(mockSend).toHaveBeenCalledWith(
-    { sharedVehicles: [CAR, OTHER] },
-    expect.any(Function),
-  );
+  expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+    sharedVehicles: `${CAR},${OTHER}`,
+    grants: `at://x/y/1,${grantOf(OTHER)}`,
+  });
 });
 
 it('offers no checkbox for an unfinished car', async () => {

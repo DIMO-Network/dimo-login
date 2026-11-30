@@ -939,3 +939,61 @@ describe('AuthContext sign-in notice', () => {
     expect(sendSignInNotice).not.toHaveBeenCalled();
   });
 });
+
+describe('a v2 share request from an app DID', () => {
+  const APP = 'did:dimo:appappappappappappappapp';
+
+  it('signs in with no token: nothing stored or sent with one, then on to the share', async () => {
+    process.env.REACT_APP_SIGN_IN_NOTICE = 'true';
+    try {
+      localStorage.setItem(
+        'turnkey_session_sub-a',
+        JSON.stringify({
+          sessionType: 'api_key',
+          embeddedKey: 'k',
+          credentialBundle: 'b',
+          expiresAt: Date.now() + 60_000,
+        }),
+      );
+      (useDevCredentials as Mock).mockReturnValue({
+        clientId: APP,
+        redirectUri: 'https://app.example/cb',
+        utm: '',
+      });
+      (useUIManager as Mock).mockReturnValue({
+        setUiState,
+        setError,
+        entryState: 'VEHICLE_MANAGER',
+      });
+      renderProvider();
+      signer.resolve(
+        stepsWith(
+          {},
+          {
+            authenticateUser: vi.fn().mockResolvedValue({
+              accessToken: '',
+              walletAddress: '0xw',
+              smartContractAddress: '0xs',
+              turnkeySessionExpiration: Date.now() + 60_000,
+            }),
+          },
+        ),
+      );
+
+      await act(async () => {
+        await auth.resumeAccount({
+          email: 'alice@x.co',
+          subOrganizationId: 'sub-a',
+          lastUsedAt: 1,
+        });
+      });
+
+      expect(auth.jwt).toBe('');
+      expect(document.cookie).not.toContain(`auth_token_${APP}`);
+      expect(sendSignInNotice).not.toHaveBeenCalled();
+      expect(setUiState).toHaveBeenLastCalledWith(UiStates.VEHICLE_MANAGER);
+    } finally {
+      delete process.env.REACT_APP_SIGN_IN_NOTICE;
+    }
+  });
+});

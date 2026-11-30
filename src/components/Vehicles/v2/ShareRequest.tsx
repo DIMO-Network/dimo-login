@@ -4,25 +4,32 @@ import { captureException } from '@sentry/react';
 import { useAuthContext } from '../../../context/AuthContext';
 import { useDevCredentials } from '../../../context/DevCredentialsContext';
 import { useUIManager } from '../../../context/UIManagerContext';
-import { useSendAuthPayloadToParent } from '../../../hooks/useSendAuthPayloadToParent';
 import { useT, type TranslationKey } from '../../../i18n';
 import {
   loadCars,
   ShareCarsError,
   shareCars,
   type CarEntry,
+  type SharedCar,
 } from '../../../services/v2/cars';
 import type { V2User } from '../../../services/v2/accountsV2';
-import { UiStates } from '../../../enums';
 import { VehicleManagerMandatoryParams } from '../../../types';
 import { PERMISSIONS } from '../../../types/permissions';
 import { shareEndOf } from '../../../utils/dateUtils';
 import { sendErrorToParent } from '../../../utils/errorUtils';
-import { backToThirdParty } from '../../../utils/messageHandler';
+import { backToThirdParty, sendMessageToReferrer } from '../../../utils/messageHandler';
 import { getRedirectHost } from '../../../utils/urlHelpers';
 import { abilitiesFromRequest, abilityLabelKey } from '../../../utils/v2Abilities';
 import { LegalNotice } from '../../Shared/LegalNotice';
-import { ActionBar, Button, ErrorBox, Notice, Screen, ScreenHeader } from '../../ui';
+import {
+  ActionBar,
+  Button,
+  DoneHeader,
+  ErrorBox,
+  Notice,
+  Screen,
+  ScreenHeader,
+} from '../../ui';
 import { getShareButtonLabel } from '../shareButtonLabel';
 import { VehicleSkeleton } from '../VehicleList';
 import { AddCar } from './AddCar';
@@ -35,8 +42,10 @@ import { ManageCar } from './ManageCar';
  * else the v1 `permissions` mapped), and the person's cars to choose. Each
  * chosen car gets a delegation on the org host, limited to the app and ending
  * at the request's expirationDate when it names one; then the app hears which
- * cars, as a v1 share reports its vehicles, and the login returns to it.
- * Redirect URIs aren't checked against the app DID until phase 3.
+ * cars and their grants, and the login returns to it as a v1 share does.
+ * Redirect URIs aren't checked against the app DID until phase 3, so the
+ * share result is all that goes there: never a token or a code (the sign-in
+ * made none, signInSteps).
  */
 export const ShareRequest: React.FC = () => {
   const t = useT();
@@ -45,7 +54,6 @@ export const ShareRequest: React.FC = () => {
   const { clientId, redirectUri, utm, grantee, abilities, permissions, expirationDate } =
     useDevCredentials<VehicleManagerMandatoryParams>();
   const { setUiState, setBusy } = useUIManager();
-  const sendAuthPayloadToParent = useSendAuthPayloadToParent();
   const person = user as V2User;
 
   const to = grantee || String(clientId);
@@ -62,7 +70,9 @@ export const ShareRequest: React.FC = () => {
   const [sharing, setSharing] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
   // Cars a share that stopped partway granted: not shared again, still reported.
-  const [sharedBefore, setSharedBefore] = useState<string[]>([]);
+  const [sharedBefore, setSharedBefore] = useState<SharedCar[]>([]);
+  // Embedded, the page stays once the app has its answer.
+  const [done, setDone] = useState(false);
 
   const load = async () => {
     setLoadFailed(false);
@@ -85,6 +95,19 @@ export const ShareRequest: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answerable]);
 
+  if (done) {
+    return (
+      <Screen>
+        <DoneHeader
+          title={t('success.shared_title', {
+            count: sharedBefore.length,
+            appName: shortDid(to),
+          })}
+        />
+      </Screen>
+    );
+  }
+
   if (managing) {
     return <ManageCar user={person} car={managing} onBack={() => setManaging(null)} />;
   }
@@ -103,7 +126,7 @@ export const ShareRequest: React.FC = () => {
     setSharing(true);
     setBusy(true);
     try {
-      await shareCars(person, {
+      const granted = await shareCars(person, {
         cars: selected,
         to,
         abilities: request.abilities,
@@ -111,22 +134,29 @@ export const ShareRequest: React.FC = () => {
         client: String(clientId),
       });
       // Shared now, whatever happens next: never shared again from here.
-      const shared = [...sharedBefore, ...selected];
+      const shared = [...sharedBefore, ...granted];
       setSharedBefore(shared);
       setSelected([]);
-      // Embedded, the page stays: it moves on to the done screen.
-      sendAuthPayloadToParent({ sharedVehicles: shared }, (authPayload) =>
-        backToThirdParty(authPayload, redirectUri, utm, () =>
-          setUiState(UiStates.SUCCESS),
-        ),
+      const sharedVehicles = shared.map(({ car }) => car);
+      const grants = shared.map(({ uri }) => uri);
+      sendMessageToReferrer(
+        { eventType: 'authResponse', sharedVehicles, grants },
+        redirectUri,
+      );
+      backToThirdParty(
+        { sharedVehicles: sharedVehicles.join(','), grants: grants.join(',') },
+        redirectUri,
+        utm,
+        () => setDone(true),
       );
     } catch (error) {
       captureException(error);
-      const granted =
-        error instanceof ShareCarsError ? error.shared.map((s) => s.car) : [];
+      const granted = error instanceof ShareCarsError ? error.shared : [];
       if (granted.length) {
         setSharedBefore((before) => [...before, ...granted]);
-        setSelected((current) => current.filter((did) => !granted.includes(did)));
+        setSelected((current) =>
+          current.filter((did) => !granted.some(({ car }) => car === did)),
+        );
       }
       setShareFailed(true);
     } finally {

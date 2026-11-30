@@ -53,8 +53,10 @@ describe('what a request asks for', () => {
   };
   const APP = 'did:dimo:appappappappappappappapp';
   const asks = (params: Record<string, unknown>) =>
-    vehicleManagerValidations.validatePermissionTemplate(params as unknown as AllParams)
-      .isValid;
+    vehicleManagerValidations.validatePermissionTemplate({
+      entryState: 'VEHICLE_MANAGER',
+      ...params,
+    } as unknown as AllParams).isValid;
 
   beforeEach(() => Object.assign(process.env, V2));
   afterEach(() => Object.keys(V2).forEach((key) => delete process.env[key]));

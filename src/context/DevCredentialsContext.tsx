@@ -41,7 +41,7 @@ import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelper
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
 import { CALLER_PARAM_KEYS, filterMessageParams } from '../utils/messageParams';
-import { v2CarsEnabled } from '../utils/featureFlags';
+import { v2ShareRequest } from '../utils/featureFlags';
 
 const DEFAULT_CONTEXT: AllParams = {
   clientId: null,
@@ -342,30 +342,32 @@ export const DevCredentialsProvider = ({
     // what this flow sets up. Skip all license validation so KernelSigner is
     // always initialized and the user can proceed to provisioning.
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
-    // An app DID (REACT_APP_V2_CARS, dev only) has no license: its redirect
-    // URIs aren't checked until phase 3. The caller check below still applies.
-    const isV2App = v2CarsEnabled() && clientId.startsWith('did:');
+    // An app DID (REACT_APP_V2_CARS, dev only) has no developer license, so
+    // none is looked up. It may only ask to share cars (v2ShareRequest), which
+    // hands back the share result and never a login: its redirect URI goes
+    // unchecked until phase 3, the caller check below still applies, and any
+    // other request from a DID is refused.
+    const appDid = clientId.startsWith('did:');
     let alias: string;
     let isRegistered: boolean;
     let awaitedBrand: OemBrand | null;
     try {
       const [licenseData, brand] = await Promise.all([
-        getDeveloperLicense(clientId),
+        appDid ? null : getDeveloperLicense(clientId),
         cachedBrand ? null : brandRequest,
       ]);
       awaitedBrand = brand;
       if (isStale()) return;
-      alias = await getLicenseAlias(licenseData, clientId);
+      alias = appDid ? '' : await getLicenseAlias(licenseData, clientId);
       if (isStale()) return;
-      isRegistered =
-        isProvisionFlow || isV2App
-          ? true
-          : await isValidDeveloperLicense(licenseData, redirectUri);
+      isRegistered = appDid
+        ? v2ShareRequest(clientId, entryState)
+        : isProvisionFlow || (await isValidDeveloperLicense(licenseData, redirectUri));
     } catch (error) {
       if (isStale()) return;
       console.error('Could not check the app’s developer license', error);
       captureException(error);
-      if (isProvisionFlow) {
+      if (isProvisionFlow && !appDid) {
         // Provisioning skips license validation and only wanted the alias.
         alias = clientId;
         isRegistered = true;
@@ -501,10 +503,12 @@ export const DevCredentialsProvider = ({
     return () => clearInterval(id);
   }, [waitingForParams]);
 
+  // An app DID is judged by the flow it asks for, so it's checked again when that changes.
+  const appDidEntryState = clientId?.startsWith('did:') ? entryState : undefined;
   useEffect(() => {
     void validateCredentials();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId, redirectUri]);
+  }, [clientId, redirectUri, appDidEntryState]);
 
   useEffect(() => {
     setLoadingState({

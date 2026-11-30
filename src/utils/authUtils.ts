@@ -130,7 +130,8 @@ export function createSession({
   user: UserObject;
   turnkeySessionData: TurnkeySessionDataWithExpiry;
 }) {
-  storeJWTInCookies(clientId, jwt);
+  // No token for an app DID's share request (signInSteps): nothing to keep.
+  if (jwt) storeJWTInCookies(clientId, jwt);
   storeUserInLocalStorage(clientId, user);
   setLoggedEmail(clientId, user.email);
   setWalletSession(user.subOrganizationId, turnkeySessionData);

@@ -559,36 +559,101 @@ describe('DevCredentialsContext: an app DID (REACT_APP_V2_CARS)', () => {
     REACT_APP_ORG_HOST_URL: 'https://org-host.example',
   };
 
-  beforeEach(() => {
-    Object.assign(process.env, V2);
-    // No developer license has a DID for its client ID.
-    (isValidDeveloperLicense as Mock).mockResolvedValue(false);
-  });
+  beforeEach(() => Object.assign(process.env, V2));
   afterEach(() => Object.keys(V2).forEach((key) => delete process.env[key]));
 
-  it('takes the app without a license check until phase 3', async () => {
+  // [waitingForDevLicense, invalidCredentials]: '[false,true]' is a finished refusal.
+  const VerdictProbe = () => {
+    const { waitingForDevLicense, invalidCredentials } = useDevCredentials();
+    return (
+      <span data-testid="probe">
+        {JSON.stringify([waitingForDevLicense, invalidCredentials])}
+      </span>
+    );
+  };
+  const renderVerdict = () =>
+    render(
+      <UIManagerProvider>
+        <GlobalOraclesProvider>
+          <DevCredentialsProvider>
+            <VerdictProbe />
+          </DevCredentialsProvider>
+        </GlobalOraclesProvider>
+      </UIManagerProvider>,
+    );
+
+  it('takes a share request without looking a DID up as a license', async () => {
     renderProvider('invalidCredentials');
-    await dispatchAuthInit({ clientId: APP_DID });
+    await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
 
     await waitFor(() => expect(probe()).toBe('false'));
+    expect(getDeveloperLicense).not.toHaveBeenCalled();
     expect(isValidDeveloperLicense).not.toHaveBeenCalled();
+    expect(initKernelSigner).toHaveBeenCalledWith(APP_DID, APP_DID, REDIRECT_URI);
   });
 
-  it("still refuses an opener that isn't the redirect URI's origin", async () => {
+  it.each([
+    'EMAIL_INPUT',
+    'ACCOUNT_MANAGER',
+    'SIGN_MESSAGE',
+    'ADVANCED_TRANSACTION',
+    'PROVISION_DEVELOPER_LICENSE',
+  ])(
+    'refuses a DID asking for anything but a share (%s), with no license lookup',
+    async (entryState) => {
+      renderVerdict();
+      await dispatchAuthInit({ clientId: APP_DID, entryState });
+
+      await waitFor(() => expect(probe()).toBe('[false,true]'));
+      expect(getDeveloperLicense).not.toHaveBeenCalled();
+      expect(initKernelSigner).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses a DID on the provisioning flow even when a lookup fails', async () => {
+    fetchOemBrandMock.mockRejectedValueOnce(new Error('console down'));
+    renderVerdict();
+    await dispatchAuthInit({
+      clientId: APP_DID,
+      entryState: 'PROVISION_DEVELOPER_LICENSE',
+    });
+
+    await waitFor(() => expect(probe()).toBe('[false,true]'));
+    expect(initKernelSigner).not.toHaveBeenCalled();
+  });
+
+  it('refuses a plain login from a DID in a redirect too', async () => {
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${APP_DID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}`,
+    );
+    mockEmbedded = true;
+    mockEmbedderOrigin = APP_ORIGIN;
+    renderVerdict();
+
+    await waitFor(() => expect(probe()).toBe('[false,true]'));
+    expect(getDeveloperLicense).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a share request from a page that isn't the redirect URI's origin", async () => {
     renderProvider('invalidCredentials');
-    await dispatchAuthInit({ clientId: APP_DID }, { origin: 'https://attacker.example' });
+    await dispatchAuthInit(
+      { clientId: APP_DID, entryState: 'VEHICLE_MANAGER' },
+      { origin: 'https://attacker.example' },
+    );
 
     await waitFor(() => expect(reportRefusal).toHaveBeenCalled());
     expect(probe()).toBe('true');
   });
 
-  it('checks the license as before with the flag off', async () => {
-    process.env.REACT_APP_ENVIRONMENT = 'prod';
-    renderProvider('invalidCredentials');
-    await dispatchAuthInit({ clientId: APP_DID });
+  it('refuses a DID share request with the flag off, with no license lookup', async () => {
+    process.env.REACT_APP_ENVIRONMENT = 'staging';
+    renderVerdict();
+    await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
 
-    await waitFor(() => expect(isValidDeveloperLicense).toHaveBeenCalled());
-    expect(probe()).toBe('true');
+    await waitFor(() => expect(probe()).toBe('[false,true]'));
+    expect(getDeveloperLicense).not.toHaveBeenCalled();
   });
 });
 

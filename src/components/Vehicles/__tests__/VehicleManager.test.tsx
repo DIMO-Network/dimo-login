@@ -34,9 +34,16 @@ const renderManager = (creds: Record<string, unknown>) => {
 beforeEach(() => Object.assign(process.env, ON));
 afterEach(() => Object.keys(ON).forEach((key) => delete process.env[key]));
 
-it('sends a request from an app DID to the v2 share request', async () => {
-  renderManager({ clientId: 'did:dimo:appappappappappappappapp', abilities: 'raw:read' });
+const APP = 'did:dimo:appappappappappappappapp';
+
+it('sends a share request from an app DID to the v2 share request', async () => {
+  renderManager({ clientId: APP, entryState: 'VEHICLE_MANAGER', abilities: 'raw:read' });
   expect(await screen.findByText('v2 share')).toBeInTheDocument();
+});
+
+it('keeps an app DID off v2 outside the share entry state', async () => {
+  renderManager({ clientId: APP, entryState: 'ACCOUNT_MANAGER', permissions: '1' });
+  expect(await screen.findByText('v1 share')).toBeInTheDocument();
 });
 
 it('keeps a request from a v1 client ID on the v1 share', async () => {
@@ -49,6 +56,6 @@ it('keeps a request from a v1 client ID on the v1 share', async () => {
 
 it('keeps an app DID off v2 while the flag is off', async () => {
   process.env.REACT_APP_ENVIRONMENT = 'prod';
-  renderManager({ clientId: 'did:dimo:appappappappappappappapp', permissions: '1' });
+  renderManager({ clientId: APP, entryState: 'VEHICLE_MANAGER', permissions: '1' });
   expect(await screen.findByText('v1 share')).toBeInTheDocument();
 });
