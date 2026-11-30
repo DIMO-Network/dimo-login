@@ -16,6 +16,7 @@ vi.mock('../../../../context/AuthContext', () => ({
 const mockUi = { setUiState: vi.fn() };
 vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
+import { captureException } from '@sentry/react';
 import { carAccess, emailSessionForCars, revoke } from '../../../../services/v2/cars';
 import { ManageCar } from '../ManageCar';
 
@@ -94,7 +95,7 @@ it('revokes a grant and reads the access again', async () => {
   expect(carAccess).toHaveBeenCalledTimes(2);
 });
 
-it('keeps the grant and says so when revoking fails', async () => {
+it('says so when revoking fails, and reads the access again', async () => {
   vi.mocked(carAccess).mockResolvedValue([grant]);
   vi.mocked(revoke).mockRejectedValue(new Error('org host down'));
   render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
@@ -103,7 +104,21 @@ it('keeps the grant and says so when revoking fails', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t change sharing');
   expect(screen.getByText(APP)).toBeInTheDocument();
-  expect(carAccess).toHaveBeenCalledTimes(1);
+  expect(carAccess).toHaveBeenCalledTimes(2);
+  expect(captureException).toHaveBeenCalledWith(new Error('org host down'));
+});
+
+// The grant may have ended all the same (the SDK counts revoking an already
+// revoked grant as done, so this is some other failure): the list shows it.
+it('shows a grant gone after a revoke that failed, and still says the revoke failed', async () => {
+  vi.mocked(carAccess).mockResolvedValueOnce([grant]).mockResolvedValueOnce([]);
+  vi.mocked(revoke).mockRejectedValue(new Error('timed out'));
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop sharing' }));
+
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t change sharing');
 });
 
 it('offers to try again when the access could not be read', async () => {

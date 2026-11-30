@@ -15,7 +15,9 @@ import { useCarSession } from './useCarSession';
  * Manage a car (v2): who can reach it now, as the org host computes it, and
  * revoke the person's own grants. Grants made below them (an app sharing on)
  * are listed without Stop sharing. A grant the host marks `refused` gives
- * nothing now (one past its end, say), so it isn't listed.
+ * nothing now (one past its end, say), so it isn't listed. The list is read
+ * again after every revoke, one that failed included: it may have ended the
+ * grant all the same.
  */
 export const ManageCar = ({
   user,
@@ -57,8 +59,8 @@ export const ManageCar = ({
     setRevokeFailed(false);
     try {
       if (!(await ready())) return;
-      await revoke(user, uri);
-      await load();
+      // Read again either way: a revoke that failed may have ended the grant.
+      await revoke(user, uri).finally(() => load());
     } catch (error) {
       captureException(error);
       setRevokeFailed(true);
