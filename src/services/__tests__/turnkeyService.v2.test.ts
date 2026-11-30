@@ -515,7 +515,8 @@ describe.each(wrappers)('$name', (wrapper) => {
     it('sends exactly its calls through accounts v2, and nothing through the wallet signer', async () => {
       expect(await wrapper.send()).toEqual(wrapper.v2Result);
 
-      // No options: a send keeps the 20 s sign-in budget (it can fall back to v1).
+      // No options: a send keeps the 20 s sign-in budget and 10 s a request
+      // (it can fall back to v1).
       expect(ensureV2Session).toHaveBeenCalledWith({
         subOrganizationId: SUB,
         walletAddress: WALLET,

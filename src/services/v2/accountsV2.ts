@@ -48,7 +48,8 @@ const POLYGON_AMOY = 80002;
 const ACCOUNT_CHAIN = 'POLYGON';
 // Signing in: each request to accounts, dauth, the directory or the RPC, and
 // the whole of it, past which the send goes as before (a caller with no v1 to
-// fall back to may give it longer: ensureV2Session's signInBudgetMs).
+// fall back to may give both longer: ensureV2Session's requestTimeoutMs and
+// signInBudgetMs).
 const REQUEST_TIMEOUT_MS = 10_000;
 const SIGN_IN_BUDGET_MS = 20_000;
 
@@ -152,18 +153,22 @@ const follow = (signal: AbortSignal | null | undefined, request: AbortController
 };
 
 /**
- * cfg whose fetch gives each request REQUEST_TIMEOUT_MS and keeps the signal
+ * cfg whose fetch gives each request `timeoutMs` and keeps the signal
  * the SDK passes. Once `stop` aborts it aborts what is in flight and sends
  * nothing more. The SDK reports a rejected fetch as a NetworkError.
  */
-const withTimeouts = (cfg: SdkConfig, stop: AbortSignal): SdkConfig => ({
+const withTimeouts = (
+  cfg: SdkConfig,
+  stop: AbortSignal,
+  timeoutMs: number,
+): SdkConfig => ({
   ...cfg,
   fetchImpl: async (input, init) => {
     stop.throwIfAborted();
     const request = new AbortController();
     const timer = setTimeout(
       () => request.abort(new DOMException('The request timed out', 'TimeoutError')),
-      REQUEST_TIMEOUT_MS,
+      timeoutMs,
     );
     const undo = [follow(stop, request), follow(init?.signal, request)];
     try {
@@ -261,13 +266,17 @@ const openSession = async (
  * v2 sends only from the wallet's plain kernel, so an account whose smart
  * account is another (a co-signer kernel) is address_mismatch. A wallet
  * without a DID claims one first. Signing in gets SIGN_IN_BUDGET_MS (20 s), or
- * `signInBudgetMs` when the caller gives one, then is v2_down. A session is
+ * `signInBudgetMs` when the caller gives one, then is v2_down; each of its
+ * requests gets REQUEST_TIMEOUT_MS (10 s), or `requestTimeoutMs`. A session is
  * used only while it and the Turnkey session have SEND_MARGIN_MS left, and
  * reused for the same account and Turnkey session only.
  */
 export const ensureV2Session = async (
   user: V2User,
-  { signInBudgetMs = SIGN_IN_BUDGET_MS }: { signInBudgetMs?: number } = {},
+  {
+    signInBudgetMs = SIGN_IN_BUDGET_MS,
+    requestTimeoutMs = REQUEST_TIMEOUT_MS,
+  }: { signInBudgetMs?: number; requestTimeoutMs?: number } = {},
 ): Promise<V2Ready | V2Unavailable> => {
   if (!accountsV2SendsEnabled()) return unavailable('flag_off');
   let cfg: SdkConfig;
@@ -305,7 +314,7 @@ export const ensureV2Session = async (
       resolve(unavailable('v2_down'));
     }, signInBudgetMs);
   });
-  const opened = openSession(withTimeouts(cfg, stop.signal), stamper, {
+  const opened = openSession(withTimeouts(cfg, stop.signal, requestTimeoutMs), stamper, {
     subOrganizationId,
     walletAddress,
     smartContractAddress,

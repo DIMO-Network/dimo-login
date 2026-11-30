@@ -59,6 +59,9 @@ const SESSION_MARGIN_MS = 20_000;
  */
 export const CARS_SIGN_IN_BUDGET_MS = 45_000;
 
+/** Each request of that sign-in (sends keep 10 s): the claim's one PUT /me/did can take longer on a cold start. */
+export const CARS_REQUEST_TIMEOUT_MS = 30_000;
+
 /** Why the person's cars can't be reached: the flag, or why v2 can't serve the account. */
 export class CarsUnavailableError extends Error {
   readonly reason: 'flag_off' | V2Unavailable['reason'];
@@ -165,7 +168,10 @@ const buildContext = async (
  */
 export const carsContext = async (user: V2User): Promise<CarsContext> => {
   if (!v2CarsEnabled()) throw new CarsUnavailableError('flag_off');
-  const ready = await ensureV2Session(user, { signInBudgetMs: CARS_SIGN_IN_BUDGET_MS });
+  const ready = await ensureV2Session(user, {
+    signInBudgetMs: CARS_SIGN_IN_BUDGET_MS,
+    requestTimeoutMs: CARS_REQUEST_TIMEOUT_MS,
+  });
   if (ready.kind !== 'ready') {
     // Signed out, or v2 can't serve the account now: drop what it signed in with.
     cached = null;

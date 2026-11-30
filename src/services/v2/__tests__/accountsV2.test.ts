@@ -846,6 +846,27 @@ describe('ensureV2Session time limits', () => {
     expect(ensure.result()).toEqual({ kind: 'unavailable', reason: 'v2_down' });
   });
 
+  // The claim's one PUT /me/did can take longer than 10 s on a cold start.
+  it("cuts a request off at the caller's request timeout instead, when it gives one", async () => {
+    const fetch = fetchThatHangs();
+    vi.stubGlobal('fetch', fetch);
+    vi.mocked(lookupByWallet).mockImplementation(async (cfg) => {
+      await sdkRequest(cfg, 'https://accounts.dev.dimo.org/api/v2/accounts/by-wallet/x');
+      return DID;
+    });
+
+    const ensure = start({ signInBudgetMs: 45_000, requestTimeoutMs: 30_000 });
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(ensure.result()).toBeUndefined();
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(ensure.result()).toEqual({ kind: 'unavailable', reason: 'v2_down' });
+    expect(fetch.mock.calls[0][1]?.signal?.reason).toMatchObject({
+      name: 'TimeoutError',
+    });
+  });
+
   it('is v2_down at 20 s for a DID claim without a budget of its own', async () => {
     vi.mocked(lookupByWallet).mockResolvedValue(null);
     vi.mocked(claimDid).mockImplementation(() => new Promise(() => {}));

@@ -204,10 +204,13 @@ describe('carsContext', () => {
   });
 
   // Sends keep 20 s and fall back to v1; cars have no fallback (turnkeyService.v2.test).
-  it('gives the v2 sign-in the cars budget, 45 s', async () => {
+  it('gives the v2 sign-in the cars budget: 45 s, and 30 s a request', async () => {
     await carsContext(USER);
 
-    expect(ensureV2Session).toHaveBeenCalledWith(USER, { signInBudgetMs: 45_000 });
+    expect(ensureV2Session).toHaveBeenCalledWith(USER, {
+      signInBudgetMs: 45_000,
+      requestTimeoutMs: 30_000,
+    });
   });
 
   it('is unavailable with the flag off, and asks v2 for nothing', async () => {
