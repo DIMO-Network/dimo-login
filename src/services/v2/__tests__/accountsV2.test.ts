@@ -729,9 +729,9 @@ describe('ensureV2Session time limits', () => {
   });
 
   /** Starts ensureV2Session; `result()` is its answer once it has one. */
-  const start = () => {
+  const start = (opts?: Parameters<typeof ensureV2Session>[1]) => {
     let answer: unknown;
-    void ensureV2Session(JUN).then((value) => {
+    void ensureV2Session(JUN, opts).then((value) => {
       answer = value;
     });
     return { result: () => answer };
@@ -829,6 +829,29 @@ describe('ensureV2Session time limits', () => {
     await vi.advanceTimersByTimeAsync(19_999);
     expect(ensure.result()).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
+
+    expect(ensure.result()).toEqual({ kind: 'unavailable', reason: 'v2_down' });
+  });
+
+  // The car screens (no v1 to fall back to) give a first visit's DID claim longer.
+  it("is v2_down at the caller's budget instead, when it gives one", async () => {
+    vi.mocked(lookupByWallet).mockResolvedValue(null);
+    vi.mocked(claimDid).mockImplementation(() => new Promise(() => {}));
+
+    const ensure = start({ signInBudgetMs: 45_000 });
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(ensure.result()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(ensure.result()).toEqual({ kind: 'unavailable', reason: 'v2_down' });
+  });
+
+  it('is v2_down at 20 s for a DID claim without a budget of its own', async () => {
+    vi.mocked(lookupByWallet).mockResolvedValue(null);
+    vi.mocked(claimDid).mockImplementation(() => new Promise(() => {}));
+
+    const ensure = start();
+    await vi.advanceTimersByTimeAsync(20_000);
 
     expect(ensure.result()).toEqual({ kind: 'unavailable', reason: 'v2_down' });
   });

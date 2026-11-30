@@ -515,11 +515,13 @@ describe.each(wrappers)('$name', (wrapper) => {
     it('sends exactly its calls through accounts v2, and nothing through the wallet signer', async () => {
       expect(await wrapper.send()).toEqual(wrapper.v2Result);
 
+      // No options: a send keeps the 20 s sign-in budget (it can fall back to v1).
       expect(ensureV2Session).toHaveBeenCalledWith({
         subOrganizationId: SUB,
         walletAddress: WALLET,
         smartContractAddress: KERNEL,
       });
+      expect(vi.mocked(ensureV2Session).mock.calls[0]).toHaveLength(1);
       expect(sendCallsV2).toHaveBeenCalledTimes(1);
       expect(sendCallsV2).toHaveBeenCalledWith(
         READY,

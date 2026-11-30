@@ -45,6 +45,14 @@ export type { CarEntry, ReadAbility };
 /** A session is signed in again once it has less than this left. */
 const SESSION_MARGIN_MS = 20_000;
 
+/**
+ * The accounts v2 sign-in's budget for the car screens, which have no v1 to
+ * fall back to (sends keep 20 s): a v1 account's first visit claims its DID
+ * (PUT /api/v2/me/did: several Turnkey reads, a root-quorum update and a
+ * database transaction, retried while accounts answers 503).
+ */
+export const CARS_SIGN_IN_BUDGET_MS = 45_000;
+
 /** Why the person's cars can't be reached: the flag, or why v2 can't serve the account. */
 export class CarsUnavailableError extends Error {
   readonly reason: 'flag_off' | V2Unavailable['reason'];
@@ -151,7 +159,7 @@ const buildContext = async (
  */
 export const carsContext = async (user: V2User): Promise<CarsContext> => {
   if (!v2CarsEnabled()) throw new CarsUnavailableError('flag_off');
-  const ready = await ensureV2Session(user);
+  const ready = await ensureV2Session(user, { signInBudgetMs: CARS_SIGN_IN_BUDGET_MS });
   if (ready.kind !== 'ready') {
     // Signed out, or v2 can't serve the account now: drop what it signed in with.
     cached = null;

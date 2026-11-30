@@ -47,7 +47,8 @@ const POLYGON_AMOY = 80002;
 // How accounts names both chains (137 in production, 80002 elsewhere).
 const ACCOUNT_CHAIN = 'POLYGON';
 // Signing in: each request to accounts, dauth, the directory or the RPC, and
-// the whole of it, past which the send goes as before.
+// the whole of it, past which the send goes as before (a caller with no v1 to
+// fall back to may give it longer: ensureV2Session's signInBudgetMs).
 const REQUEST_TIMEOUT_MS = 10_000;
 const SIGN_IN_BUDGET_MS = 20_000;
 
@@ -259,11 +260,15 @@ const openSession = async (
  * why v2 can't send for it (the caller then sends as before). Never throws.
  * v2 sends only from the wallet's plain kernel, so an account whose smart
  * account is another (a co-signer kernel) is address_mismatch. A wallet
- * without a DID claims one first. Signing in gets SIGN_IN_BUDGET_MS, then is
- * v2_down. A session is used only while it and the Turnkey session have
- * SEND_MARGIN_MS left, and reused for the same account and Turnkey session only.
+ * without a DID claims one first. Signing in gets SIGN_IN_BUDGET_MS (20 s), or
+ * `signInBudgetMs` when the caller gives one, then is v2_down. A session is
+ * used only while it and the Turnkey session have SEND_MARGIN_MS left, and
+ * reused for the same account and Turnkey session only.
  */
-export const ensureV2Session = async (user: V2User): Promise<V2Ready | V2Unavailable> => {
+export const ensureV2Session = async (
+  user: V2User,
+  { signInBudgetMs = SIGN_IN_BUDGET_MS }: { signInBudgetMs?: number } = {},
+): Promise<V2Ready | V2Unavailable> => {
   if (!accountsV2SendsEnabled()) return unavailable('flag_off');
   let cfg: SdkConfig;
   try {
@@ -298,7 +303,7 @@ export const ensureV2Session = async (user: V2User): Promise<V2Ready | V2Unavail
       );
       console.warn('Accounts v2 unavailable (v2_down): signing in took too long');
       resolve(unavailable('v2_down'));
-    }, SIGN_IN_BUDGET_MS);
+    }, signInBudgetMs);
   });
   const opened = openSession(withTimeouts(cfg, stop.signal), stamper, {
     subOrganizationId,
