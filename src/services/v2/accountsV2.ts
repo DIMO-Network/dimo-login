@@ -153,23 +153,26 @@ const follow = (signal: AbortSignal | null | undefined, request: AbortController
 };
 
 /**
- * cfg whose fetch gives each request `timeoutMs` and keeps the signal
- * the SDK passes. Once `stop` aborts it aborts what is in flight and sends
- * nothing more. The SDK reports a rejected fetch as a NetworkError.
+ * cfg whose fetch keeps the signal the SDK passes and, given `timeoutMs`,
+ * gives each request that long. Once `stop` aborts it aborts what is in flight
+ * and sends nothing more. The SDK reports a rejected fetch as a NetworkError.
  */
 const withTimeouts = (
   cfg: SdkConfig,
   stop: AbortSignal,
-  timeoutMs: number,
+  timeoutMs?: number,
 ): SdkConfig => ({
   ...cfg,
   fetchImpl: async (input, init) => {
     stop.throwIfAborted();
     const request = new AbortController();
-    const timer = setTimeout(
-      () => request.abort(new DOMException('The request timed out', 'TimeoutError')),
-      timeoutMs,
-    );
+    const timer =
+      timeoutMs === undefined
+        ? undefined
+        : setTimeout(
+            () => request.abort(new DOMException('The request timed out', 'TimeoutError')),
+            timeoutMs,
+          );
     const undo = [follow(stop, request), follow(init?.signal, request)];
     try {
       return await fetch(input, { ...init, signal: request.signal });
@@ -342,8 +345,10 @@ export const sendCallsV2 = async (
   ready: V2Ready,
   calls: V2Call[],
   onSent?: (sent: { userOpHash: Hex; provider: GasProvider }) => void,
+  // Once it aborts, the SDK sends nothing more and drops what is in flight.
+  stop?: AbortSignal,
 ): Promise<Hex> => {
-  const cfg = v2Config();
+  const cfg = stop ? withTimeouts(v2Config(), stop) : v2Config();
   const { session, walletAccount, chainId: chain } = ready;
   const { userOpHash, provider } = await sendUserOperation(cfg, {
     session,

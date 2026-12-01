@@ -950,6 +950,32 @@ describe('sendCallsV2', () => {
     expect(order).toEqual(['sent', 'wait']);
   });
 
+  it('given a stop signal, sends nothing once it fires and drops the request in flight', async () => {
+    const fetch = fetchThatHangs();
+    vi.stubGlobal('fetch', fetch);
+    let inFlight: Promise<Response> | undefined;
+    vi.mocked(sendUserOperation).mockImplementation(async (cfg) => {
+      inFlight = cfg.fetchImpl!('https://accounts.dev.dimo.org/api/v2/bundler/80002/alchemy', {
+        method: 'POST',
+      });
+      return new Promise(() => {});
+    });
+    const stop = new AbortController();
+
+    void sendCallsV2(ready(), calls, undefined, stop.signal);
+    const [cfg] = vi.mocked(sendUserOperation).mock.calls[0];
+    expect(cfg).toEqual({ ...v2Config(), fetchImpl: expect.any(Function) });
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    const limit = new Error('no answer within 240000 ms');
+    stop.abort(limit);
+    await expect(inFlight).rejects.toBe(limit);
+    await expect(
+      cfg.fetchImpl!('https://accounts.dev.dimo.org/api/v2/bundler/80002/alchemy', {}),
+    ).rejects.toBe(limit);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('throws a send with no definite answer as it is, and waits for nothing', async () => {
     const unknown = new UserOperationUnknownError(
       USER_OP_HASH,

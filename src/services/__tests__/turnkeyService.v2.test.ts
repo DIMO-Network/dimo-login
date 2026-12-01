@@ -528,6 +528,7 @@ describe.each(wrappers)('$name', (wrapper) => {
         READY,
         wrapper.v2Calls(),
         expect.any(Function),
+        expect.any(AbortSignal),
       );
       expect(wrapper.v1()).not.toHaveBeenCalled();
     });
@@ -574,6 +575,21 @@ describe.each(wrappers)('$name', (wrapper) => {
         expect(captureException).toHaveBeenCalledWith(error, {
           contexts: { user_operation: { userOpHash: null, provider: null } },
         });
+      });
+
+      it('stops the send at the limit, so a signature that comes late is never sent', async () => {
+        vi.mocked(sendCallsV2).mockImplementation(() => new Promise(() => {}));
+
+        const send = start();
+        await vi.advanceTimersByTimeAsync(239_999);
+        const stop = vi.mocked(sendCallsV2).mock.calls[0][3];
+        expect(stop).toBeInstanceOf(AbortSignal);
+        expect(stop?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+
+        const { error } = send.outcome() as { error: unknown };
+        expect(stop?.aborted).toBe(true);
+        expect(stop?.reason).toBe(error);
       });
 
       it('fails as pending once the operation is named, reported with it, and sends nothing again', async () => {

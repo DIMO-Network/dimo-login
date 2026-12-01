@@ -498,33 +498,39 @@ const sendThroughV2 = async <T>(
     return null;
   }
   let sent: { userOpHash: Hex; provider: string } | undefined;
+  const stop = new AbortController();
   const sending = (async () => {
-    const transactionHash = await sendCallsV2(v2, calls, (op) => {
-      sent = op;
-    });
+    const transactionHash = await sendCallsV2(
+      v2,
+      calls,
+      (op) => {
+        sent = op;
+      },
+      stop.signal,
+    );
     // Its counterpart is the wallet signer line above; no Sentry event either.
     console.info(
       `Sent through accounts v2: UserOperation ${sent?.userOpHash} via ${sent?.provider}`,
     );
     return finish(transactionHash);
   })();
-  // A send still running at the time limit goes on; its outcome is dropped.
+  // At the time limit the send is stopped: the SDK sends nothing more, so a
+  // signature that comes late is never sent. An operation the bundler already
+  // took may still land, so nothing is sent again either way.
   sending.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          sent
-            ? new UserOperationPendingError(
-                sent.userOpHash,
-                sent.provider,
-                `no answer within ${V2_SEND_TIMEOUT_MS} ms`,
-              )
-            : new V2SendTimeoutError(),
-        ),
-      V2_SEND_TIMEOUT_MS,
-    );
+    timer = setTimeout(() => {
+      const error = sent
+        ? new UserOperationPendingError(
+            sent.userOpHash,
+            sent.provider,
+            `no answer within ${V2_SEND_TIMEOUT_MS} ms`,
+          )
+        : new V2SendTimeoutError();
+      stop.abort(error);
+      reject(error);
+    }, V2_SEND_TIMEOUT_MS);
   });
   try {
     return await Promise.race([sending, timedOut]);
