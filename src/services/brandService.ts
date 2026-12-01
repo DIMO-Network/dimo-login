@@ -14,6 +14,8 @@
  * default DIMO chrome. Auth must never block on a brand lookup.
  */
 
+import { isValidCanopyAlias } from './canopyAlias';
+
 export interface OemBrand {
   /** OEM display name (e.g. "Toyota"). */
   name: string;
@@ -23,6 +25,8 @@ export interface OemBrand {
   iconUrl: string | null;
   /** 7-char hex (#RRGGBB) or null. Drives popup CTA + focus-ring color. */
   primaryColor: string | null;
+  /** White-labeled Canopy Connect link alias for this brand (insurance import). */
+  canopyAlias?: string;
 }
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -42,6 +46,7 @@ interface BrandResponse {
   logoUrl?: string | null;
   iconUrl?: string | null;
   primaryColor?: string | null;
+  canopyAlias?: string | null;
 }
 
 const FETCH_TIMEOUT_MS = 3000;
@@ -128,6 +133,7 @@ export async function fetchOemBrand(clientId: string, brandName?: string | null)
         body.primaryColor && HEX_COLOR_RE.test(body.primaryColor)
           ? body.primaryColor
           : null,
+      ...(isValidCanopyAlias(body.canopyAlias) ? { canopyAlias: body.canopyAlias } : {}),
     };
     writeCachedBrand(clientId, brand);
     return brand;
