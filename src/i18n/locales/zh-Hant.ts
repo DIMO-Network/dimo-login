@@ -154,6 +154,11 @@ const zhHant: LocaleResources = {
   'otp.title': '輸入我們寄給你的驗證碼',
   'otp.body':
     '我們已將6位數驗證碼傳送至{{email}}。驗證碼將在5分鐘後失效；如果沒有看到，請檢查你的垃圾郵件資料夾。',
+  'otp.title_sms': '輸入我們以簡訊傳送的驗證碼',
+  'otp.body_sms': '我們已透過簡訊將6位數驗證碼傳送至你帳戶的手機號碼。',
+  'otp.body_sms_v2': '如果你的帳戶有手機號碼，我們已透過簡訊將6位數驗證碼傳送至該號碼。',
+  'otp.text_instead': '改用簡訊接收驗證碼',
+  'otp.email_instead': '改用電子郵件接收驗證碼',
   'otp.label': '驗證碼',
   'otp.digit_label': '第{{index}}位，共6位',
   'otp.verify': '驗證',

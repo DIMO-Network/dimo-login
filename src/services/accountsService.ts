@@ -13,7 +13,10 @@ import { signUpProofEnabled } from '../utils/featureFlags';
 export const ACCOUNT_HAS_DID = 'account has a DID: use /api/v2';
 
 // Example: Send OTP using Accounts API
-export const sendOtp = async (email: string): Promise<OtpResult> => {
+export const sendOtp = async (
+  email: string,
+  otpType?: 'OTP_TYPE_EMAIL' | 'OTP_TYPE_SMS',
+): Promise<OtpResult> => {
   // Call Turnkey's OTP generation API/SDK
   //Endpoint: POST /api/auth/otp
   const response = await fetch(`${DIMO_ACCOUNTS_BASE_URL}/auth/otp`, {
@@ -21,9 +24,8 @@ export const sendOtp = async (email: string): Promise<OtpResult> => {
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      email,
-    }),
+    // A text-message code goes to the phone accounts holds for the account.
+    body: JSON.stringify({ email, ...(otpType && { otpType }) }),
   });
 
   // Handle response failure cases first
@@ -208,12 +210,13 @@ export const fetchUserDetails = async (email: string): Promise<null | UserObject
     const data = await response.json();
     throw new Error(data.message ?? 'Failed to fetch user details');
   }
-  const { subOrganizationId, hasPasskey, emailVerified, authenticators } =
+  const { subOrganizationId, hasPasskey, hasPhone, emailVerified, authenticators } =
     await response.json();
   return {
     email,
     subOrganizationId,
     hasPasskey,
+    hasPhone: hasPhone === true,
     smartContractAddress: null,
     walletAddress: null,
     // Older API builds omit the field; treat those as verified.

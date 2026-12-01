@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import debounce from 'lodash/debounce';
-import { EnvelopeIcon } from '@heroicons/react/24/outline';
+import { DevicePhoneMobileIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../context/UIManagerContext';
 import { ACCOUNT_HAS_DID, sendOtp } from '../../services/accountsService';
@@ -10,6 +10,9 @@ import { UiStates } from '../../enums';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
+import { smsSignInEnabled } from '../../utils/featureFlags';
+
+type Channel = 'email' | 'sms';
 
 interface OtpInputProps {
   email: string;
@@ -36,24 +39,30 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   const [resent, setResent] = useState(false);
+  // Where the code goes. Text needs the flag, and a phone on a v1 account; a
+  // moved account's phone isn't known before sign-in, so it's always offered.
+  const [channel, setChannel] = useState<Channel>('email');
+  const canText = smsSignInEnabled() && (v2 || user.hasPhone === true);
 
-  const sendV2Code = async (isResend: boolean) => {
-    const { codeId } = await requestV2Code(user.email, 'email');
+  const sendV2Code = async (isResend: boolean, via: Channel) => {
+    const { codeId } = await requestV2Code(user.email, via);
     setOtpId(codeId);
     setResent(isResend);
   };
 
-  const sendOtpCode = async (isResend = false, viaV2 = v2) => {
+  const sendOtpCode = async (isResend = false, via: Channel = channel) => {
     setError(null);
     try {
-      if (viaV2) return await sendV2Code(isResend);
-      const result = await sendOtp(user.email).catch((err) => {
+      if (v2) return await sendV2Code(isResend, via);
+      const send =
+        via === 'sms' ? sendOtp(user.email, 'OTP_TYPE_SMS') : sendOtp(user.email);
+      const result = await send.catch((err) => {
         if (err instanceof Error && err.message === ACCOUNT_HAS_DID) return null;
         throw err;
       });
       if (result === null) {
         setV2(true);
-        return await sendV2Code(isResend);
+        return await sendV2Code(isResend, via);
       }
       if (!result.success) {
         setError({ message: message('otp.error.send'), detail: result.error });
@@ -127,13 +136,24 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
 
   return (
     <Screen actions={actions}>
-      <DoneHeader
-        tone="ink"
-        icon={<EnvelopeIcon className="size-[26px]" />}
-        title={t('otp.title')}
-      >
-        {t('otp.body', { email })}
-      </DoneHeader>
+      {channel === 'sms' ? (
+        <DoneHeader
+          tone="ink"
+          icon={<DevicePhoneMobileIcon className="size-[26px]" />}
+          title={t('otp.title_sms')}
+        >
+          {/* A moved account's phone isn't known: only "if it has one". */}
+          {v2 ? t('otp.body_sms_v2') : t('otp.body_sms')}
+        </DoneHeader>
+      ) : (
+        <DoneHeader
+          tone="ink"
+          icon={<EnvelopeIcon className="size-[26px]" />}
+          title={t('otp.title')}
+        >
+          {t('otp.body', { email })}
+        </DoneHeader>
+      )}
 
       {error && (
         <ErrorBox title={translateText(error.message, t)}>
@@ -161,6 +181,21 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       >
         {t('otp.resend')}
       </Button>
+      {(canText || channel === 'sms') && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            const next: Channel = channel === 'sms' ? 'email' : 'sms';
+            setChannel(next);
+            setDigits(Array(CODE_LENGTH).fill(''));
+            void sendOtpCode(false, next);
+          }}
+        >
+          {channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead')}
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"

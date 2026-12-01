@@ -1,4 +1,4 @@
-import { v2CarsEnabled, v2ShareRequest } from '../featureFlags';
+import { smsSignInEnabled, v2CarsEnabled, v2ShareRequest } from '../featureFlags';
 
 const ON = {
   REACT_APP_V2_CARS: 'true',
@@ -70,5 +70,19 @@ describe('v2ShareRequest', () => {
     ).toBe(false);
     process.env.REACT_APP_ENVIRONMENT = 'staging';
     expect(v2ShareRequest(APP, 'VEHICLE_MANAGER')).toBe(false);
+  });
+});
+
+describe('smsSignInEnabled', () => {
+  it.each([
+    [undefined, false],
+    ['false', false],
+    ['TRUE', false],
+    ['1', false],
+    ['true', true],
+  ])('REACT_APP_SMS_SIGN_IN=%s → %s', (value, on) => {
+    if (value === undefined) delete process.env.REACT_APP_SMS_SIGN_IN;
+    else process.env.REACT_APP_SMS_SIGN_IN = value;
+    expect(smsSignInEnabled()).toBe(on);
   });
 });

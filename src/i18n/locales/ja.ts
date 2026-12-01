@@ -164,6 +164,12 @@ const ja: LocaleResources = {
   'otp.title': 'メールで届いたコードを入力',
   'otp.body':
     '{{email}}に6桁のコードを送信しました。有効期限は5分です。届かない場合は迷惑メールフォルダもご確認ください。',
+  'otp.title_sms': 'SMSで届いたコードを入力',
+  'otp.body_sms': 'アカウントの電話番号に6桁のコードをSMSで送信しました。',
+  'otp.body_sms_v2':
+    'アカウントに電話番号が登録されている場合は、6桁のコードをSMSで送信しました。',
+  'otp.text_instead': '代わりにSMSでコードを受け取る',
+  'otp.email_instead': '代わりにメールでコードを受け取る',
   'otp.label': '確認コード',
   'otp.digit_label': '6桁中{{index}}桁目',
   'otp.verify': '確認',

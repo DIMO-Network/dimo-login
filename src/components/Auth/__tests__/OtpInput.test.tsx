@@ -1,6 +1,13 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup as cleanupRender,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 const mockSendOtp = vi.fn();
 vi.mock('../../../services/accountsService', () => ({
@@ -203,5 +210,68 @@ describe('an account that moved to v2', () => {
       fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
     });
     expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
+  const textOption = () =>
+    screen.queryByRole('button', { name: 'Text me a code instead' });
+  afterEach(() => {
+    delete process.env.REACT_APP_SMS_SIGN_IN;
+  });
+  const renderWith = async (user: Record<string, unknown>) => {
+    mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun', ...user };
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+  };
+
+  it('flag off: no text option', async () => {
+    await renderWith({ hasPhone: true });
+    expect(textOption()).not.toBeInTheDocument();
+  });
+
+  it('v1: the text option shows only when the account has a phone, and sends OTP_TYPE_SMS', async () => {
+    process.env.REACT_APP_SMS_SIGN_IN = 'true';
+    await renderWith({ hasPhone: false });
+    expect(textOption()).not.toBeInTheDocument();
+    cleanupRender();
+    await renderWith({ hasPhone: true });
+    await act(async () => {
+      fireEvent.click(textOption()!);
+    });
+    expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com', 'OTP_TYPE_SMS');
+    expect(screen.getByText('Enter the code we texted you')).toBeInTheDocument();
+    expect(
+      screen.getByText(/We texted a 6-digit code to the phone number on your account/),
+    ).toBeInTheDocument();
+  });
+
+  it('v2: the text option always shows; it asks accounts v2 for an sms code, and says so only if there is a phone', async () => {
+    process.env.REACT_APP_SMS_SIGN_IN = 'true';
+    await renderWith({ subOrganizationId: '' });
+    await act(async () => {
+      fireEvent.click(textOption()!);
+    });
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
+    expect(
+      screen.getByText(
+        /If your account has a phone number, we texted a 6-digit code to it/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('after choosing text, "Email me a code instead" switches back and sends by email', async () => {
+    process.env.REACT_APP_SMS_SIGN_IN = 'true';
+    await renderWith({ hasPhone: true });
+    await act(async () => {
+      fireEvent.click(textOption()!);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+    });
+    expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com');
+    expect(screen.getByText('Enter the code we emailed you')).toBeInTheDocument();
   });
 });

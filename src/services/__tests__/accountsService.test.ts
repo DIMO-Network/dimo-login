@@ -4,14 +4,15 @@ import {
   createAccount,
   fetchUserDetails,
   registerAccount,
+  sendOtp,
   verifyAccountEmail,
 } from '../accountsService';
 
 const ok = (body: unknown): Response =>
-  ({ ok: true, status: 200, json: async () => body } as unknown as Response);
+  ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
 
 const fail = (status: number, body: unknown): Response =>
-  ({ ok: false, status, json: async () => body } as unknown as Response);
+  ({ ok: false, status, json: async () => body }) as unknown as Response;
 
 const ARGS = {
   email: 'a@b.co',
@@ -112,7 +113,9 @@ describe('accountsService verified sign-up calls', () => {
     fetchMock.mockResolvedValue(
       ok({ subOrganizationId: 's', hasPasskey: false, emailVerified: false }),
     );
-    await expect(fetchUserDetails('a+b@c.co')).resolves.toMatchObject({ emailVerified: false });
+    await expect(fetchUserDetails('a+b@c.co')).resolves.toMatchObject({
+      emailVerified: false,
+    });
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/account\/a%2Bb%40c\.co$/);
   });
 
@@ -207,5 +210,40 @@ describe('addAuthenticator', () => {
     await expect(addAuthenticator('a@b.co', SIGNED)).rejects.toThrow(
       'Could not add the passkey',
     );
+  });
+});
+
+describe('text-message codes (v1)', () => {
+  let fetchMock: Mock;
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    (global as unknown as { fetch: Mock }).fetch = fetchMock;
+  });
+
+  it('sendOtp asks for an SMS code with otpType OTP_TYPE_SMS', async () => {
+    fetchMock.mockResolvedValue(ok({ otpId: 'otp-1' }));
+    await sendOtp('a@b.co', 'OTP_TYPE_SMS');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      email: 'a@b.co',
+      otpType: 'OTP_TYPE_SMS',
+    });
+  });
+
+  it('sendOtp without a type sends the body it always has', async () => {
+    fetchMock.mockResolvedValue(ok({ otpId: 'otp-1' }));
+    await sendOtp('a@b.co');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: 'a@b.co' });
+  });
+
+  it('fetchUserDetails keeps whether the account has a phone', async () => {
+    fetchMock.mockResolvedValue(
+      ok({
+        subOrganizationId: 's',
+        hasPasskey: false,
+        emailVerified: true,
+        hasPhone: true,
+      }),
+    );
+    expect(await fetchUserDetails('a@b.co')).toMatchObject({ hasPhone: true });
   });
 });

@@ -11,6 +11,12 @@ export const connectedAppsEnabled = () => process.env.REACT_APP_CONNECTED_APPS =
 /** The offer to add a passkey after an email-code sign-in (PASSKEY_OFFER). */
 export const passkeyOfferEnabled = () => process.env.REACT_APP_PASSKEY_OFFER === 'true';
 
+/**
+ * "Text me a code instead" on the code screen: a sign-in code by text message
+ * to the phone on the account (v1 OTP_TYPE_SMS, or accounts v2's sms channel).
+ */
+export const smsSignInEnabled = () => process.env.REACT_APP_SMS_SIGN_IN === 'true';
+
 /** "Sign in with a passkey" on the email form, without typing an email. */
 export const passkeyFirstEnabled = () => process.env.REACT_APP_PASSKEY_FIRST === 'true';
 
