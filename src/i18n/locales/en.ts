@@ -374,6 +374,45 @@ const en = {
   'success.docs_body': '{{appName}} can see your driver documents until {{date}}.',
   'success.docs_body_no_end':
     '{{appName}} can see your driver documents until you stop sharing.',
+  // Importing insurance from the insurer, on the document consent screen
+  'insurance.title': 'Add your insurance card',
+  'insurance.body':
+    'Import your insurance card and policy documents directly from your insurer.',
+  'insurance.import': 'Import from your insurer',
+  'insurance.importing.title': 'Importing your insurance documents…',
+  'insurance.importing.body': 'This usually takes less than a minute.',
+  'insurance.importing.slow':
+    'This is taking longer than usual. You can continue; the documents will be added to your DIMO glovebox when your insurer sends them.',
+  'insurance.allow_hint':
+    'You can allow access once your insurance documents finish importing.',
+  'insurance.imported.title': 'Insurance documents added',
+  'insurance.imported.body_one':
+    '{{count}} document is now in your DIMO glovebox, ready to share.',
+  'insurance.imported.body_other':
+    '{{count}} documents are now in your DIMO glovebox, ready to share.',
+  'insurance.none.title': 'No auto insurance found',
+  'insurance.none.body':
+    'We didn’t find an auto policy with that insurer. Try another insurer account.',
+  'insurance.done': 'Done',
+  'insurance.unavailable': 'Insurance import is unavailable right now.',
+  'insurance.error.not_authenticated':
+    'We couldn’t sign in to your insurer with those details. Please try again.',
+  'insurance.error.insufficient_credentials':
+    'Your insurer needs more details to sign in. Please try again.',
+  'insurance.error.identity_verification':
+    'Identity verification with your insurer wasn’t completed. Please try again.',
+  'insurance.error.provider':
+    'Your insurer isn’t responding right now. Please try again later.',
+  'insurance.error.connect':
+    'Something went wrong connecting your insurer. Please try again.',
+  'insurance.error.import_failed': 'Importing your insurance documents failed.',
+  'insurance.error.reconnect':
+    'Your insurer needs you to sign in again. Import from your insurer to reconnect.',
+  'insurance.error.session_expired':
+    'Your DIMO session expired. Sign in again to finish importing.',
+  'insurance.error.unreachable':
+    'We couldn’t reach DIMO to import your documents. Please try again.',
+  'insurance.error.not_available': 'Insurance import isn’t available right now.',
   // Transactions and message signing
   'tx.title': 'Approve a transaction',
   'tx.warning_title': 'Only approve if you trust {{appName}}',
