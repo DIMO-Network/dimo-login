@@ -43,7 +43,9 @@ export default defineConfig(({ command, mode }) => {
       // The first screen's JavaScript: no wallet code, and a size budget. The
       // wallet chunk reports v2 send errors to Sentry, which puts Sentry's core
       // in a first-load chunk of its own: the same code, 0.4 KiB more gzipped.
-      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 173 }),
+      // Signing in an account that moved to v2 adds 0.1 KiB (the email screen
+      // sends it to the code screen; the v2 code itself loads only there).
+      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 174 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
     ],

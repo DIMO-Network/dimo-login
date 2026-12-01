@@ -118,6 +118,8 @@ type FinalizeAuthenticationArgs = {
 interface OTPAuthArgs {
   otpId: string;
   otpCode: string;
+  /** An account that moved to v2 (it has a DID): otpId is its accounts v2 codeId. */
+  v2?: boolean;
 }
 
 // AuthProvider component to provide the context
@@ -278,6 +280,13 @@ export const AuthProvider = ({
 
   const completeOTPLogin = async (args: OTPAuthArgs) => {
     const steps = await signInStepsWithSigner();
+    if (args.v2) {
+      // codeSignIn loads only here. No passkey offer: its passkeys aren't known.
+      const { v2CodeSession } = await import('../services/v2/codeSignIn');
+      const { account, stamper, session } = await v2CodeSession(user, args, steps);
+      setUser(account);
+      return completeLogin(account, await authenticate(account, steps, stamper), session);
+    }
     if (!user.email || !user.subOrganizationId) {
       throw new Error('User has not been initialized yet');
     }

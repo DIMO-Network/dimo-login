@@ -5,16 +5,24 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 const mockSendOtp = vi.fn();
 vi.mock('../../../services/accountsService', () => ({
   sendOtp: (...args: unknown[]) => mockSendOtp(...args),
+  ACCOUNT_HAS_DID: 'account has a DID: use /api/v2',
 }));
 const mockComplete = vi.fn();
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
+const mockRequestV2Code = vi.fn();
+// A v1 account has its sub-org; one that moved to v2 arrives without (per test).
+const mockAuth = {
+  user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' },
+  completeOTPLogin: mockComplete,
+  resetUser: mockResetUser,
+};
 vi.mock('../../../context/AuthContext', () => ({
-  useAuthContext: () => ({
-    user: { email: 'jun@example.com' },
-    completeOTPLogin: mockComplete,
-    resetUser: mockResetUser,
-  }),
+  useAuthContext: () => mockAuth,
+}));
+vi.mock('../../../services/v2/codeSignIn', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/v2/codeSignIn')>()),
+  requestV2Code: (...args: unknown[]) => mockRequestV2Code(...args),
 }));
 vi.mock('../../../context/UIManagerContext', () => ({
   useUIManager: () => ({ setError: vi.fn(), setUiState: mockSetUiState }),
@@ -23,6 +31,7 @@ vi.mock('../../../context/UIManagerContext', () => ({
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
+import { V2CodeError } from '../../../services/v2/codeSignIn';
 
 const boxes = () => screen.getAllByRole('textbox') as HTMLInputElement[];
 
@@ -31,7 +40,9 @@ beforeEach(() => {
   // advance with real time.
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.clearAllMocks();
+  mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun' };
   mockSendOtp.mockResolvedValue({ success: true, data: { otpId: 'otp-1' } });
+  mockRequestV2Code.mockResolvedValue({ codeId: 'code-1' });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -123,4 +134,74 @@ it('lets someone who typed the wrong email leave the code screen', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
   expect(mockResetUser).toHaveBeenCalled();
   expect(mockSetUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
+});
+
+describe('an account that moved to v2', () => {
+  const renderV2 = async () => {
+    mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+  };
+  const typeCode = (code = '123456') =>
+    fireEvent.change(boxes()[0], { target: { value: code } });
+
+  it('with no sub-org yet, sends with requestV2Code and signs in with v2', async () => {
+    await renderV2();
+    expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
+    expect(mockSendOtp).not.toHaveBeenCalled();
+    typeCode();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete).toHaveBeenCalledWith({
+      otpId: 'code-1',
+      otpCode: '123456',
+      v2: true,
+    });
+  });
+
+  // A signed-in moved account renewing its session after a reload: v1 refuses it.
+  it('a v1 send refused with ACCOUNT_HAS_DID switches to a v2 code', async () => {
+    mockSendOtp.mockRejectedValue(new Error('account has a DID: use /api/v2'));
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(mockSendOtp).toHaveBeenCalledTimes(1);
+    expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
+    expect(screen.queryByText(/couldn.t send/i)).not.toBeInTheDocument();
+    typeCode();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({ v2: true }));
+  });
+
+  it.each([
+    ['invalid', true],
+    ['locked', false],
+    ['unavailable', false],
+  ] as const)(
+    'a %s answer shows the same message as v1 (rejected boxes: %s)',
+    async (kind, rejected) => {
+      mockComplete.mockRejectedValue(new V2CodeError(kind, 'nope'));
+      await renderV2();
+      typeCode();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+      });
+      expect(await screen.findByText(/That code didn.t work/)).toBeInTheDocument();
+      expect(boxes()[0].getAttribute('aria-invalid') === 'true').toBe(rejected);
+    },
+  );
+
+  it('Resend asks for a new v2 code', async () => {
+    await renderV2();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
+    });
+    expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
 });

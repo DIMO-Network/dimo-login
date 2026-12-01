@@ -3,7 +3,8 @@ import debounce from 'lodash/debounce';
 import { EnvelopeIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../context/UIManagerContext';
-import { sendOtp } from '../../services/accountsService';
+import { ACCOUNT_HAS_DID, sendOtp } from '../../services/accountsService';
+import { requestV2Code, V2CodeError } from '../../services/v2/codeSignIn';
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
 import { message, translateText, useT, type Message } from '../../i18n';
@@ -21,6 +22,11 @@ type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
 export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const t = useT();
   const { user, completeOTPLogin, resetUser } = useAuthContext();
+  // An account that moved to v2 (it has a DID) gets its code from accounts v2
+  // (codeSignIn), and otpId holds the v2 codeId: one with no sub-org yet (the
+  // email screen found it moved), or one v1 refuses with ACCOUNT_HAS_DID (a
+  // session renewal, say, after a reload).
+  const [v2, setV2] = useState(!user.subOrganizationId);
   // The account the code goes to (sendOtp below); the email typed on the
   // sign-in screen only until an account is set.
   const email = user?.email || emailProp || '';
@@ -31,10 +37,24 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [error, setError] = useState<OtpError | null>(null);
   const [resent, setResent] = useState(false);
 
-  const sendOtpCode = async (isResend = false) => {
+  const sendV2Code = async (isResend: boolean) => {
+    const { codeId } = await requestV2Code(user.email, 'email');
+    setOtpId(codeId);
+    setResent(isResend);
+  };
+
+  const sendOtpCode = async (isResend = false, viaV2 = v2) => {
     setError(null);
     try {
-      const result = await sendOtp(user.email);
+      if (viaV2) return await sendV2Code(isResend);
+      const result = await sendOtp(user.email).catch((err) => {
+        if (err instanceof Error && err.message === ACCOUNT_HAS_DID) return null;
+        throw err;
+      });
+      if (result === null) {
+        setV2(true);
+        return await sendV2Code(isResend);
+      }
       if (!result.success) {
         setError({ message: message('otp.error.send'), detail: result.error });
         return;
@@ -78,12 +98,13 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     try {
       setVerifying(true);
       setError(null);
-      await completeOTPLogin({ otpId, otpCode: code });
+      await completeOTPLogin({ otpId, otpCode: code, ...(v2 && { v2 }) });
     } catch (err: unknown) {
       setError({
         message: message('otp.error.verify'),
         detail: err instanceof Error ? err.message : undefined,
-        codeRejected: true,
+        // Only a wrong code marks the boxes; a lock or an outage doesn't.
+        codeRejected: !(err instanceof V2CodeError) || err.kind === 'invalid',
       });
     } finally {
       setVerifying(false);

@@ -5,6 +5,13 @@ import { fetchWithTimeout } from '../utils/withTimeout';
 import { DIMO_ACCOUNTS_BASE_URL } from './accountsBaseUrl';
 import { signUpProofEnabled } from '../utils/featureFlags';
 
+/**
+ * What v1 answers for an account that moved to v2 (it has a DID): accounts
+ * refuses v1 sign-in and writes for it on purpose, and the login signs it in
+ * with a v2 code instead (services/v2/codeSignIn).
+ */
+export const ACCOUNT_HAS_DID = 'account has a DID: use /api/v2';
+
 // Example: Send OTP using Accounts API
 export const sendOtp = async (email: string): Promise<OtpResult> => {
   // Call Turnkey's OTP generation API/SDK
@@ -185,12 +192,15 @@ export const createAccount = async ({
 };
 
 export const fetchUserDetails = async (email: string): Promise<null | UserObject> => {
-  const response = await fetch(`${DIMO_ACCOUNTS_BASE_URL}/account/${encodeURIComponent(email)}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
+  const response = await fetch(
+    `${DIMO_ACCOUNTS_BASE_URL}/account/${encodeURIComponent(email)}`,
+    {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
     },
-  });
+  );
   if (!response.ok) {
     if (response.status === 404) {
       return null;

@@ -119,6 +119,7 @@ vi.mock('../../utils/messageHandler', () => ({
 vi.mock('../../services/accountsService', () => ({
   verifyOtp: async () => ({ credentialBundle: 'bundle' }),
 }));
+
 // The auth server issues a challenge for an address and accepts it only when
 // that address signed it.
 vi.mock('../../services/authService', () => ({
@@ -307,5 +308,50 @@ describe('the stored wallet session after a passkey sign-in with ACCOUNTS_V2_SEN
       expiresAt: wallet.signer.apiSessionClient.expires,
     });
     expect(stored().expiresAt).toBeGreaterThan(Date.now());
+  });
+});
+
+describe('an account that moved to v2 signs in with a v2 code', () => {
+  // accounts v2's code login answers for Bob's sub-org.
+  const v2Login = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          subOrganizationId: 'sub-bob',
+          walletAddress: '0xb0b',
+          did: 'did:dimo:bob',
+          credentialBundle: 'bundle',
+          emailVerified: true,
+        }),
+        { status: 200 },
+      ),
+  );
+  beforeEach(() => vi.stubGlobal('fetch', v2Login));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens the session on the sub-org accounts v2 answered and keeps the account', async () => {
+    act(() =>
+      auth.setUser({
+        ...BOB,
+        subOrganizationId: '',
+        hasPasskey: true,
+        walletAddress: null,
+      }),
+    );
+    await act(() =>
+      auth.completeOTPLogin({ otpId: 'code-1', otpCode: '123456', v2: true }),
+    );
+    const [url, init] = v2Login.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/v2\/login\/email$/);
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ email: 'bob@x.co', codeId: 'code-1', code: '123456' });
+    // The session key is this page's new one, uncompressed P-256.
+    expect(body.sessionPublicKey).toMatch(/^04[0-9a-f]{128}$/);
+    expect(storedUser()).toMatchObject({
+      email: 'bob@x.co',
+      subOrganizationId: 'sub-bob',
+      hasPasskey: false,
+    });
+    expect(auth.jwt).not.toBe('');
   });
 });
