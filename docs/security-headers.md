@@ -8,7 +8,7 @@ key lives in `localStorage`.
 
 | Directive | Value | Why |
 | --- | --- | --- |
-| `script-src` | `'self'` | The protection that matters. The build has no inline scripts, and nothing loads third-party scripts (Sentry's report dialog and session replay are not enabled). Injected `<script>`, inline event handlers and `javascript:` URLs are blocked. |
+| `script-src` | `'self' https://cdn.usecanopy.com` | The protection that matters. The build has no inline scripts. The one third-party script is Canopy Connect's SDK, for importing insurance from the insurer on the document consent screen (`canopyService.ts`): Canopy serves it only from its CDN, without SRI, and the app injects it only after the user picks "Import from your insurer", never on page load. Sentry's report dialog and session replay are not enabled. Injected `<script>`, inline event handlers and `javascript:` URLs are blocked. |
 | `object-src` | `'none'` | No plugins. |
 | `base-uri` | `'self'` | Stops an injected `<base>` from redirecting relative script URLs. |
 | `form-action` | `'self'` | The app posts no forms elsewhere; OAuth uses redirects. |
@@ -16,6 +16,7 @@ key lives in `localStorage`.
 | `img-src` | `'self' data: blob: https:` | OEM logos and vehicle images come from various hosts. |
 | `style-src` | `'self' 'unsafe-inline'` | Libraries inject `<style>` at runtime. Styles can't run script. |
 | `font-src` | `'self' data:` | Our fonts are bundled. |
+| `frame-src` | `'self' https://app.usecanopy.com` | Canopy Connect's insurer login, which its SDK mounts inline as an iframe. |
 | `frame-ancestors` | not set | Apps may embed login.dimo.org in an iframe (`isEmbed`), and which app is only known at runtime. Instead, an embedded login checks the embedding page's origin (`getEmbedderOrigin`: `location.ancestorOrigins`, else `document.referrer`) against the redirect URI's origin and shows an error otherwise, so another site can't frame it and trick clicks onto Share, Approve or Sign. When the browser doesn't say who embeds it, it refuses. |
 
 ## Changing it

@@ -36,6 +36,20 @@ describe('brandService cache', () => {
     expect(readCachedBrand(CLIENT_ID.toLowerCase())).toEqual(brand);
   });
 
+  it('passes through a valid Canopy alias for the brand', async () => {
+    (global.fetch as Mock).mockResolvedValue(
+      okResponse({ name: 'Toyota', canopyAlias: 'dimo-toyota' }),
+    );
+    expect((await fetchOemBrand(CLIENT_ID))?.canopyAlias).toBe('dimo-toyota');
+  });
+
+  it('drops a Canopy alias that is not a plain slug', async () => {
+    (global.fetch as Mock).mockResolvedValue(
+      okResponse({ name: 'Toyota', canopyAlias: '../evil?x=1' }),
+    );
+    expect(await fetchOemBrand(CLIENT_ID)).not.toHaveProperty('canopyAlias');
+  });
+
   it('drops non-https logo urls before caching', async () => {
     (global.fetch as Mock).mockResolvedValue(
       okResponse({ name: 'Toyota', logoUrl: 'http://insecure/logo.svg' }),

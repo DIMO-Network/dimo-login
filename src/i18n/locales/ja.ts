@@ -345,6 +345,41 @@ const ja: LocaleResources = {
   'success.docs_body': '{{appName}}は{{date}}まで運転者の書類を確認できます。',
   'success.docs_body_no_end':
     '共有を停止するまで、{{appName}}は運転者の書類を確認できます。',
+  'insurance.title': '保険の書類を追加',
+  'insurance.body':
+    '保険会社から、保険証明書や保険証券などの書類を直接インポートできます。',
+  'insurance.import': '保険会社からインポート',
+  'insurance.importing.title': '保険の書類をインポートしています…',
+  'insurance.importing.body': '通常は1分以内に完了します。',
+  'insurance.importing.slow':
+    '通常より時間がかかっています。このまま続行できます。保険会社から書類が届きしだい、DIMOのグローブボックスに追加されます。',
+  'insurance.allow_hint': '保険の書類のインポートが完了すると、アクセスを許可できます。',
+  'insurance.imported.title': '保険の書類を追加しました',
+  'insurance.imported.body_other':
+    '{{count}}件の書類がDIMOのグローブボックスに追加され、共有できるようになりました。',
+  'insurance.none.title': '自動車保険が見つかりません',
+  'insurance.none.body':
+    'その保険会社では自動車保険の契約が見つかりませんでした。別の保険会社のアカウントでお試しください。',
+  'insurance.done': '完了',
+  'insurance.unavailable': '現在、保険のインポートは利用できません。',
+  'insurance.error.not_authenticated':
+    '入力された情報では保険会社にサインインできませんでした。もう一度お試しください。',
+  'insurance.error.insufficient_credentials':
+    '保険会社へのサインインには追加の情報が必要です。もう一度お試しください。',
+  'insurance.error.identity_verification':
+    '保険会社での本人確認が完了しませんでした。もう一度お試しください。',
+  'insurance.error.provider':
+    '現在、保険会社から応答がありません。しばらくしてからもう一度お試しください。',
+  'insurance.error.connect':
+    '保険会社との接続中に問題が発生しました。もう一度お試しください。',
+  'insurance.error.import_failed': '保険の書類をインポートできませんでした。',
+  'insurance.error.reconnect':
+    '保険会社へのサインインがもう一度必要です。「保険会社からインポート」から再接続してください。',
+  'insurance.error.session_expired':
+    'DIMOのセッションの有効期限が切れました。インポートを完了するには、もう一度サインインしてください。',
+  'insurance.error.unreachable':
+    'DIMOに接続できなかったため、書類をインポートできませんでした。もう一度お試しください。',
+  'insurance.error.not_available': '現在、保険のインポートはご利用いただけません。',
   'tx.title': 'トランザクションの承認',
   'tx.warning_title': '{{appName}}を信頼できる場合のみ承認してください',
   'tx.warning_body':

@@ -50,6 +50,15 @@ REACT_APP_PASSKEY_OFFER=false
 REACT_APP_PASSKEY_FIRST=false
 REACT_APP_SIGN_IN_NOTICE=false
 REACT_APP_SIGN_UP_PROOF=false
+# Optional: canopy-oracle, which imports the connected insurer's documents into the
+# user's glovebox. Unset, the insurance import on the document consent screen is hidden.
+REACT_APP_CANOPY_ORACLE_URL=
+# Optional: Canopy Connect link alias for insurance import. Outside prod it
+# defaults to DIMO's link (digital-infrastructure-inc); in prod the import is hidden unless set.
+REACT_APP_CANOPY_PUBLIC_ALIAS=
+# Optional: per-OEM white-labeled Canopy links, keyed by console-api brand name
+# (case-insensitive). A `canopyAlias` on the brand record takes precedence.
+REACT_APP_CANOPY_BRAND_ALIASES={"Toyota":"dimo-toyota","Ford":"dimo-ford"}
 ```
 
 Features that ship dark are off unless their variable is exactly `true` at build time (`src/utils/featureFlags.ts`):
@@ -59,6 +68,8 @@ Features that ship dark are off unless their variable is exactly `true` at build
 - `REACT_APP_PASSKEY_FIRST`: "Sign in with a passkey" on the email form, without typing an email. Needs the accounts API's `GET /account/passkey-challenge` and `POST /account/by-passkey`.
 - `REACT_APP_SIGN_IN_NOTICE`: tell the accounts API about an account's first sign-in on this browser (`POST /account/sign-in-notice`), which may email the account.
 - `REACT_APP_SIGN_UP_PROOF`: when Google or Apple sign-up creates an account, send the provider's token to `POST /account` as `Authorization: Bearer`, the proof the accounts API asks for once its `ACCOUNT_CREATE_REQUIRE_PROOF` is on. Turn it on only after the accounts API that allows the `Authorization` header (CORS) is live: before that the browser refuses the request and Google/Apple sign-up fails. Turn it on before the accounts API starts requiring proof.
+
+Importing insurance from the insurer (Canopy Connect, on the `ACCOUNT_MANAGER` consent screen) shows only when `REACT_APP_CANOPY_ORACLE_URL` is set and a Canopy link alias resolves for the app's OEM. The alias is the first of these that is a plain slug (letters, digits and `-`): the brand record's `canopyAlias` from console-api, the brand's entry in `REACT_APP_CANOPY_BRAND_ALIASES`, `REACT_APP_CANOPY_PUBLIC_ALIAS`, then `digital-infrastructure-inc` outside prod. Canopy's script loads from `cdn.usecanopy.com` only when the user starts the import (see `docs/security-headers.md`).
 
 🗂️ Folder Structure Overview
 
