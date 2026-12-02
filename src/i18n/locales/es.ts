@@ -451,6 +451,49 @@ const es: PluralLocaleResources = {
     '{{appName}} puede ver tus documentos de conductor hasta el {{date}}.',
   'success.docs_body_no_end':
     '{{appName}} puede ver tus documentos de conductor hasta que dejes de compartirlos.',
+  // Importar el seguro desde la aseguradora, en la pantalla de documentos
+  'insurance.title': 'Agrega tu tarjeta de seguro',
+  'insurance.body':
+    'Importa tu tarjeta de seguro y los documentos de tu póliza directamente desde tu aseguradora.',
+  'insurance.import': 'Importar desde tu aseguradora',
+  'insurance.importing.title': 'Importando tus documentos del seguro…',
+  'insurance.importing.body': 'Normalmente tarda menos de un minuto.',
+  'insurance.importing.slow':
+    'Esto está tardando más de lo normal. Puedes continuar; los documentos se agregarán a tu guantera de DIMO cuando tu aseguradora los envíe.',
+  'insurance.allow_hint':
+    'Podrás permitir el acceso cuando terminen de importarse tus documentos del seguro.',
+  'insurance.imported.title': 'Documentos del seguro agregados',
+  'insurance.imported.body_one':
+    '{{count}} documento ya está en tu guantera de DIMO, listo para compartir.',
+  'insurance.imported.body_many':
+    '{{count}} de documentos ya están en tu guantera de DIMO, listos para compartir.',
+  'insurance.imported.body_other':
+    '{{count}} documentos ya están en tu guantera de DIMO, listos para compartir.',
+  'insurance.none.title': 'No se encontró un seguro de auto',
+  'insurance.none.body':
+    'No encontramos una póliza de auto con esa aseguradora. Prueba con otra cuenta de aseguradora.',
+  'insurance.done': 'Listo',
+  'insurance.unavailable':
+    'La importación del seguro no está disponible en este momento.',
+  'insurance.error.not_authenticated':
+    'No pudimos iniciar sesión en tu aseguradora con esos datos. Inténtalo de nuevo.',
+  'insurance.error.insufficient_credentials':
+    'Tu aseguradora necesita más datos para iniciar sesión. Inténtalo de nuevo.',
+  'insurance.error.identity_verification':
+    'No se completó la verificación de identidad con tu aseguradora. Inténtalo de nuevo.',
+  'insurance.error.provider':
+    'Tu aseguradora no responde en este momento. Inténtalo de nuevo más tarde.',
+  'insurance.error.connect':
+    'Algo salió mal al conectar con tu aseguradora. Inténtalo de nuevo.',
+  'insurance.error.import_failed': 'No se pudieron importar tus documentos del seguro.',
+  'insurance.error.reconnect':
+    'Tu aseguradora necesita que vuelvas a iniciar sesión. Importa desde tu aseguradora para volver a conectarla.',
+  'insurance.error.session_expired':
+    'Tu sesión de DIMO expiró. Vuelve a iniciar sesión para terminar la importación.',
+  'insurance.error.unreachable':
+    'No pudimos conectar con DIMO para importar tus documentos. Inténtalo de nuevo.',
+  'insurance.error.not_available':
+    'La importación del seguro no está disponible en este momento.',
   // Transactions and message signing
   'tx.title': 'Aprobar una transacción',
   'tx.warning_title': 'Aprueba solo si confías en {{appName}}',

@@ -60,6 +60,15 @@ REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 # v2 car details (names); either unset skips them.
 REACT_APP_DIN_URL=https://din-attest.const1.dimo.xyz
 REACT_APP_DQ_URL=https://dq.const1.dimo.xyz
+# Optional: canopy-oracle, which imports the connected insurer's documents into the
+# user's glovebox. Unset, the insurance import on the document consent screen is hidden.
+REACT_APP_CANOPY_ORACLE_URL=
+# Optional: Canopy Connect link alias for insurance import. Outside prod it
+# defaults to DIMO's link (digital-infrastructure-inc); in prod the import is hidden unless set.
+REACT_APP_CANOPY_PUBLIC_ALIAS=
+# Optional: per-OEM white-labeled Canopy links, keyed by console-api brand name
+# (case-insensitive). A `canopyAlias` on the brand record takes precedence.
+REACT_APP_CANOPY_BRAND_ALIASES={"Toyota":"dimo-toyota","Ford":"dimo-ford"}
 ```
 
 Features that ship dark are off unless their variable is exactly `true` at build time (`src/utils/featureFlags.ts`):
@@ -92,6 +101,8 @@ With it on, a share request (`entryState=VEHICLE_MANAGER`) whose `clientId` is a
 With `REACT_APP_DIN_URL` (din's attestation listener, the din-attest origin) and `REACT_APP_DQ_URL` both set (surrounding space and trailing slashes are dropped), v2 cars have details (`src/services/v2/carDetails.ts`, the car details contract in accounts `docs/superpowers/specs/2026-12-01-v2-car-details-contract.md`). Add a vehicle opens a screen ported from DIMO Driver's onboarding: find the car by make, model and year (the device-definitions search, 250 ms after typing stops, a page at a time), or enter its VIN (17 characters, check digit checked on North American VINs) and then still pick the make, model and year, since v2 doesn't decode VINs. The name starts as the picked vehicle's and can be changed (1–100 characters). Once the car exists, its details go to din as a `dimo.document.thing.definition` CloudEvent (`POST {din}/v2/documents`), and the car lists read them back from dq (`latestCloudEvent` at `{dq}/query`). Each call carries an access token from dauth's `POST {dauth}/exchange` (`documents:write` for din, `documents:read` for dq), DPoP-bound to the v2 session's key; the wallet signs in to dauth for that with `{dauth}/exchange` as the audience. The lists show a car's name with its make, model and year under it. A car whose details can't be read shows its short DID, and the failure goes to Sentry without the name or VIN. A save that fails keeps the car and offers Try again. With either URL unset, nothing is sent to dauth's exchange, din or dq, and Add a vehicle adds a car at once, as before. Before setting them, check that dauth allows the login's origin on `/exchange` (CORS) and has `din` and `dq` in its exchange audiences, and that din and dq allow the login's origin.
 
 An app DID has no developer license, so none is looked up and no license names its redirect URIs until phase 3: the login only checks that the redirect URI is `https:`, or `http:` on `localhost`, `127.0.0.1` or `[::1]` (never `javascript:`, `data:` or another scheme), and that the caller is the redirect URI's origin. So a DID `clientId` is taken for that share request alone. Any other entry state with a DID `clientId` is refused as invalid credentials. Signing in for it opens the person's Turnkey session and the accounts v2 session, but never the DIMO auth server (dex), which knows no DID as a client: no app token is made, stored or sent. That is why the flag stays off outside development. Before turning it on in dev, check that dauth's `SIGNIN_ALLOWED_AUDIENCES` includes the org host URL as the login uses it, which is `REACT_APP_ORG_HOST_URL` without surrounding space and without a trailing slash, and that the org host's `IDENTITY_AUDIENCE` (and `PUBLIC_URL`, when set) is that same URL, also without a trailing slash.
+
+Importing insurance from the insurer (Canopy Connect, on the `ACCOUNT_MANAGER` consent screen) shows only when `REACT_APP_CANOPY_ORACLE_URL` is set and a Canopy link alias resolves for the app's OEM. The alias is the first of these that is a plain slug (letters, digits and `-`): the brand record's `canopyAlias` from console-api, the brand's entry in `REACT_APP_CANOPY_BRAND_ALIASES`, `REACT_APP_CANOPY_PUBLIC_ALIAS`, then `digital-infrastructure-inc` outside prod. Canopy's script loads from `cdn.usecanopy.com` only when the user starts the import (see `docs/security-headers.md`).
 
 🗂️ Folder Structure Overview
 

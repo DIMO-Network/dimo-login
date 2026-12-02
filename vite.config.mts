@@ -47,9 +47,10 @@ export default defineConfig(({ command, mode }) => {
       // phone offer add 0.7 KiB (the email screen's routing, the v1 SMS send,
       // the offer's decision and the English copy; the v2 code and the phone
       // screen load only when used). v2 car details add 0.1 KiB, their English
-      // copy alone (the add-a-vehicle screen loads only when shown); about
-      // 0.2 KiB is left.
-      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 174 }),
+      // copy alone (the add-a-vehicle screen loads only when shown). The
+      // insurance import's copy (#320) adds about 1 KiB more: 174.4 KiB in
+      // all, about 0.6 KiB left.
+      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 175 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
     ],
