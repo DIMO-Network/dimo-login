@@ -195,6 +195,28 @@ describe('saveCarDetails', () => {
     ]);
   });
 
+  // din refuses any other member (din #25).
+  it('sends only the thing definition’s members, leaving out null ones', async () => {
+    await saveCarDetails(USER, CAR, {
+      name: 'Bronco',
+      make: null,
+      year: null,
+      vin: null,
+      color: 'blue',
+    } as unknown as Parameters<typeof saveCarDetails>[2]);
+
+    expect((calls[1].body as { data: object }).data).toEqual({ name: 'Bronco' });
+  });
+
+  it('counts the name in characters, as din does, not UTF-16 units', async () => {
+    await expect(saveCarDetails(USER, CAR, { name: '🚗'.repeat(100) })).resolves.toBe(
+      true,
+    );
+    await expect(saveCarDetails(USER, CAR, { name: '🚗'.repeat(101) })).rejects.toThrow(
+      RangeError,
+    );
+  });
+
   it('refuses a name that is empty or longer than 100 characters, and sends nothing', async () => {
     await expect(saveCarDetails(USER, CAR, { name: '   ' })).rejects.toThrow(RangeError);
     await expect(saveCarDetails(USER, CAR, { name: 'x'.repeat(101) })).rejects.toThrow(
