@@ -46,7 +46,9 @@ export default defineConfig(({ command, mode }) => {
       // Signing in an account that moved to v2, text-message codes and the
       // phone offer add 0.7 KiB (the email screen's routing, the v1 SMS send,
       // the offer's decision and the English copy; the v2 code and the phone
-      // screen load only when used).
+      // screen load only when used). v2 car details add 0.1 KiB, their English
+      // copy alone (the add-a-vehicle screen loads only when shown); about
+      // 0.2 KiB is left.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 174 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),

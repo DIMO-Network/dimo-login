@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useId, useMemo, useState } from 'react';
 import { captureException } from '@sentry/react';
 
 import { useAuthContext } from '../../../context/AuthContext';
@@ -6,6 +6,8 @@ import { useDevCredentials } from '../../../context/DevCredentialsContext';
 import { useUIManager } from '../../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../../i18n';
 import { formatDate, formatList } from '../../../i18n/format';
+import { lazyScreen } from '../../../screens';
+import { carDetailsEnabled } from '../../../services/v2/carDetails';
 import {
   loadCars,
   ShareCarsError,
@@ -34,7 +36,8 @@ import {
 import { getShareButtonLabel } from '../shareButtonLabel';
 import { VehicleSkeleton } from '../VehicleList';
 import { AddCar } from './AddCar';
-import { CarList, shortDid } from './CarList';
+import type { AddedCar } from './AddCarDetails';
+import { carName, CarList, shortDid } from './CarList';
 import { ManageCar } from './ManageCar';
 import {
   clearSharedCars,
@@ -42,13 +45,21 @@ import {
   saveSharedCars,
   shareProgressKey,
 } from './shareProgress';
+import { useCarDetails } from './useCarDetails';
 import { useCarSession } from './useCarSession';
+
+// The add-a-vehicle screen (make, model, VIN and name) loads only when shown,
+// and is preloaded while car details are configured.
+const AddCarDetails = lazyScreen(() =>
+  import('./AddCarDetails').then((m) => ({ default: m.AddCarDetails })),
+);
 
 /**
  * A share request from an app DID (REACT_APP_V2_CARS, design 4.6): the
  * grantee (`grantee`, else the app itself), what it may read (`abilities`,
  * else the v1 `permissions` mapped), until when, and the person's cars to
- * choose. Each chosen car gets a delegation on the org host, ending at the
+ * choose, by name while car details are configured (carDetails.ts: Add a
+ * vehicle then asks for the make, model, VIN and name). Each chosen car gets a delegation on the org host, ending at the
  * request's expirationDate when it names one, and limited to the app when the
  * grantee is another DID; then the app hears which cars and their grants, and
  * the login returns to it as a v1 share does. Cancel after a share that
@@ -98,6 +109,10 @@ export const ShareRequest: React.FC = () => {
   });
 
   const [cars, setCars] = useState<CarEntry[] | null>(null);
+  // Car details (names): read, and asked for when adding, while configured.
+  const detailsOn = carDetailsEnabled();
+  const { details, refresh: refreshDetails, remember } = useCarDetails(person);
+  const [adding, setAdding] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [managing, setManaging] = useState<string | null>(null);
@@ -117,6 +132,7 @@ export const ShareRequest: React.FC = () => {
       if (!(await ready())) return;
       const list = await loadCars(person);
       setCars(list);
+      refreshDetails(list);
       // A car can only stay chosen while it's listed and finished.
       setSelected((current) =>
         current.filter((did) => list.some((car) => car.did === did && car.finished)),
@@ -133,6 +149,10 @@ export const ShareRequest: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answerable]);
 
+  useEffect(() => {
+    if (answerable && detailsOn) AddCarDetails.preload().catch(() => undefined);
+  }, [answerable, detailsOn]);
+
   if (done) {
     return (
       <Screen>
@@ -147,7 +167,33 @@ export const ShareRequest: React.FC = () => {
   }
 
   if (managing) {
-    return <ManageCar user={person} car={managing} onBack={() => setManaging(null)} />;
+    return (
+      <ManageCar
+        user={person}
+        car={managing}
+        details={details[managing]}
+        onBack={() => setManaging(null)}
+      />
+    );
+  }
+
+  if (adding) {
+    const added = ({ car, details: saved }: AddedCar) => {
+      if (saved) remember(car, saved);
+      setAdding(false);
+      void load();
+    };
+    return (
+      <Suspense
+        fallback={
+          <Screen>
+            <VehicleSkeleton />
+          </Screen>
+        }
+      >
+        <AddCarDetails user={person} onBack={() => setAdding(false)} onDone={added} />
+      </Suspense>
+    );
   }
 
   const toggle = (car: string) => {
@@ -327,7 +373,9 @@ export const ShareRequest: React.FC = () => {
                 <span className="mt-1 font-medium text-ink">
                   {t('share.group.shared')}
                 </span>
-                <span>{formatList(sharedBefore.map(({ car }) => shortDid(car)))}</span>
+                <span>
+                  {formatList(sharedBefore.map(({ car }) => carName(car, details[car])))}
+                </span>
               </>
             ) : (
               t('share.error.body')
@@ -357,13 +405,19 @@ export const ShareRequest: React.FC = () => {
             <CarList
               user={person}
               cars={cars}
+              details={details}
               selected={selected}
               onToggle={toggle}
               onManage={setManaging}
               onChanged={() => void load()}
               disabled={sharing}
             />
-            <AddCar user={person} onAdded={() => void load()} disabled={sharing} />
+            <AddCar
+              user={person}
+              onAdded={() => void load()}
+              {...(detailsOn && { onStart: () => setAdding(true) })}
+              disabled={sharing}
+            />
           </>
         )}
       </section>

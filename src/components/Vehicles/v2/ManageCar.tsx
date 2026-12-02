@@ -3,16 +3,18 @@ import { captureException } from '@sentry/react';
 
 import { useT } from '../../../i18n';
 import { formatList } from '../../../i18n/format';
+import type { CarDetails } from '../../../services/v2/carDetails';
 import { carAccess, revoke, type CarAccessEntry } from '../../../services/v2/cars';
 import type { V2User } from '../../../services/v2/accountsV2';
 import { abilityLabelKey } from '../../../utils/v2Abilities';
 import { ActionBar, Button, ErrorBox, Screen, ScreenHeader } from '../../ui';
 import { VehicleSkeleton } from '../VehicleList';
-import { shortDid } from './CarList';
+import { carName, useMakeModelYear } from './CarList';
 import { useCarSession } from './useCarSession';
 
 /**
- * Manage a car (v2): who can reach it now, as the org host computes it, and
+ * Manage a car (v2), titled by its name (its short DID without details): who
+ * can reach it now, as the org host computes it, and
  * revoke the person's own grants. Grants made below them (an app sharing on)
  * are listed without Stop sharing. A grant the host marks `refused` gives
  * nothing now (one past its end, say), so it isn't listed. The list is read
@@ -22,13 +24,16 @@ import { useCarSession } from './useCarSession';
 export const ManageCar = ({
   user,
   car,
+  details,
   onBack,
 }: {
   user: V2User;
   car: string;
+  details?: CarDetails;
   onBack: () => void;
 }) => {
   const t = useT();
+  const makeModelYear = useMakeModelYear()(details);
   const ready = useCarSession();
   const [access, setAccess] = useState<CarAccessEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -88,8 +93,13 @@ export const ManageCar = ({
       }
     >
       <ScreenHeader
-        title={shortDid(car)}
-        subtitle={<span className="wrap-anywhere">{car}</span>}
+        title={carName(car, details)}
+        subtitle={
+          <span className="flex flex-col">
+            {makeModelYear && <span>{makeModelYear}</span>}
+            <span className="wrap-anywhere">{car}</span>
+          </span>
+        }
       />
 
       {revokeFailed && (

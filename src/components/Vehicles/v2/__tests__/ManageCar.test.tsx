@@ -184,3 +184,30 @@ describe('the session check', () => {
     expect(beforeRead).toBeLessThan(vi.mocked(carAccess).mock.invocationCallOrder[1]);
   });
 });
+
+it('is titled by the car’s name, with its make, model, year and DID under it', async () => {
+  vi.mocked(carAccess).mockResolvedValue([]);
+  render(
+    <ManageCar
+      user={USER}
+      car={CAR}
+      details={{ name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 }}
+      onBack={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByRole('heading', { name: 'Weekend car' })).toBeInTheDocument();
+  expect(screen.getByText('2021 Ford Bronco')).toBeInTheDocument();
+  expect(screen.getByText(CAR)).toBeInTheDocument();
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+});
+
+it('is titled by the short DID without details', async () => {
+  vi.mocked(carAccess).mockResolvedValue([]);
+  render(<ManageCar user={USER} car={CAR} onBack={vi.fn()} />);
+
+  expect(
+    screen.getByRole('heading', { name: 'did:dimo:carcar…arca' }),
+  ).toBeInTheDocument();
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+});

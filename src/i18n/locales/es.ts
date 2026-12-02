@@ -396,6 +396,14 @@ const es: PluralLocaleResources = {
   'cars.access_heading': 'Quién tiene acceso',
   'cars.access_none': 'Nadie más tiene acceso.',
   'cars.access_error': 'No se pudo cargar quién tiene acceso',
+  'cars.name': 'Nombre',
+  'cars.name_required': 'Escribe un nombre',
+  'cars.vin_invalid': 'Este VIN no es válido',
+  'cars.no_match': 'No se encontraron coincidencias',
+  'cars.more': 'Ver más',
+  'cars.save_error': 'No se pudo guardar el nombre del vehículo',
+  'cars.save_error_body':
+    'El vehículo se agregó sin él. Inténtalo de nuevo o vuelve atrás para dejarlo así.',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

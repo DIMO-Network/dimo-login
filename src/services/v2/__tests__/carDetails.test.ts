@@ -283,11 +283,11 @@ describe('loadCarDetails', () => {
       htu: DQ,
       ath: ath(`documents:read@${CAR}`),
     });
+    // dq #76's read, exactly.
     expect(read.body).toEqual({
-      query: expect.stringContaining(
-        'latestCloudEvent(subject: $subject, filter: { type: $type })',
-      ),
-      variables: { subject: CAR, type: THING_DEFINITION },
+      query:
+        'query LatestThingDefinition($subject: String!) { latestCloudEvent(subject: $subject, filter: {type: "dimo.document.thing.definition"}) { header { id type subject source producer time } data } }',
+      variables: { subject: CAR },
     });
   });
 
@@ -305,18 +305,42 @@ describe('loadCarDetails', () => {
   });
 
   it('leaves out a car with no details yet, and reports nothing', async () => {
-    answer = (url, body) => {
-      if (url !== DQ) return defaultAnswer(url, body);
-      return body.variables.subject === CAR
-        ? Response.json({
-            data: null,
-            errors: [{ message: 'cloud event not found: sql: no rows in result set' }],
-          })
-        : Response.json({ data: { latestCloudEvent: null } });
-    };
+    answer = (url, body) =>
+      url === DQ
+        ? Response.json({ data: { latestCloudEvent: null } })
+        : defaultAnswer(url, body);
 
     await expect(loadCarDetails(USER, [CAR, OTHER])).resolves.toEqual({});
     expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a car dq refuses, and reports dq’s code', async () => {
+    answer = (url, body) =>
+      url === DQ
+        ? Response.json({
+            data: { latestCloudEvent: null },
+            errors: [{ message: 'not allowed', extensions: { code: 'UNAUTHORIZED' } }],
+          })
+        : defaultAnswer(url, body);
+
+    await expect(loadCarDetails(USER, [CAR])).resolves.toEqual({});
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(captureException).mock.calls[0][0]).toMatchObject({
+      step: 'dq',
+      status: 200,
+      code: 'UNAUTHORIZED',
+    });
+  });
+
+  it('leaves out a car when dq refuses the token (401)', async () => {
+    answer = (url, body) =>
+      url === DQ ? new Response('', { status: 401 }) : defaultAnswer(url, body);
+
+    await expect(loadCarDetails(USER, [CAR])).resolves.toEqual({});
+    expect(vi.mocked(captureException).mock.calls[0][0]).toMatchObject({
+      step: 'dq',
+      status: 401,
+    });
   });
 
   it('leaves out a car whose details cannot be read, reports it without the details, and reads the rest', async () => {

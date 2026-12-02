@@ -228,24 +228,34 @@ export const saveCarDetails = async (
   return true;
 };
 
-const LATEST_DOCUMENT = `query LatestDocument($subject: String!, $type: String!) {
-  latestCloudEvent(subject: $subject, filter: { type: $type }) {
-    data
-  }
-}`;
+/**
+ * dq's read of the latest document of `type` (dq #76): its latestCloudEvent
+ * query, with the type in the filter. For the thing definition it is, exactly:
+ * `query LatestThingDefinition($subject: String!) { latestCloudEvent(subject:
+ * $subject, filter: {type: "dimo.document.thing.definition"}) { header { id
+ * type subject source producer time } data } }`.
+ */
+const latestDocumentQuery = (type: string) =>
+  `query LatestThingDefinition($subject: String!) { latestCloudEvent(subject: $subject, filter: {type: ${JSON.stringify(type)}}) { header { id type subject source producer time } data } }`;
 
-// dq's answer for a subject with no such event (duck.ErrNotFound).
-const NOT_FOUND = /not found/i;
+/** A GraphQL error's code (`extensions.code`, such as UNAUTHORIZED), only when it is a code. */
+const graphqlCode = (errors: { extensions?: { code?: unknown } }[]): string => {
+  const code = errors[0]?.extensions?.code;
+  return typeof code === 'string' && /^[\w.:-]{1,64}$/.test(code)
+    ? code
+    : 'graphql_error';
+};
 
 /**
  * The `data` of the latest document of `type` about `car` from dq, or null
  * when there is none. `token` is a documents:read access token for dq on
- * that car, sent with a DPoP proof from its key. This is the one place that
- * knows dq's read request: dq's existing latestCloudEvent query, over GraphQL
- * at `{dq}/query`. dq answers a subject with no such event as an error
- * ("cloud event not found") or null, and both are null here. Throws
- * CarDetailsError for anything else, without dq's message, which could quote
- * the document.
+ * that car, sent with a fresh DPoP proof from its key (htu `{dq}/query`).
+ * This is the one place that knows dq's read request: POST `{dq}/query`,
+ * GraphQL latestCloudEvent (dq #76). dq answers `latestCloudEvent: null`
+ * for none, and a refusal as null with errors[0].extensions.code
+ * UNAUTHORIZED (HTTP 200); a bad token or proof is 401. Throws
+ * CarDetailsError for a refusal or any error, with dq's code but never its
+ * message, which could quote the document.
  */
 export const fetchLatestDocument = async (
   token: Session,
@@ -253,20 +263,23 @@ export const fetchLatestDocument = async (
   type: string,
 ): Promise<unknown> => {
   const response = await post('dq', token, `${dqUrl()}/query`, {
-    query: LATEST_DOCUMENT,
-    variables: { subject: car, type },
+    query: latestDocumentQuery(type),
+    variables: { subject: car },
   });
   if (!response.ok) throw new CarDetailsError('dq', { status: response.status });
   const body = (await response.json().catch(() => null)) as {
     data?: { latestCloudEvent?: { data?: unknown } | null } | null;
-    errors?: { message?: unknown }[];
+    errors?: { extensions?: { code?: unknown } }[];
   } | null;
-  if (body?.errors?.length) {
-    if (body.errors.every(({ message }) => NOT_FOUND.test(String(message)))) return null;
-    throw new CarDetailsError('dq', { status: response.status, code: 'graphql_error' });
-  }
-  if (!body)
+  if (!body) {
     throw new CarDetailsError('dq', { status: response.status, code: 'no_body' });
+  }
+  if (body.errors?.length) {
+    throw new CarDetailsError('dq', {
+      status: response.status,
+      code: graphqlCode(body.errors),
+    });
+  }
   return body.data?.latestCloudEvent?.data ?? null;
 };
 

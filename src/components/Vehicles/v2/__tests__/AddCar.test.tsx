@@ -112,3 +112,24 @@ it('checks the session before it adds', async () => {
     vi.mocked(addCar).mock.invocationCallOrder[0],
   );
 });
+
+it('opens the add-a-vehicle screen instead of adding, when given onStart', () => {
+  const onStart = vi.fn();
+  const onAdded = vi.fn();
+  render(<AddCar user={USER} onAdded={onAdded} onStart={onStart} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+
+  expect(onStart).toHaveBeenCalledTimes(1);
+  expect(addCar).not.toHaveBeenCalled();
+  expect(mockValidateSession).not.toHaveBeenCalled();
+});
+
+it('opens nothing while disabled', () => {
+  const onStart = vi.fn();
+  render(<AddCar user={USER} onAdded={vi.fn()} onStart={onStart} disabled />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+
+  expect(onStart).not.toHaveBeenCalled();
+});

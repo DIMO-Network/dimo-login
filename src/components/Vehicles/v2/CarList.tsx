@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { captureException } from '@sentry/react';
 
 import { useT } from '../../../i18n';
+import type { CarDetails } from '../../../services/v2/carDetails';
 import { finishCar, type CarEntry } from '../../../services/v2/cars';
 import type { V2User } from '../../../services/v2/accountsV2';
 import { Button, Checkbox, ErrorBox, StatusChip } from '../../ui';
@@ -10,13 +11,38 @@ import { VehicleTile } from '../VehicleRow';
 import { useCarSession } from './useCarSession';
 
 /**
- * A car by a short form of its DID (`did:dimo:abcdef…wxyz`), until phase 2
- * gives cars names. A DID too short to shorten is shown whole.
+ * A car by a short form of its DID (`did:dimo:abcdef…wxyz`), for a car whose
+ * details (its name) can't be read. A DID too short to shorten is shown whole.
  */
 export const shortDid = (did: string): string => {
   const at = did.indexOf(':', 4) + 1;
   const id = did.slice(at);
   return at > 0 && id.length > 12 ? `${did.slice(0, at + 6)}…${id.slice(-4)}` : did;
+};
+
+/** A car's name: the one in its details, else its short DID. */
+export const carName = (did: string, details?: CarDetails): string =>
+  details?.name ?? shortDid(did);
+
+/**
+ * The make, model and year in a car's details ("2021 Ford Bronco"), shown
+ * under its name; none when they have none, or when the name says just that.
+ */
+export const useMakeModelYear = () => {
+  const t = useT();
+  return (details?: CarDetails): string | undefined => {
+    if (!details) return undefined;
+    const { year, make, model } = details;
+    if (!year && !make && !model) return undefined;
+    const line = t('vehicle.name', {
+      year: year ?? '',
+      make: make ?? '',
+      model: model ?? '',
+    })
+      .replace(/\s+/g, ' ')
+      .trim();
+    return line.toLowerCase() === details.name.trim().toLowerCase() ? undefined : line;
+  };
 };
 
 /**
@@ -25,6 +51,7 @@ export const shortDid = (did: string): string => {
  */
 const CarRow = ({
   did,
+  details,
   selectable,
   selected,
   onToggle,
@@ -32,6 +59,7 @@ const CarRow = ({
   action,
 }: {
   did: string;
+  details?: CarDetails;
   selectable: boolean;
   selected: boolean;
   onToggle: () => void;
@@ -39,6 +67,7 @@ const CarRow = ({
   action: React.ReactNode;
 }) => {
   const id = useId();
+  const makeModelYear = useMakeModelYear()(details);
   const Text = selectable ? 'label' : 'span';
   return (
     <div
@@ -57,11 +86,16 @@ const CarRow = ({
           selectable && 'cursor-pointer',
         )}
       >
-        <VehicleTile make="#" muted={!!status} />
+        <VehicleTile make={details?.make ?? details?.name ?? '#'} muted={!!status} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-body-sm font-medium text-ink wrap-anywhere">
-            {shortDid(did)}
+            {carName(did, details)}
           </span>
+          {makeModelYear && (
+            <span className="text-label font-normal text-muted wrap-anywhere">
+              {makeModelYear}
+            </span>
+          )}
           {status && (
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label font-normal text-muted">
               {status}
@@ -75,9 +109,10 @@ const CarRow = ({
 };
 
 /**
- * The person's cars (v2). A finished car can be chosen (with `onToggle`) and
- * managed; one whose DID wasn't submitted says so and offers Finish, which
- * submits it and then calls `onChanged`.
+ * The person's cars (v2), each by its name with its make, model and year
+ * under it, or by its short DID without details. A finished car can be chosen
+ * (with `onToggle`) and managed; one whose DID wasn't submitted says so and
+ * offers Finish, which submits it and then calls `onChanged`.
  */
 export const CarList = ({
   user,
@@ -86,10 +121,13 @@ export const CarList = ({
   onToggle,
   onManage,
   onChanged,
+  details = {},
   disabled = false,
 }: {
   user: V2User;
   cars: CarEntry[];
+  /** Each car's details, by DID: a car without shows its short DID. */
+  details?: Record<string, CarDetails>;
   selected?: string[];
   onToggle?: (car: string) => void;
   onManage: (car: string) => void;
@@ -123,11 +161,12 @@ export const CarList = ({
         <ErrorBox title={t('cars.finish_error')}>{t('share.load_error.body')}</ErrorBox>
       )}
       {cars.map(({ did, finished }) => {
-        const name = shortDid(did);
+        const name = carName(did, details[did]);
         return finished ? (
           <CarRow
             key={did}
             did={did}
+            details={details[did]}
             selectable={!!onToggle}
             selected={selected.includes(did)}
             onToggle={() => onToggle?.(did)}
@@ -147,6 +186,7 @@ export const CarList = ({
           <CarRow
             key={did}
             did={did}
+            details={details[did]}
             selectable={false}
             selected={false}
             onToggle={() => {}}

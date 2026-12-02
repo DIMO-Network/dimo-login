@@ -376,6 +376,14 @@ const en = {
   'cars.access_heading': 'Who has access',
   'cars.access_none': 'No one else has access.',
   'cars.access_error': 'Couldn’t load who has access',
+  'cars.name': 'Name',
+  'cars.name_required': 'Enter a name',
+  'cars.vin_invalid': 'This isn’t a valid VIN',
+  'cars.no_match': 'No match found',
+  'cars.more': 'Show more',
+  'cars.save_error': 'Couldn’t save the vehicle’s name',
+  'cars.save_error_body':
+    'The vehicle was added without it. Try again, or go back to keep it as it is.',
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

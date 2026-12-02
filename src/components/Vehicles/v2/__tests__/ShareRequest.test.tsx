@@ -50,7 +50,32 @@ vi.mock('../../../../utils/messageHandler', async (importOriginal) => ({
 }));
 vi.mock('../../../../utils/errorUtils', () => ({ sendErrorToParent: vi.fn() }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+vi.mock('../../../../services/v2/carDetails', () => ({
+  carDetailsEnabled: vi.fn(),
+  loadCarDetails: vi.fn(),
+}));
+// The add-a-vehicle screen (AddCarDetails.test), as what it ends with.
+vi.mock('../AddCarDetails', () => ({
+  AddCarDetails: ({
+    onDone,
+    onBack,
+  }: {
+    onDone: (added: { car: string; details?: object }) => void;
+    onBack: () => void;
+  }) => (
+    <div>
+      <button type="button" onClick={() => onDone({ car: NEW_CAR, details: FRESH })}>
+        stub: added
+      </button>
+      <button type="button" onClick={onBack}>
+        stub: back
+      </button>
+    </div>
+  ),
+}));
 
+import { captureException } from '@sentry/react';
+import { carDetailsEnabled, loadCarDetails } from '../../../../services/v2/carDetails';
 import {
   addCar,
   carAccess,
@@ -75,9 +100,14 @@ const CAR = 'did:dimo:carcarcarcarcarcarcarcarca';
 const OTHER = 'did:dimo:othercarothercarothercar';
 const UNFINISHED = 'did:dimo:unfinishedunfinishedunfin';
 const END = new Date('2027-06-01T00:00:00Z');
+const NEW_CAR = 'did:dimo:newcarnewcarnewcarnewcarn';
+const FRESH = { name: 'Fresh car', make: 'Ford', model: 'Bronco', year: 2022 };
+const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
 
 beforeEach(() => {
   sessionStorage.clear();
+  vi.mocked(carDetailsEnabled).mockReturnValue(false);
+  vi.mocked(loadCarDetails).mockResolvedValue({});
   mockValidateSession.mockResolvedValue(true);
   vi.mocked(emailSessionForCars).mockResolvedValue(true);
   Object.keys(mockCreds).forEach((key) => delete mockCreds[key]);
@@ -631,5 +661,88 @@ describe('a share that stopped partway, across the code step', () => {
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }
+  });
+});
+
+describe('car details', () => {
+  beforeEach(() => {
+    Object.assign(mockCreds, { abilities: 'telemetry:read' });
+    vi.mocked(carDetailsEnabled).mockReturnValue(true);
+    vi.mocked(carAccess).mockResolvedValue([]);
+  });
+
+  it('shows each finished car by its name, with its make, model and year', async () => {
+    vi.mocked(loadCarDetails).mockResolvedValue({ [CAR]: WEEKEND });
+    render(<ShareRequest />);
+
+    expect(await screen.findByText('Weekend car')).toBeInTheDocument();
+    expect(screen.getByText('2021 Ford Bronco')).toBeInTheDocument();
+    expect(screen.queryByText(shortDid(CAR))).toBeNull();
+    expect(screen.getByText(shortDid(OTHER))).toBeInTheDocument();
+    expect(loadCarDetails).toHaveBeenCalledWith(USER, [CAR, OTHER]);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Manage sharing for Weekend car' }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Weekend car' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the short DID when the details cannot be read', async () => {
+    vi.mocked(loadCarDetails).mockRejectedValue(new Error('dq down'));
+    render(<ShareRequest />);
+
+    expect(await screen.findByText(shortDid(CAR))).toBeInTheDocument();
+    await waitFor(() =>
+      expect(captureException).toHaveBeenCalledWith(new Error('dq down')),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads nothing while details are off, and Add a vehicle adds at once', async () => {
+    vi.mocked(carDetailsEnabled).mockReturnValue(false);
+    vi.mocked(addCar).mockResolvedValue({ did: NEW_CAR, finished: true });
+    render(<ShareRequest />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a vehicle' }));
+
+    await waitFor(() => expect(addCar).toHaveBeenCalledWith(USER));
+    expect(loadCarDetails).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'stub: added' })).toBeNull();
+  });
+
+  it('adds a car through the add screen, and lists it by the name it was given, over a read that lags', async () => {
+    vi.mocked(loadCars)
+      .mockResolvedValueOnce([{ did: CAR, finished: true }])
+      .mockResolvedValue([
+        { did: CAR, finished: true },
+        { did: NEW_CAR, finished: true },
+      ]);
+    // din writes in batches: right after the save, dq may still have nothing, or older details.
+    vi.mocked(loadCarDetails)
+      .mockResolvedValueOnce({})
+      .mockResolvedValue({ [NEW_CAR]: { name: 'Older name' } });
+    render(<ShareRequest />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a vehicle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub: added' }));
+
+    expect(await screen.findByText('Fresh car')).toBeInTheDocument();
+    expect(screen.getByText('2022 Ford Bronco')).toBeInTheDocument();
+    await waitFor(() => expect(loadCarDetails).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Fresh car')).toBeInTheDocument();
+    expect(screen.queryByText('Older name')).toBeNull();
+    expect(addCar).not.toHaveBeenCalled();
+  });
+
+  it('comes back from the add screen without adding anything', async () => {
+    render(<ShareRequest />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a vehicle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub: back' }));
+
+    expect(await screen.findByText(shortDid(CAR))).toBeInTheDocument();
+    expect(loadCars).toHaveBeenCalledTimes(1);
   });
 });

@@ -9,17 +9,20 @@ import { Dots, ErrorBox } from '../../ui';
 import { useCarSession } from './useCarSession';
 
 /**
- * Adds a car (v2): one button, with no make, model or VIN until phase 2. A
- * car is added once per press, however often it's pressed meanwhile; then
- * `onAdded` refreshes the list.
+ * Adds a car (v2). With `onStart` (car details configured), the button opens
+ * the add-a-vehicle screen, which asks for the make, model, year or VIN and a
+ * name. Without, one press adds a car with no details, once per press
+ * however often it's pressed meanwhile; then `onAdded` refreshes the list.
  */
 export const AddCar = ({
   user,
   onAdded,
+  onStart,
   disabled = false,
 }: {
   user: V2User;
   onAdded: (car: CarEntry) => void;
+  onStart?: () => void;
   disabled?: boolean;
 }) => {
   const t = useT();
@@ -30,6 +33,10 @@ export const AddCar = ({
 
   const add = async () => {
     if (running.current || disabled) return;
+    if (onStart) {
+      onStart();
+      return;
+    }
     running.current = true;
     setAdding(true);
     setFailed(false);

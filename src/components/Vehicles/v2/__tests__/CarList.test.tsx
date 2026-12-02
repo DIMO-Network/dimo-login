@@ -124,3 +124,34 @@ it('checks the session before it finishes', async () => {
     vi.mocked(finishCar).mock.invocationCallOrder[0],
   );
 });
+
+describe('with details', () => {
+  const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
+
+  it('names a car by its details, with the make, model and year under it', () => {
+    const { onManage } = renderList({ details: { [DONE]: WEEKEND } });
+
+    const named = screen.getByText('Weekend car').closest('div')!;
+    expect(within(named).getByText('2021 Ford Bronco')).toBeInTheDocument();
+    expect(screen.queryByText(shortDid(DONE))).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Manage sharing for Weekend car' }),
+    );
+    expect(onManage).toHaveBeenCalledWith(DONE);
+    // A car without details keeps its short DID.
+    expect(screen.getByText(shortDid(OPEN))).toBeInTheDocument();
+  });
+
+  it('shows the make, model and year once when the name is just that', () => {
+    renderList({ details: { [DONE]: { ...WEEKEND, name: '2021 Ford Bronco' } } });
+
+    expect(screen.getAllByText('2021 Ford Bronco')).toHaveLength(1);
+  });
+
+  it('shows the name alone when the details have no make, model or year', () => {
+    renderList({ details: { [DONE]: { name: 'Weekend car' } } });
+
+    // The name is the only line: no make, model and year under it.
+    expect(screen.getByText('Weekend car').parentElement!.children).toHaveLength(1);
+  });
+});

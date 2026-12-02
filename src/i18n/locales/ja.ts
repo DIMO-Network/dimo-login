@@ -357,6 +357,14 @@ const ja: LocaleResources = {
   'cars.access_heading': 'アクセスできるユーザー',
   'cars.access_none': 'ほかにアクセスできるユーザーはいません。',
   'cars.access_error': 'アクセスできるユーザーを読み込めませんでした',
+  'cars.name': '名前',
+  'cars.name_required': '名前を入力してください',
+  'cars.vin_invalid': '有効なVINではありません',
+  'cars.no_match': '一致する車両が見つかりません',
+  'cars.more': 'さらに表示',
+  'cars.save_error': '車両の名前を保存できませんでした',
+  'cars.save_error_body':
+    '車両は名前なしで追加されました。もう一度お試しいただくか、戻ってそのままにしてください。',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',
