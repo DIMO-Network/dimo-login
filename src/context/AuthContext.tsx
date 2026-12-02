@@ -199,7 +199,10 @@ export const AuthProvider = ({
       turnkeySessionExpiration,
     }: Awaited<ReturnType<typeof authenticate>>,
     turnkeySessionData: TurnkeySessionData,
-    { offerPasskey = false }: { offerPasskey?: boolean } = {},
+    {
+      offerPasskey = false,
+      offerPhone = false,
+    }: { offerPasskey?: boolean; offerPhone?: boolean } = {},
   ) => {
     const updatedUserObject: UserObject = {
       ...account,
@@ -243,6 +246,7 @@ export const AuthProvider = ({
         jwt: accessToken,
       });
     if (offerPasskey) passkeyOffer.hold(proceed);
+    else if (offerPhone) passkeyOffer.hold(proceed, UiStates.PHONE_ADD);
     else proceed();
   };
 
@@ -285,7 +289,9 @@ export const AuthProvider = ({
       const { v2CodeSession } = await import('../services/v2/codeSignIn');
       const { account, stamper, session } = await v2CodeSession(user, args, steps);
       setUser(account);
-      return completeLogin(account, await authenticate(account, steps, stamper), session);
+      const result = await authenticate(account, steps, stamper);
+      const offerPhone = await passkeyOffer.decidePhone(account);
+      return completeLogin(account, result, session, { offerPhone });
     }
     if (!user.email || !user.subOrganizationId) {
       throw new Error('User has not been initialized yet');
@@ -304,11 +310,13 @@ export const AuthProvider = ({
     const result = await authenticate(user, steps, apiKeyStamper);
     // Only here: never after a passkey sign-in or a silent resume.
     const offerPasskey = await passkeyOffer.decide(user);
+    // The passkey offer first; the phone's waits for another code sign-in.
+    const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(user));
     completeLogin(
       user,
       result,
       { embeddedKey: keyPair.privateKey, credentialBundle, sessionType: 'api_key' },
-      { offerPasskey },
+      { offerPasskey, offerPhone },
     );
   };
 

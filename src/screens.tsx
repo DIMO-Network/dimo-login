@@ -119,6 +119,11 @@ const screens = {
       default: m.PasskeyOffer,
     })),
   ),
+  [UiStates.PHONE_ADD]: lazyScreen(() =>
+    import('./components/Auth/PhoneAdd').then((m) => ({
+      default: m.PhoneAdd,
+    })),
+  ),
   [UiStates.VEHICLE_MANAGER]: lazyScreen(() =>
     import('./components/Vehicles/VehicleManager').then((m) => ({
       default: m.VehicleManager,
@@ -213,6 +218,7 @@ export const PasskeyLoginFail = screens[UiStates.PASSKEY_LOGIN_FAIL];
 export const PasskeyGeneration = screens[UiStates.PASSKEY_GENERATOR];
 export const RelayEmailNotice = screens[UiStates.SIGNUP_RELAY_NOTICE];
 export const PasskeyOffer = screens[UiStates.PASSKEY_OFFER];
+export const PhoneAdd = screens[UiStates.PHONE_ADD];
 export const VehicleManager = screens[UiStates.VEHICLE_MANAGER];
 export const ManageVehicle = screens[UiStates.MANAGE_VEHICLE];
 export const AdvancedTransaction = screens[UiStates.ADVANCED_TRANSACTION];

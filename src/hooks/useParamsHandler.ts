@@ -30,6 +30,7 @@ import {
  */
 const SIGN_IN_ONLY_STATES: ReadonlySet<UiStates> = new Set([
   UiStates.PASSKEY_OFFER,
+  UiStates.PHONE_ADD,
   UiStates.SIGNUP_RELAY_NOTICE,
 ]);
 

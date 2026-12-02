@@ -74,8 +74,7 @@ const sameEmail = (value: unknown, email: string) =>
  */
 // Loose on purpose: an account that signed in with Google or Apple never ran
 // the sign-in email regex, and must not vanish from the chooser for it.
-const isUsableEmail = (email: string) =>
-  /^[^\s@]+@[^\s@]+$/.test(email);
+const isUsableEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test(email);
 
 const readStoredAccounts = (): RememberedAccount[] => {
   const value = readJson(ACCOUNTS_KEY);
@@ -272,6 +271,22 @@ export const isPasskeyOfferSnoozed = (
   now = Date.now(),
 ): boolean => {
   const snoozedAt = readJson(passkeyOfferKey(subOrganizationId));
+  return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
+};
+
+// "Not now" on the phone offer, per account: when it was said (ms).
+const phoneOfferKey = (subOrganizationId: string) =>
+  `dimo_phone_offer_${subOrganizationId}`;
+
+/** Don't offer this account a phone number on this browser for 30 days. */
+export const snoozePhoneOffer = (subOrganizationId: string, now = Date.now()): void =>
+  writeJson(phoneOfferKey(subOrganizationId), now);
+
+export const isPhoneOfferSnoozed = (
+  subOrganizationId: string,
+  now = Date.now(),
+): boolean => {
+  const snoozedAt = readJson(phoneOfferKey(subOrganizationId));
   return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
 };
 
