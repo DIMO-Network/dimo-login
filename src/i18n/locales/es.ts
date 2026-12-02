@@ -207,6 +207,7 @@ const es: PluralLocaleResources = {
   'phone.error_code': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
   'phone.error_number':
     'No pudimos enviar un SMS a este número. Revísalo e inténtalo de nuevo.',
+  'otp.in_seconds': 'en {{seconds}} s',
   'otp.label': 'Código de verificación',
   'otp.digit_label': 'Dígito {{index}} de 6',
   'otp.verify': 'Verificar',

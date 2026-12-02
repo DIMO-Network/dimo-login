@@ -197,6 +197,7 @@ const en = {
   'phone.error': 'Couldn’t add your phone number. Try again.',
   'phone.error_code': 'That code didn’t work. Check it and try again.',
   'phone.error_number': 'We couldn’t text this number. Check it and try again.',
+  'otp.in_seconds': 'in {{seconds}} s',
   'otp.label': 'Verification code',
   'otp.digit_label': 'Digit {{index}} of 6',
   'otp.verify': 'Verify',

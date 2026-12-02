@@ -204,8 +204,11 @@ describe('an account that moved to v2', () => {
     },
   );
 
-  it('Resend asks for a new v2 code', async () => {
+  it('Resend asks for a new v2 code (once the 30 s gap is over)', async () => {
     await renderV2();
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
     });
@@ -273,5 +276,52 @@ describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
     });
     expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com');
     expect(screen.getByText('Enter the code we emailed you')).toBeInTheDocument();
+  });
+});
+
+describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
+  afterEach(() => {
+    delete process.env.REACT_APP_SMS_SIGN_IN;
+  });
+  const renderV2 = async () => {
+    process.env.REACT_APP_SMS_SIGN_IN = 'true';
+    mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+  };
+  const resend = () => screen.getByRole('button', { name: /Send a new code/ });
+
+  it('Resend waits 30 s after a code, showing the seconds, then sends', async () => {
+    await renderV2();
+    expect(resend()).toHaveAttribute('aria-disabled', 'true');
+    expect(resend()).toHaveTextContent(/30 s/);
+    await act(async () => {
+      fireEvent.click(resend());
+    });
+    expect(mockRequestV2Code).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(resend()).not.toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      fireEvent.click(resend());
+    });
+    expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
+
+  it('text right away works; back to email within 30 s of the email code waits', async () => {
+    await renderV2();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
+    });
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
+    const back = screen.getByRole('button', { name: /Email me a code instead/ });
+    expect(back).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      fireEvent.click(back);
+    });
+    expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
   });
 });

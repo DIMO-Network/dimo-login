@@ -173,6 +173,7 @@ const zhHant: LocaleResources = {
   'phone.error': '無法新增你的手機號碼。請再試一次。',
   'phone.error_code': '驗證碼無效。請檢查後再試一次。',
   'phone.error_number': '無法傳送簡訊至此號碼。請檢查後再試一次。',
+  'otp.in_seconds': '{{seconds}}秒後',
   'otp.label': '驗證碼',
   'otp.digit_label': '第{{index}}位，共6位',
   'otp.verify': '驗證',

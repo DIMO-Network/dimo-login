@@ -14,6 +14,14 @@ import { smsSignInEnabled } from '../../utils/featureFlags';
 
 type Channel = 'email' | 'sms';
 
+/**
+ * accounts v2 sends a second code on the same channel no sooner than this
+ * (V2_EMAIL_CODE_MIN_INTERVAL_SECONDS): one asked for sooner is never sent,
+ * and the code already sent stops being the one the screen checks.
+ */
+const V2_CODE_GAP_MS = 30_000;
+const other = (channel: Channel): Channel => (channel === 'sms' ? 'email' : 'sms');
+
 interface OtpInputProps {
   email: string;
 }
@@ -43,9 +51,28 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // moved account's phone isn't known before sign-in, so it's always offered.
   const [channel, setChannel] = useState<Channel>('email');
   const canText = smsSignInEnabled() && (v2 || user.hasPhone === true);
+  // When each channel's last v2 code went out, and a clock for the countdown.
+  const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!v2) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [v2]);
+  /** Seconds until a v2 code on `via` can go out again; 0 on v1, which has no gap. */
+  const waitSeconds = (via: Channel) => {
+    const at = sentAt[via];
+    if (!v2 || at === undefined) return 0;
+    return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS - now) / 1000));
+  };
+  const withWait = (label: string, seconds: number) =>
+    seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
 
   const sendV2Code = async (isResend: boolean, via: Channel) => {
     const { codeId } = await requestV2Code(user.email, via);
+    const at = Date.now();
+    setSentAt((current) => ({ ...current, [via]: at }));
+    setNow(at);
     setOtpId(codeId);
     setResent(isResend);
   };
@@ -177,23 +204,28 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         variant="ghost"
         size="sm"
         className="self-start"
+        disabled={waitSeconds(channel) > 0}
         onClick={() => sendOtpCode(true)}
       >
-        {t('otp.resend')}
+        {withWait(t('otp.resend'), waitSeconds(channel))}
       </Button>
       {(canText || channel === 'sms') && (
         <Button
           variant="ghost"
           size="sm"
           className="self-start"
+          disabled={waitSeconds(other(channel)) > 0}
           onClick={() => {
-            const next: Channel = channel === 'sms' ? 'email' : 'sms';
+            const next = other(channel);
             setChannel(next);
             setDigits(Array(CODE_LENGTH).fill(''));
             void sendOtpCode(false, next);
           }}
         >
-          {channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead')}
+          {withWait(
+            channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead'),
+            waitSeconds(other(channel)),
+          )}
         </Button>
       )}
       <Button

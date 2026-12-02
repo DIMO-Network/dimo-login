@@ -185,6 +185,7 @@ const ja: LocaleResources = {
   'phone.error_code': 'コードが正しくありません。確認してもう一度お試しください。',
   'phone.error_number':
     'この番号にSMSを送信できませんでした。確認してもう一度お試しください。',
+  'otp.in_seconds': '{{seconds}}秒後',
   'otp.label': '確認コード',
   'otp.digit_label': '6桁中{{index}}桁目',
   'otp.verify': '確認',

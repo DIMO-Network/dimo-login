@@ -169,6 +169,7 @@ const zhHans: LocaleResources = {
   'phone.error': '无法添加你的手机号码。请重试。',
   'phone.error_code': '验证码无效。请检查后重试。',
   'phone.error_number': '无法向此号码发送短信。请检查后重试。',
+  'otp.in_seconds': '{{seconds}}秒后',
   'otp.label': '验证码',
   'otp.digit_label': '第{{index}}位，共6位',
   'otp.verify': '验证',
