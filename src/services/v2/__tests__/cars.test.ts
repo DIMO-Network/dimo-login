@@ -87,6 +87,7 @@ import {
   carAccess,
   carsContext,
   CarsUnavailableError,
+  exchangeIdentity,
   finishCar,
   loadCars,
   revoke,
@@ -392,6 +393,43 @@ describe('org host sessions', () => {
     await expect(sessions('read')).rejects.toThrow('dauth down');
     await expect(sessions('read')).resolves.toMatchObject({ did: PERSON });
     expect(signIn).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Car details: dauth's /exchange takes only an identity token addressed to it.
+describe('exchange identity', () => {
+  it('signs the wallet in for the read scope, with the exchange as the audience and the same DPoP key', async () => {
+    const session = await exchangeIdentity(USER);
+
+    const ctx = await carsContext(USER);
+    expect(signIn).toHaveBeenCalledWith(
+      expect.objectContaining({ dauthUrl: 'https://dauth.dev.dimo.zone' }),
+      {
+        did: PERSON,
+        signer: ctx.wallet,
+        fragment: 'wallet',
+        scope: ['read'],
+        audience: ['https://dauth.dev.dimo.zone/exchange'],
+        dpopKey,
+      },
+    );
+    expect(session).toBe(await vi.mocked(signIn).mock.results[0].value);
+  });
+
+  it('is reused until it ends soon, and signed in again when asked fresh', async () => {
+    const first = await exchangeIdentity(USER);
+    expect(await exchangeIdentity(USER)).toBe(first);
+    expect(signIn).toHaveBeenCalledTimes(1);
+
+    const fresh = await exchangeIdentity(USER, { fresh: true });
+    expect(fresh).not.toBe(first);
+    expect(signIn).toHaveBeenCalledTimes(2);
+  });
+
+  it('is unavailable with the flag off', async () => {
+    process.env.REACT_APP_ENVIRONMENT = 'prod';
+    await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'flag_off' });
+    expect(signIn).not.toHaveBeenCalled();
   });
 });
 

@@ -117,6 +117,9 @@ const opened = new WeakMap<CarsContext, Promise<unknown>>();
 // The latest v2 session's offset from dauth's clock: grants start (and their
 // end is checked) by the server's time, not the device's.
 let clockOffsetMs: number | undefined;
+// Each context's identity sessions for dauth's /exchange (exchangeIdentity),
+// cached as org host sessions are.
+const exchangeSessions = new WeakMap<CarsContext, OrgHostSessions>();
 
 const buildContext = async (
   user: V2User & { walletAddress: `0x${string}` },
@@ -137,17 +140,19 @@ const buildContext = async (
     walletAddress,
     didKey: await turnkeyWalletDidKey(client, organizationId, walletAddress),
   });
-  const sessions = orgHostSessions((scope) =>
-    signIn(cfg, {
-      did: person,
-      signer: wallet,
-      fragment: 'wallet',
-      scope: [scope],
-      audience: [url],
-      dpopKey,
-    }),
-  );
-  return {
+  const sessionsFor = (audience: string) =>
+    orgHostSessions((scope) =>
+      signIn(cfg, {
+        did: person,
+        signer: wallet,
+        fragment: 'wallet',
+        scope: [scope],
+        audience: [audience],
+        dpopKey,
+      }),
+    );
+  const sessions = sessionsFor(url);
+  const ctx: CarsContext = {
     person,
     wallet,
     directory: new DirectoryClient(cfg.directoryUrl),
@@ -156,6 +161,8 @@ const buildContext = async (
     custody: new TurnkeyCarCustody({ client, organizationId }),
     now: () => new Date(Date.now() + (clockOffsetMs ?? 0)),
   };
+  exchangeSessions.set(ctx, sessionsFor(`${normalizeUrl(cfg.dauthUrl)}/exchange`));
+  return ctx;
 };
 
 /**
@@ -193,6 +200,24 @@ export const carsContext = async (user: V2User): Promise<CarsContext> => {
     if (cached === entry) cached = null;
   });
   return ctx;
+};
+
+/**
+ * The person's identity session for dauth's /exchange (car details,
+ * carDetails.ts): /exchange takes only an identity token addressed to it
+ * (`<dauth>/exchange`) with the read scope, so the wallet signs in for that,
+ * with the v2 session's DPoP key, and the access tokens the exchange mints are
+ * bound to that key. Reused as org host sessions are; `fresh` signs in again.
+ * Throws as carsContext does.
+ */
+export const exchangeIdentity = async (
+  user: V2User,
+  opts?: { fresh?: boolean },
+): Promise<Session> => {
+  const ctx = await carsContext(user);
+  const sessions = exchangeSessions.get(ctx);
+  if (!sessions) throw new CarsUnavailableError('config_missing');
+  return sessions('read', opts);
 };
 
 /**
