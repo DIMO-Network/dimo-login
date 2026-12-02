@@ -105,3 +105,15 @@ it('Not now snoozes the offer for this account and continues', async () => {
   expect(mockSnooze).toHaveBeenCalledWith('sub-jun');
   expect(mockContinue).toHaveBeenCalledTimes(1);
 });
+
+it('Not now sits full width under the main button, as on the passkey offer', () => {
+  render(<PhoneAdd />);
+  const notNow = screen.getByRole('button', { name: 'Not now' });
+  const send = screen.getByRole('button', { name: 'Text me a code' });
+  expect(notNow.className).toContain('w-full');
+  // The buttons share a row inside the bar; the bar stacks that row
+  // ([&>div]:flex-col), as the passkey offer's does.
+  const row = notNow.parentElement!;
+  expect(row).toContainElement(send);
+  expect(row.parentElement!.className).toContain('[&>div]:flex-col');
+});

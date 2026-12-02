@@ -92,8 +92,9 @@ export const PhoneAdd: FC = () => {
     );
   }
 
+  // Stacked, as on the passkey offer: the main button, then Not now under it.
   const actions = (
-    <ActionBar>
+    <ActionBar className="[&>div]:flex-col">
       {step === 'number' ? (
         <Button fullWidth onClick={send} loading={busy} disabled={!E164.test(phone)}>
           {t('phone.send')}
@@ -108,7 +109,7 @@ export const PhoneAdd: FC = () => {
           {t('phone.verify')}
         </Button>
       )}
-      <Button variant="secondary" fullWidth onClick={notNow} disabled={busy}>
+      <Button variant="ghost" fullWidth onClick={notNow} disabled={busy}>
         {t('phone.not_now')}
       </Button>
     </ActionBar>
