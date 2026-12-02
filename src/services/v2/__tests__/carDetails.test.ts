@@ -228,6 +228,18 @@ describe('saveCarDetails', () => {
     expect(calls).toHaveLength(2);
   });
 
+  // The year comes from the picked definition, not the person: a catalogue
+  // entry with no usable year must not stop the save (Try again would repeat it).
+  it.each([0, 1899, 2101, 2021.5])(
+    'leaves out a definition year of %s and still saves',
+    async (year) => {
+      await expect(saveCarDetails(USER, CAR, { name: 'Bronco', year })).resolves.toBe(
+        true,
+      );
+      expect((calls[1].body as { data: object }).data).toEqual({ name: 'Bronco' });
+    },
+  );
+
   it('is skipped, with nothing sent, while din or dq is not configured', async () => {
     delete process.env.REACT_APP_DIN_URL;
 

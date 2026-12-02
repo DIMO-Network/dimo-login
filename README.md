@@ -58,8 +58,8 @@ REACT_APP_ACCOUNTS_V2_SENDS=false
 REACT_APP_V2_CARS=false
 REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 # v2 car details (names); either unset skips them.
-REACT_APP_DIN_URL=https://din-attest.dev.dimo.zone
-REACT_APP_DQ_URL=https://dq.dev.dimo.zone
+REACT_APP_DIN_URL=https://din-attest.const1.dimo.xyz
+REACT_APP_DQ_URL=https://dq.const1.dimo.xyz
 ```
 
 Features that ship dark are off unless their variable is exactly `true` at build time (`src/utils/featureFlags.ts`):

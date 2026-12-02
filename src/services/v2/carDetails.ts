@@ -169,7 +169,8 @@ const exchange = async (
  * The document's data: only the members din takes (name, make, model, year,
  * vin, definitionId; din #25 refuses any other), the name trimmed and empty
  * or null ones left out. The name is counted in characters, as din counts
- * runes. Throws RangeError for a bad name, year or VIN.
+ * runes. Throws RangeError for a bad name or VIN; a year din wouldn't take
+ * is left out.
  */
 const documentData = (details: CarDetails): CarDetails => {
   const name = details.name.trim();
@@ -182,11 +183,16 @@ const documentData = (details: CarDetails): CarDetails => {
   if (make) data.make = make;
   const model = details.model?.trim();
   if (model) data.model = model;
-  if (details.year !== undefined && details.year !== null) {
-    if (!Number.isInteger(details.year) || details.year < 1900 || details.year > 2100) {
-      throw new RangeError("A car's year is 1900–2100");
-    }
-    data.year = details.year;
+  // The year comes from the picked definition: one din wouldn't take (not a
+  // whole 1900–2100) is left out rather than failing every save of the car.
+  const { year } = details;
+  if (
+    typeof year === 'number' &&
+    Number.isInteger(year) &&
+    year >= 1900 &&
+    year <= 2100
+  ) {
+    data.year = year;
   }
   if (details.vin?.trim()) {
     if (!validateVin(details.vin)) throw new RangeError("A car's VIN must be valid");
