@@ -116,14 +116,6 @@ vi.mock('../../utils/messageHandler', () => ({
   backToThirdParty: vi.fn(),
   sendMessageToReferrer: vi.fn(),
 }));
-// v1's code check, recording what it was sent.
-const v1Codes = vi.hoisted(() => [] as unknown[]);
-vi.mock('../../services/accountsService', () => ({
-  verifyOtp: async (args: unknown) => {
-    v1Codes.push(args);
-    return { credentialBundle: 'bundle' };
-  },
-}));
 // The offers' screens, which a code sign-in loads before showing one.
 vi.mock('../../screens', () => ({
   PasskeyOffer: { preload: vi.fn() },
@@ -243,10 +235,32 @@ const v2CodeAnswers = (login: Record<string, unknown> = {}) =>
         ),
   );
 
+/**
+ * Signs the account in with a code, as every code sign-in goes: accounts v2
+ * answers for its sub-org with the passkeys it has on record for it.
+ */
 const signInByCode = async (user: UserObject) => {
+  vi.stubGlobal(
+    'fetch',
+    v2CodeAnswers({
+      subOrganizationId: user.subOrganizationId,
+      did: null,
+      hasPasskey: user.hasPasskey,
+      credentialIds: user.credentialIds ?? [],
+    }),
+  );
   act(() => auth.setUser(user));
-  await act(() => auth.completeOTPLogin({ otpId: 'otp', otpCode: '123456' }));
+  await act(() =>
+    auth.completeOTPLogin({
+      otpId: 'code-1',
+      otpCode: '123456',
+      encryptionTarget: 'target-1',
+    }),
+  );
 };
+
+// signInByCode stubs fetch with accounts v2's answers.
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   localStorage.clear();
@@ -479,26 +493,37 @@ describe('an account that moved to v2 signs in with a v2 code', () => {
   });
 });
 
-describe('a v1 code sign-in', () => {
-  it('is as before: the plain code to v1 with a new uncompressed key, and an api_key session', async () => {
-    v1Codes.length = 0;
+describe('an account that hasn’t moved', () => {
+  const calls = () =>
+    (vi.mocked(fetch).mock.calls as [string, RequestInit][]).map(([url, init]) => ({
+      url: url.replace(/^.*\/api\//, '/'),
+      body: String(init.body),
+    }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('signs in with a v2 code: sealed, verified and signed, never through /auth/otp', async () => {
     await signInByCode(ALICE);
-    expect(v1Codes).toEqual([
-      {
-        email: 'alice@x.co',
-        otpCode: '123456',
-        otpId: 'otp',
-        key: expect.stringMatching(/^04[0-9a-f]{128}$/),
-      },
+
+    expect(calls().map(({ url }) => url)).toEqual([
+      '/v2/email-codes/verify',
+      '/v2/login/email',
     ]);
+    calls().forEach(({ body }) => expect(body).not.toContain('123456'));
     expect(
       JSON.parse(localStorage.getItem('turnkey_session_sub-alice') ?? 'null'),
-    ).toEqual({
-      sessionType: 'api_key',
-      embeddedKey: expect.stringMatching(/^[0-9a-f]{64}$/),
-      credentialBundle: 'bundle',
-      expiresAt: wallet.signer.apiSessionClient.expires,
-    });
+    ).toMatchObject({ sessionType: 'otp_session', session: 'session-jwt' });
+    expect(wallet.signer.activeAccount()).toBe('sub-alice');
+    expect(auth.jwt).toBe(wallet.tokenFor(wallet.addressesOf('sub-alice').kernelAddress));
+  });
+
+  it('is offered a phone when it has none, as a moved account is', async () => {
+    vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
+    vi.mocked(accountPhone).mockResolvedValue(null);
+    await signInByCode(ALICE);
+    const states = (
+      vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
+    ).mock.calls.map(([state]) => state);
+    expect(states.at(-1)).toBe(UiStates.PHONE_ADD);
   });
 });
 

@@ -1,9 +1,9 @@
 /**
  * codeSignIn.ts
  *
- * Sign-in with a code for an account that moved to v2 (it has a DID): v1
- * hides it (its lookup is a 404, and its registration or code answers
- * ACCOUNT_HAS_DID), so its code goes through accounts v2. The code can go by
+ * Sign-in with a code, for every account: one that moved to v2 (it has a DID)
+ * and one that hasn't. Turnkey retires the v1 code flow (/auth/otp) on
+ * 2027-01-16, so every code goes through accounts v2. The code can go by
  * email, or by text message to the phone on the account (channel 'sms').
  *
  * Turnkey's current code flow, with this page holding the key: it seals the

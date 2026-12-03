@@ -3,7 +3,6 @@ import debounce from 'lodash/debounce';
 import { DevicePhoneMobileIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../context/UIManagerContext';
-import { ACCOUNT_HAS_DID, sendOtp } from '../../services/accountsService';
 import { requestV2Code, V2CodeError } from '../../services/v2/codeSignIn';
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
@@ -34,12 +33,12 @@ type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
 export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const t = useT();
   const { user, completeOTPLogin, resetUser } = useAuthContext();
-  // An account that moved to v2 (it has a DID) gets its code from accounts v2
-  // (codeSignIn), and otpId holds the v2 codeId: one with no sub-org yet (the
-  // email screen found it moved), or one v1 refuses with ACCOUNT_HAS_DID (a
-  // session renewal, say, after a reload).
-  const [v2, setV2] = useState(!user.subOrganizationId);
-  // The account the code goes to (sendOtp below); the email typed on the
+  // Every account gets its code from accounts v2 (codeSignIn), which Turnkey's
+  // current flow serves; otpId holds the v2 codeId. An account that moved to
+  // v2 (it has a DID) arrives with no sub-org yet: the email screen found no
+  // v1 account, so it had no passkey step and its phone isn't known.
+  const moved = !user.subOrganizationId;
+  // The account the code goes to (requestV2Code below); the email typed on the
   // sign-in screen only until an account is set.
   const email = user?.email || emailProp || '';
   const { setError: setScreenError, setUiState } = useUIManager();
@@ -50,22 +49,24 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   const [resent, setResent] = useState(false);
-  // Where the code goes. Text needs the flag, and a phone on a v1 account; a
-  // moved account's phone isn't known before sign-in, so it's always offered.
+  // Where the code goes. Text needs a phone on the account: not offered to a
+  // v1 account the lookup says has none. Where the phone isn't known (a moved
+  // account, or one renewing its session) it's offered, and the screen says
+  // "if": accounts v2 answers the same whether or not a text went out.
   const [channel, setChannel] = useState<Channel>('email');
-  const canText = v2 || user.hasPhone === true;
-  // When each channel's last v2 code went out, and a clock for the countdown.
+  const phoneUnknown = moved || user.hasPhone === undefined;
+  const canText = phoneUnknown || user.hasPhone === true;
+  // When each channel's last code went out, and a clock for the countdown.
   const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!v2) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
-  }, [v2]);
-  /** Seconds until a v2 code on `via` can go out again; 0 on v1, which has no gap. */
+  }, []);
+  /** Seconds until a code on `via` can go out again. */
   const waitSeconds = (via: Channel) => {
     const at = sentAt[via];
-    if (!v2 || at === undefined) return 0;
+    if (at === undefined) return 0;
     return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS - now) / 1000));
   };
   const withWait = (label: string, seconds: number) =>
@@ -74,7 +75,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // A moved account has no email lookup, so the passkey names the account, as
   // "Sign in with a passkey" does; only one for this email signs in. Not
   // embedded: the embedding page may not allow the passkey prompt.
-  const passkeyOffered = v2 && !!window.PublicKeyCredential && !isEmbed();
+  const passkeyOffered = moved && !!window.PublicKeyCredential && !isEmbed();
   const passkey = usePasskeySignIn({ active: passkeyOffered, email });
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });
@@ -93,23 +94,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const sendOtpCode = async (isResend = false, via: Channel = channel) => {
     setError(null);
     try {
-      if (v2) return await sendV2Code(isResend, via);
-      const send =
-        via === 'sms' ? sendOtp(user.email, 'OTP_TYPE_SMS') : sendOtp(user.email);
-      const result = await send.catch((err) => {
-        if (err instanceof Error && err.message === ACCOUNT_HAS_DID) return null;
-        throw err;
-      });
-      if (result === null) {
-        setV2(true);
-        return await sendV2Code(isResend, via);
-      }
-      if (!result.success) {
-        setError({ message: message('otp.error.send'), detail: result.error });
-        return;
-      }
-      setOtpId(result.data.otpId);
-      setResent(isResend);
+      await sendV2Code(isResend, via);
     } catch (err) {
       setError({
         message: message('otp.error.send'),
@@ -148,11 +133,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     try {
       setVerifying(true);
       setError(null);
-      await completeOTPLogin({
-        otpId,
-        otpCode: code,
-        ...(v2 && { v2, encryptionTarget }),
-      });
+      await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
       setError({
         message: message('otp.error.verify'),
@@ -187,8 +168,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
           icon={<DevicePhoneMobileIcon className="size-[26px]" />}
           title={t('otp.title_sms')}
         >
-          {/* A moved account's phone isn't known: only "if it has one". */}
-          {v2 ? t('otp.body_sms_v2') : t('otp.body_sms')}
+          {/* A phone that isn't known: only "if it has one". */}
+          {phoneUnknown ? t('otp.body_sms_v2') : t('otp.body_sms')}
         </DoneHeader>
       ) : (
         <DoneHeader

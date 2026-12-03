@@ -7,7 +7,7 @@ import { AuthProvider, useAuthContext } from '../AuthContext';
 import { useDevCredentials } from '../DevCredentialsContext';
 import { useUIManager } from '../UIManagerContext';
 import { signInStepsWithSigner, type SignInSteps } from '../../services/walletLoader';
-import { verifyOtp } from '../../services/accountsService';
+import { v2CodeSession } from '../../services/v2/codeSignIn';
 import { PasskeyOffer } from '../../screens';
 import { shouldOfferPasskey } from '../../services/passkeyOffer';
 import { sendSignInNotice } from '../../services/signInNotice';
@@ -20,14 +20,13 @@ vi.mock('../../services/walletLoader', () => ({
   signInStepsWithSigner: vi.fn(),
   loadSignInSteps: vi.fn(),
 }));
-vi.mock('../../services/accountsService', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/accountsService')>()),
-  verifyOtp: vi.fn(),
-}));
 // The passkey offer's screen, which a code sign-in loads before showing it.
 vi.mock('../../screens', () => ({ PasskeyOffer: { preload: vi.fn() } }));
 vi.mock('../../services/passkeyOffer', () => ({ shouldOfferPasskey: vi.fn() }));
 vi.mock('../../services/signInNotice', () => ({ sendSignInNotice: vi.fn() }));
+// The v2 code sign-in, whose sealing and signing these fake steps can't do
+// (AuthContext.signer.test runs it for real).
+vi.mock('../../services/v2/codeSignIn', () => ({ v2CodeSession: vi.fn() }));
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -96,8 +95,22 @@ let setUiState: Mock;
 let setError: Mock;
 let signer: ReturnType<typeof deferred<SignInSteps>>;
 
+/** What a code sign-in's v2 session gives, for the account it was asked for. */
+const CODE_SESSION = {
+  sessionType: 'otp_session',
+  privateKey: 'v2-priv',
+  publicKey: 'v2-pub',
+  session: 'session-jwt',
+} as const;
+const CODE = { otpId: 'code-1', otpCode: '123456', encryptionTarget: 'target-1' };
+
 beforeEach(() => {
   // The Vitest config (mockReset) resets mock implementations before each test.
+  vi.mocked(v2CodeSession).mockImplementation(async (user) => ({
+    account: { ...user },
+    stamper: { stamp: 'v2-key' } as never,
+    session: CODE_SESSION,
+  }));
   localStorage.clear();
   setUiState = vi.fn();
   setError = vi.fn();
@@ -665,7 +678,6 @@ describe('AuthContext passkey offer', () => {
       setError,
       entryState: 'VEHICLE_MANAGER',
     });
-    vi.mocked(verifyOtp).mockResolvedValue({ credentialBundle: 'bundle' } as never);
     vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
   });
 
@@ -673,8 +685,28 @@ describe('AuthContext passkey offer', () => {
     renderProvider();
     act(() => auth.setUser(ALICE));
     signer.resolve(steps);
-    await act(() => auth.completeOTPLogin({ otpId: 'otp', otpCode: '123456' }));
+    await act(() => auth.completeOTPLogin(CODE));
   };
+
+  it('signs an account that hasn’t moved in with a v2 code, its target, and nothing of v1', async () => {
+    const steps = offerSteps(false);
+    await signInByCode(steps);
+
+    expect(v2CodeSession).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'alice@x.co', subOrganizationId: 'sub-a' }),
+      CODE,
+      steps,
+    );
+    expect(steps.authenticateUser).toHaveBeenCalledWith(
+      '0xc',
+      'https://app.example/cb',
+      'sub-a',
+      { stamp: 'v2-key' },
+    );
+    expect(JSON.parse(localStorage.getItem('turnkey_session_sub-a')!)).toMatchObject(
+      CODE_SESSION,
+    );
+  });
 
   it('after a code sign-in, offers a passkey before going on, and goes on once', async () => {
     await signInByCode(offerSteps(true));
@@ -730,7 +762,7 @@ describe('AuthContext passkey offer', () => {
       signer.resolve(steps);
       let signedIn = false;
       act(() => {
-        void auth.completeOTPLogin({ otpId: 'otp', otpCode: '123456' }).then(() => {
+        void auth.completeOTPLogin(CODE).then(() => {
           signedIn = true;
         });
       });
@@ -925,7 +957,6 @@ describe('AuthContext sign-in notice', () => {
     );
 
   beforeEach(() => {
-    vi.mocked(verifyOtp).mockResolvedValue({ credentialBundle: 'bundle' } as never);
     vi.mocked(shouldOfferPasskey).mockResolvedValue(false);
   });
 
@@ -946,7 +977,7 @@ describe('AuthContext sign-in notice', () => {
     renderProvider();
     act(() => auth.setUser(ALICE));
     signer.resolve(codeSteps());
-    await act(() => auth.completeOTPLogin({ otpId: 'otp', otpCode: '123456' }));
+    await act(() => auth.completeOTPLogin(CODE));
     await vi.waitFor(() => expect(sendSignInNotice).toHaveBeenCalledTimes(1));
   });
 

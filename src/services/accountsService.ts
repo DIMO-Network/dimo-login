@@ -1,86 +1,14 @@
 import { CreateAccountParams } from '../models/account';
-import { CredentialResult, OtpResult } from '../models/resultTypes';
 import { UserObject } from '../models/user';
 import { fetchWithTimeout } from '../utils/withTimeout';
 import { DIMO_ACCOUNTS_BASE_URL } from './accountsBaseUrl';
 
 /**
  * What v1 answers for an account that moved to v2 (it has a DID): accounts
- * refuses v1 sign-in and writes for it on purpose, and the login signs it in
- * with a v2 code instead (services/v2/codeSignIn).
+ * refuses v1 writes for it on purpose, sign-up included. The login signs
+ * every account in with a v2 code (services/v2/codeSignIn).
  */
 export const ACCOUNT_HAS_DID = 'account has a DID: use /api/v2';
-
-// Example: Send OTP using Accounts API
-export const sendOtp = async (
-  email: string,
-  otpType?: 'OTP_TYPE_EMAIL' | 'OTP_TYPE_SMS',
-): Promise<OtpResult> => {
-  // Call Turnkey's OTP generation API/SDK
-  //Endpoint: POST /api/auth/otp
-  const response = await fetch(`${DIMO_ACCOUNTS_BASE_URL}/auth/otp`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    // A text-message code goes to the phone accounts holds for the account.
-    body: JSON.stringify({ email, ...(otpType && { otpType }) }),
-  });
-
-  // Handle response failure cases first
-  if (!response.ok) {
-    const errorData = await response.json();
-    if (errorData.error === 'User not found') {
-      return { success: false, error: 'User not found' };
-    }
-    throw new Error(errorData?.error ?? 'Failed to send OTP');
-  }
-
-  // Parse successful response
-  const responseData = await response.json();
-  if (!responseData.otpId) {
-    throw new Error('OTP ID not found in response');
-  }
-
-  // Return success with OTP ID
-  return { success: true, data: { otpId: responseData.otpId } };
-};
-
-export const verifyOtp = async ({
-  email,
-  otpCode,
-  otpId,
-  key,
-}: {
-  email: string;
-  otpCode: string;
-  otpId: string;
-  key: string;
-}): Promise<CredentialResult> => {
-  const response = await fetch(`${DIMO_ACCOUNTS_BASE_URL}/auth/otp`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      email,
-      otpId,
-      otpCode,
-      key,
-    }),
-  });
-
-  if (!response.ok) {
-    const data = await response.json();
-    throw new Error(data.error ?? 'Unknown error trying to verify OTP');
-  }
-
-  const data = await response.json();
-  if (!data.credentialBundle) {
-    throw new Error('No credentialBundle included in response from server');
-  }
-  return data;
-};
 
 // Starts sign-up: registers the account without deploying it and emails a code.
 export const registerAccount = async (

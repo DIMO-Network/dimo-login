@@ -9,11 +9,8 @@ import {
   waitFor,
 } from '@testing-library/react';
 
-const mockSendOtp = vi.fn();
-vi.mock('../../../services/accountsService', () => ({
-  sendOtp: (...args: unknown[]) => mockSendOtp(...args),
-  ACCOUNT_HAS_DID: 'account has a DID: use /api/v2',
-}));
+// Every request the screen makes; a v1 `/auth/otp` call would show here.
+const fetchMock = vi.fn();
 const mockComplete = vi.fn();
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
@@ -22,7 +19,11 @@ const mockSetUser = vi.fn();
 const mockSetPasskeyHint = vi.fn();
 // A v1 account has its sub-org; one that moved to v2 arrives without (per test).
 const mockAuth = {
-  user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' },
+  user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' } as {
+    email: string;
+    subOrganizationId: string;
+    hasPhone?: boolean;
+  },
   completeOTPLogin: mockComplete,
   resetUser: mockResetUser,
   setUser: mockSetUser,
@@ -68,18 +69,28 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.clearAllMocks();
   mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun' };
-  mockSendOtp.mockResolvedValue({ success: true, data: { otpId: 'otp-1' } });
   mockRequestV2Code.mockResolvedValue({ codeId: 'code-1', encryptionTarget: 'target-1' });
+  fetchMock.mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ codeId: 'code-1', encryptionTarget: 'target-1' }), {
+        status: 202,
+      }),
+  );
+  vi.stubGlobal('fetch', fetchMock);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
+/** The code screen for jun's account (not moved: it has its sub-org), its first code sent. */
 const renderSent = async (email = '') => {
   render(<OtpInput email={email} />);
   // The first code is sent after a short debounce.
   await act(async () => {
     vi.advanceTimersByTime(1000);
   });
-  expect(mockSendOtp).toHaveBeenCalledWith('jun@example.com');
+  expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
 };
 
 it('turns full-width digits from a Japanese keyboard into the code', () => {
@@ -131,7 +142,11 @@ it('fills every box from a pasted code and verifies it', async () => {
 
   fireEvent.click(verify);
   await waitFor(() =>
-    expect(mockComplete).toHaveBeenCalledWith({ otpId: 'otp-1', otpCode: '481234' }),
+    expect(mockComplete).toHaveBeenCalledWith({
+      otpId: 'code-1',
+      otpCode: '481234',
+      encryptionTarget: 'target-1',
+    }),
   );
 });
 
@@ -148,11 +163,13 @@ it('says the code did not work, with the reason underneath', async () => {
 });
 
 it('leaves the boxes valid when the code could not be sent', async () => {
-  mockSendOtp.mockResolvedValue({ success: false, error: 'User not found' });
+  mockRequestV2Code.mockRejectedValue(
+    new V2CodeError('unavailable', 'accounts answered 503'),
+  );
   await renderSent();
 
   const alert = await screen.findByRole('alert');
-  expect(alert).toHaveTextContent('Details: User not found');
+  expect(alert).toHaveTextContent('Details: accounts answered 503');
   boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
 });
 
@@ -161,6 +178,85 @@ it('lets someone who typed the wrong email leave the code screen', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
   expect(mockResetUser).toHaveBeenCalled();
   expect(mockSetUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
+});
+
+describe('every account’s code is a v2 code (Turnkey retires the v1 one)', () => {
+  /** requestV2Code as it is, over the stubbed fetch. */
+  const realRequests = async () => {
+    const actual = await vi.importActual<
+      typeof import('../../../services/v2/codeSignIn')
+    >('../../../services/v2/codeSignIn');
+    mockRequestV2Code.mockImplementation(actual.requestV2Code);
+  };
+  const requests = () =>
+    (fetchMock.mock.calls as [string, RequestInit][]).map(([url, init]) => ({
+      url: String(url),
+      method: init?.method,
+      body: JSON.parse(String(init?.body ?? 'null')),
+    }));
+  const verify = async () => {
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+  };
+
+  it('an account that hasn’t moved gets its email code from accounts v2, never from /auth/otp', async () => {
+    await realRequests();
+    await renderSent();
+    await verify();
+
+    expect(requests()).toEqual([
+      {
+        url: expect.stringMatching(/\/v2\/email-codes$/),
+        method: 'POST',
+        body: { email: 'jun@example.com', channel: 'email' },
+      },
+    ]);
+    expect(requests().some(({ url }) => url.includes('/auth/otp'))).toBe(false);
+    // Signed in with the v2 code and its target: sealed on this device.
+    expect(mockComplete).toHaveBeenCalledWith({
+      otpId: 'code-1',
+      otpCode: '123456',
+      encryptionTarget: 'target-1',
+    });
+  });
+
+  it('and its text-message code too, to the phone on the account', async () => {
+    await realRequests();
+    mockAuth.user = {
+      email: 'jun@example.com',
+      subOrganizationId: 'sub-jun',
+      hasPhone: true,
+    };
+    await renderSent();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
+    });
+    await verify();
+
+    expect(requests().map(({ body }) => body)).toEqual([
+      { email: 'jun@example.com', channel: 'email' },
+      { email: 'jun@example.com', channel: 'sms' },
+    ]);
+    expect(requests().some(({ url }) => url.includes('/auth/otp'))).toBe(false);
+    expect(mockComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ otpId: 'code-1', encryptionTarget: 'target-1' }),
+    );
+  });
+
+  it('a resend waits the 30 s accounts v2 asks for, on an account that hasn’t moved too', async () => {
+    await renderSent();
+    const resend = screen.getByRole('button', { name: /Send a new code/ });
+    expect(resend).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
+    });
+    expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('an account that moved to v2', () => {
@@ -177,7 +273,6 @@ describe('an account that moved to v2', () => {
   it('with no sub-org yet, sends with requestV2Code and signs in with v2', async () => {
     await renderV2();
     expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
-    expect(mockSendOtp).not.toHaveBeenCalled();
     typeCode();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -186,26 +281,8 @@ describe('an account that moved to v2', () => {
     expect(mockComplete).toHaveBeenCalledWith({
       otpId: 'code-1',
       otpCode: '123456',
-      v2: true,
       encryptionTarget: 'target-1',
     });
-  });
-
-  // A signed-in moved account renewing its session after a reload: v1 refuses it.
-  it('a v1 send refused with ACCOUNT_HAS_DID switches to a v2 code', async () => {
-    mockSendOtp.mockRejectedValue(new Error('account has a DID: use /api/v2'));
-    render(<OtpInput email="" />);
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(mockSendOtp).toHaveBeenCalledTimes(1);
-    expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
-    expect(screen.queryByText(/couldn.t send/i)).not.toBeInTheDocument();
-    typeCode();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    });
-    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({ v2: true }));
   });
 
   it.each([
@@ -256,7 +333,6 @@ describe('an account that moved to v2', () => {
     expect(mockComplete).toHaveBeenCalledWith({
       otpId: 'code-2',
       otpCode: '123456',
-      v2: true,
       encryptionTarget: 'target-2',
     });
   });
@@ -273,7 +349,7 @@ describe('text-message codes', () => {
     });
   };
 
-  it('v1: the text option shows only when the account has a phone, and sends OTP_TYPE_SMS', async () => {
+  it('v1: the text option shows only when the account has a phone, and asks for an sms code', async () => {
     await renderWith({ hasPhone: false });
     expect(textOption()).not.toBeInTheDocument();
     cleanupRender();
@@ -281,7 +357,7 @@ describe('text-message codes', () => {
     await act(async () => {
       fireEvent.click(textOption()!);
     });
-    expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com', 'OTP_TYPE_SMS');
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
     expect(screen.getByText('Enter the code we texted you')).toBeInTheDocument();
     expect(
       screen.getByText(/We texted a 6-digit code to the phone number on your account/),
@@ -301,15 +377,32 @@ describe('text-message codes', () => {
     ).toBeInTheDocument();
   });
 
+  it('an account whose phone isn’t known (a moved one renewing its session) is offered text, with the “if”', async () => {
+    await renderWith({});
+    await act(async () => {
+      fireEvent.click(textOption()!);
+    });
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
+    expect(
+      screen.getByText(
+        /If your account has a phone number, we texted a 6-digit code to it/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('after choosing text, "Email me a code instead" switches back and sends by email', async () => {
     await renderWith({ hasPhone: true });
     await act(async () => {
       fireEvent.click(textOption()!);
     });
+    // The email code went out when the screen opened: the next waits 30 s.
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+      vi.advanceTimersByTime(30_000);
     });
-    expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Email me a code instead/ }));
+    });
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'email');
     expect(screen.getByText('Enter the code we emailed you')).toBeInTheDocument();
   });
 });
@@ -444,7 +537,9 @@ describe('"Use a passkey instead" for a moved account', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     });
-    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({ v2: true }));
+    expect(mockComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ otpId: 'code-1', encryptionTarget: 'target-1' }),
+    );
   });
 
   it.each(['NotAllowedError', 'AbortError'])(

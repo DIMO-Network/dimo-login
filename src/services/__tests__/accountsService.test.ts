@@ -5,7 +5,6 @@ import {
   fetchUserDetails,
   providerAccountMoved,
   registerAccount,
-  sendOtp,
   verifyAccountEmail,
 } from '../accountsService';
 
@@ -202,26 +201,11 @@ describe('addAuthenticator', () => {
   });
 });
 
-describe('text-message codes (v1)', () => {
+describe('the account’s phone (v1 lookup)', () => {
   let fetchMock: Mock;
   beforeEach(() => {
     fetchMock = vi.fn();
     (global as unknown as { fetch: Mock }).fetch = fetchMock;
-  });
-
-  it('sendOtp asks for an SMS code with otpType OTP_TYPE_SMS', async () => {
-    fetchMock.mockResolvedValue(ok({ otpId: 'otp-1' }));
-    await sendOtp('a@b.co', 'OTP_TYPE_SMS');
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
-      email: 'a@b.co',
-      otpType: 'OTP_TYPE_SMS',
-    });
-  });
-
-  it('sendOtp without a type sends the body it always has', async () => {
-    fetchMock.mockResolvedValue(ok({ otpId: 'otp-1' }));
-    await sendOtp('a@b.co');
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: 'a@b.co' });
   });
 
   it('fetchUserDetails keeps whether the account has a phone', async () => {

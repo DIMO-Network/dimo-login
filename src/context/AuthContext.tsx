@@ -35,7 +35,6 @@ import {
   type RememberedAccount,
 } from '../services/accountStore';
 import { clearSessionData } from '../services/storageService';
-import { verifyOtp } from '../services/accountsService';
 import { signInStepsWithSigner, type SignInSteps } from '../services/walletLoader';
 import { useSignUpFlow, type SignUp, type SignUpDraft } from '../hooks/useSignUpFlow';
 import { usePasskeyOfferGate } from '../hooks/usePasskeyOfferGate';
@@ -124,11 +123,16 @@ type FinalizeAuthenticationArgs = {
 };
 
 interface OTPAuthArgs {
+  /** The accounts v2 codeId (requestV2Code). */
   otpId: string;
   otpCode: string;
-  /** An account that moved to v2 (it has a DID): otpId is its accounts v2 codeId. */
+  /**
+   * No longer read: every code is an accounts v2 code, whether or not the
+   * account moved (Turnkey retires the v1 code flow). Kept so callers'
+   * arguments stay as they were.
+   */
   v2?: boolean;
-  /** v2 only: Turnkey's target for the code, which is sealed to it on this device. */
+  /** Turnkey's target for the code, which is sealed to it on this device. */
   encryptionTarget?: string;
 }
 
@@ -299,49 +303,25 @@ export const AuthProvider = ({
     }
   };
 
+  /**
+   * Signs in with a code, for every account, moved to v2 or not: the code is
+   * an accounts v2 code (Turnkey's current flow), sealed on this device, and
+   * the session it opens is this page's own key (an 'otp_session').
+   */
   const completeOTPLogin = async (args: OTPAuthArgs) => {
     const steps = await signInStepsWithSigner();
-    if (args.v2) {
-      // codeSignIn loads only here. The session it opens is this page's own key
-      // (an 'otp_session'), not a v1 bundle.
-      const { v2CodeSession } = await import('../services/v2/codeSignIn');
-      const { account, stamper, session } = await v2CodeSession(user, args, steps);
-      setUser(account);
-      const result = await authenticate(account, steps, stamper);
-      // As for v1: the passkey offer first, the phone's when it isn't shown.
-      const offerPasskey = await passkeyOffer.decide(account, {
-        ignoreSnooze: passkeyRecovery.current,
-      });
-      const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(account));
-      return completeLogin(account, result, session, { offerPasskey, offerPhone });
-    }
-    if (!user.email || !user.subOrganizationId) {
-      throw new Error('User has not been initialized yet');
-    }
-    const keyPair = steps.generateP256KeyPair();
-    const { credentialBundle } = await verifyOtp({
-      email: user.email,
-      otpCode: args.otpCode,
-      otpId: args.otpId,
-      key: keyPair.publicKeyUncompressed,
-    });
-    const apiKeyStamper = steps.getApiKeyStamper({
-      credentialBundle,
-      embeddedKey: keyPair.privateKey,
-    });
-    const result = await authenticate(user, steps, apiKeyStamper);
-    // Only here: never after a passkey sign-in or a silent resume.
-    const offerPasskey = await passkeyOffer.decide(user, {
+    // codeSignIn loads only here.
+    const { v2CodeSession } = await import('../services/v2/codeSignIn');
+    const { account, stamper, session } = await v2CodeSession(user, args, steps);
+    setUser(account);
+    const result = await authenticate(account, steps, stamper);
+    // Only here: never after a passkey sign-in or a silent resume. The passkey
+    // offer first; the phone's waits for another code sign-in.
+    const offerPasskey = await passkeyOffer.decide(account, {
       ignoreSnooze: passkeyRecovery.current,
     });
-    // The passkey offer first; the phone's waits for another code sign-in.
-    const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(user));
-    completeLogin(
-      user,
-      result,
-      { embeddedKey: keyPair.privateKey, credentialBundle, sessionType: 'api_key' },
-      { offerPasskey, offerPhone },
-    );
+    const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(account));
+    completeLogin(account, result, session, { offerPasskey, offerPhone });
   };
 
   const checkSession = async () => {
