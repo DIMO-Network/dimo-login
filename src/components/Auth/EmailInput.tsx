@@ -206,11 +206,12 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
 
   const choosing = accounts.length > 0 && !otherAccount;
   // While the email form shows: the button's challenge is kept ready, and
-  // the field offers the device's passkeys in its autofill list.
+  // the field offers the device's passkeys in its autofill list. When accounts
+  // offers no passkey sign-in (a 404), both go and the form is email alone.
   const passkeyActive = passkeyFirst && !choosing && !isExchanging;
   const passkey = usePasskeySignIn({ active: passkeyActive, onSubmit });
   const autofill = usePasskeyAutofill({
-    active: passkeyActive,
+    active: passkeyActive && !passkey.unavailable,
     onAssertion: (lookup, challenge, assertion) => {
       setError(null);
       // An expired challenge (a sleep, a throttled tab): the field asks again.
@@ -310,7 +311,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
                 icon={<AppleIcon />}
                 text={t('signin.apple')}
               />
-              {passkeyFirst && (
+              {passkeyFirst && !passkey.unavailable && (
                 <SSOButton
                   onClick={handlePasskeySignIn}
                   icon={<KeyIcon className="size-5" aria-hidden="true" />}

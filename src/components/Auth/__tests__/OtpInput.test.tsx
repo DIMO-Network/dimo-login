@@ -51,6 +51,7 @@ vi.mock('../../../services/passkeyLookup', () => ({
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
+import { captureException } from '@sentry/react';
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
@@ -497,6 +498,24 @@ describe('"Use a passkey instead" for a moved account', () => {
   it('is not offered to a v1 account, which has its passkey step', async () => {
     await renderSent();
     expect(passkeyLink()).not.toBeInTheDocument();
+  });
+
+  it('goes, quietly, when accounts offers no passkey sign-in (a 404)', async () => {
+    vi.mocked(fetchPasskeyChallenge).mockRejectedValue(
+      Object.assign(new Error('Passkey sign-in is not offered'), {
+        name: 'PasskeySignInUnavailableError',
+      }),
+    );
+    await renderMoved();
+    await waitFor(() => expect(passkeyLink()).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(captureException).not.toHaveBeenCalled();
+    // The code still works.
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete).toHaveBeenCalled();
   });
 
   it('a passkey for the same email goes on to the passkey sign-in, pinned to it', async () => {

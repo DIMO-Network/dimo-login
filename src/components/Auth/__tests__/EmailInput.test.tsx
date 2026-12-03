@@ -95,6 +95,12 @@ import { getEmailChoice } from '../../../services/storageService';
 
 const onSubmit = vi.fn();
 
+/** passkeyLookup's answer to a 404: accounts offers no passkey sign-in. */
+const passkeySignInUnavailable = () =>
+  Object.assign(new Error('Passkey sign-in is not offered'), {
+    name: 'PasskeySignInUnavailableError',
+  });
+
 // An unsigned JWT: only the payload matters to the screen.
 const b64url = (value: object) =>
   btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -725,6 +731,53 @@ describe('Sign in with a passkey', () => {
     fireEvent.click(passkeyButton()!);
     expect(getPasskeyAssertion).toHaveBeenCalledTimes(1);
   });
+
+  // accounts offers no passkey sign-in (a 404: none of its settings, say). The
+  // form goes on with email alone: no button, no error, nothing reported.
+  describe('when accounts offers no passkey sign-in', () => {
+    const quiet = () => {
+      expect(captureException).not.toHaveBeenCalled();
+      expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+    };
+
+    it('the button goes, nothing is said or reported, and email works as ever', async () => {
+      vi.mocked(fetchPasskeyChallenge).mockRejectedValue(passkeySignInUnavailable());
+      render(<EmailInput onSubmit={onSubmit} />);
+      await waitFor(() => expect(passkeyButton()).toBeNull());
+      await act(() => vi.advanceTimersByTimeAsync(300_000));
+      expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(1);
+      quiet();
+      fireEvent.change(screen.getByLabelText('Email'), {
+        target: { value: 'jun@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      await waitFor(() =>
+        expect(mockGo).toHaveBeenCalledWith('jun@example.com', undefined),
+      );
+    });
+
+    it('a click whose own fetch meets it: no prompt, nothing said or reported, the button goes', async () => {
+      // No challenge in advance (offline); the click's fetch meets the 404.
+      vi.mocked(fetchPasskeyChallenge)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValue(passkeySignInUnavailable());
+      await renderReady();
+      expect(passkeyButton()).toBeInTheDocument();
+      fireEvent.click(passkeyButton()!);
+      await waitFor(() => expect(passkeyButton()).toBeNull());
+      expect(getPasskeyAssertion).not.toHaveBeenCalled();
+      quiet();
+    });
+
+    it('a lookup that meets it: nothing said or reported, the button goes', async () => {
+      vi.mocked(findAccountByPasskey).mockRejectedValue(passkeySignInUnavailable());
+      await renderReady();
+      fireEvent.click(passkeyButton()!);
+      await waitFor(() => expect(passkeyButton()).toBeNull());
+      expect(mockUi.setUiState).not.toHaveBeenCalled();
+      quiet();
+    });
+  });
 });
 
 describe('passkey autofill on the email field', () => {
@@ -851,6 +904,20 @@ describe('passkey autofill on the email field', () => {
       expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
     },
   );
+
+  it('when accounts offers no passkey sign-in, the field is a plain one and stops asking, quietly', async () => {
+    vi.mocked(fetchPasskeyChallenge).mockRejectedValue(passkeySignInUnavailable());
+    render(<EmailInput onSubmit={onSubmit} />);
+    await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalled());
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    expect(conditional).toHaveLength(0);
+    // The button's one ask and the field's one, at most: no retries.
+    expect(vi.mocked(fetchPasskeyChallenge).mock.calls.length).toBeLessThanOrEqual(2);
+    expect(field()).toHaveAttribute('autocomplete', 'email');
+    expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull();
+    expect(captureException).not.toHaveBeenCalled();
+    expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+  });
 
   it('makes no request embedded', async () => {
     mockEmbedded = true;

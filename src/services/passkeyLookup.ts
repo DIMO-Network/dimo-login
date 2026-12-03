@@ -31,6 +31,19 @@ export class ChallengeExpiredError extends Error {
   }
 }
 
+/**
+ * accounts offers no passkey sign-in: a 404 for the challenge (it has none of
+ * the lookup's settings, or predates the lookup), or for a lookup when it says
+ * it isn't configured. Not a fault: the email form carries on without passkeys,
+ * saying and reporting nothing. Told apart by `name`, as ChallengeExpiredError is.
+ */
+export class PasskeySignInUnavailableError extends Error {
+  constructor() {
+    super('Passkey sign-in is not offered');
+    this.name = 'PasskeySignInUnavailableError';
+  }
+}
+
 /** A challenge to sign, good until expiresAt (ISO). */
 export type PasskeyChallenge = { challenge: string; expiresAt: string };
 
@@ -46,6 +59,7 @@ export const fetchPasskeyChallenge = async (): Promise<PasskeyChallenge> => {
     { method: 'GET', cache: 'no-store' },
     CHALLENGE_TIMEOUT_MS,
   );
+  if (response.status === 404) throw new PasskeySignInUnavailableError();
   if (!response.ok) throw new Error(`No passkey challenge (${response.status})`);
   return response.json();
 };
@@ -103,6 +117,7 @@ export const conditionalMediationAvailable = async (): Promise<boolean> => {
 /**
  * The account the assertion proves, or null when the accounts API doesn't
  * recognise the passkey (it answers every unknown or unverified one alike).
+ * Throws PasskeySignInUnavailableError when accounts says it isn't configured.
  */
 export const findAccountByPasskey = async (
   challenge: string,
@@ -117,7 +132,13 @@ export const findAccountByPasskey = async (
     },
     LOOKUP_TIMEOUT_MS,
   );
-  if (response.status === 404) return null;
+  if (response.status === 404) {
+    const data = await response.json().catch(() => ({}));
+    if (data?.error === 'Passkey sign-in is not configured') {
+      throw new PasskeySignInUnavailableError();
+    }
+    return null;
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     if (response.status === 400 && data?.error === 'Challenge expired') {

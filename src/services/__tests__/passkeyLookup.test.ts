@@ -6,6 +6,7 @@ import {
   fetchPasskeyChallenge,
   findAccountByPasskey,
   getPasskeyAssertion,
+  PasskeySignInUnavailableError,
 } from '../passkeyLookup';
 
 const response = (status: number, body: unknown): Response =>
@@ -37,8 +38,22 @@ describe('fetchPasskeyChallenge', () => {
   });
 
   it('throws when there is no challenge to be had', async () => {
-    fetchMock.mockResolvedValue(response(404, { error: 'Not found' }));
-    await expect(fetchPasskeyChallenge()).rejects.toThrow();
+    fetchMock.mockResolvedValue(response(503, { error: 'Service unavailable' }));
+    const error = await fetchPasskeyChallenge().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(PasskeySignInUnavailableError);
+  });
+
+  // accounts offers no passkey sign-in: none of its settings (a 404 with this
+  // body), or a deployment from before the lookup (a plain 404).
+  it.each([
+    ['not configured', { error: 'Passkey sign-in is not configured' }],
+    ['no such route', { error: 'Not found' }],
+  ])('a 404 (%s) says passkey sign-in isn’t offered, by name', async (_, body) => {
+    fetchMock.mockResolvedValue(response(404, body));
+    const error = await fetchPasskeyChallenge().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PasskeySignInUnavailableError);
+    expect(error).toMatchObject({ name: 'PasskeySignInUnavailableError' });
   });
 });
 
@@ -181,6 +196,15 @@ describe('findAccountByPasskey', () => {
   it('answers null for a passkey it doesn’t recognise', async () => {
     fetchMock.mockResolvedValue(response(404, { error: 'Passkey not recognised' }));
     await expect(findAccountByPasskey('AQID', ASSERTION)).resolves.toBeNull();
+  });
+
+  it('says passkey sign-in isn’t offered when accounts has none of its settings', async () => {
+    fetchMock.mockResolvedValue(
+      response(404, { error: 'Passkey sign-in is not configured' }),
+    );
+    const error = await findAccountByPasskey('AQID', ASSERTION).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PasskeySignInUnavailableError);
+    expect(error).toMatchObject({ name: 'PasskeySignInUnavailableError' });
   });
 
   it('says when accounts calls the challenge expired', async () => {

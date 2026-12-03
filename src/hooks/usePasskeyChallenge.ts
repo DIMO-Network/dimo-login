@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type PasskeyLookup = typeof import('../services/passkeyLookup');
 
 /** The passkey lookup's module, loaded on demand: the first screen doesn't carry it. */
 export const loadPasskeyLookup = (): Promise<PasskeyLookup> =>
   import('../services/passkeyLookup');
+
+/**
+ * accounts offers no passkey sign-in (passkeyLookup's
+ * PasskeySignInUnavailableError, told by name: that module loads lazily).
+ */
+export const isPasskeySignInUnavailable = (error: unknown) =>
+  error instanceof Error && error.name === 'PasskeySignInUnavailableError';
 
 // The accounts API's challenges last two minutes. Their age is counted from
 // when this page asked for one, which is never later than when it was made,
@@ -20,7 +27,9 @@ const REFRESH_AFTER_MS = CHALLENGE_LIFETIME_MS - 30_000;
  * once: Safari opens it only while the click is being handled, not after a
  * network wait. Asked for when it becomes active and again before it runs
  * out; nothing is left running when inactive or unmounted. A failed fetch
- * leaves none ready.
+ * leaves none ready. When accounts offers no passkey sign-in (a 404),
+ * `unavailable` turns true and nothing more is asked for; `markUnavailable`
+ * does the same for a sign-in that met it.
  */
 export const usePasskeyChallenge = (active: boolean) => {
   const ready = useRef<{
@@ -35,10 +44,18 @@ export const usePasskeyChallenge = (active: boolean) => {
   // time (a sign-in attempt ending late, say) does nothing.
   const asking = useRef(false);
 
+  const [unavailable, setUnavailable] = useState(false);
+
   const stop = useCallback(() => {
     latest.current += 1;
     clearTimeout(refresh.current);
   }, []);
+
+  const markUnavailable = useCallback(() => {
+    asking.current = false;
+    stop();
+    setUnavailable(true);
+  }, [stop]);
 
   const prefetch = useCallback(() => {
     if (!asking.current) return;
@@ -53,11 +70,12 @@ export const usePasskeyChallenge = (active: boolean) => {
           ready.current = { lookup, challenge, usableUntil: askedAt + USABLE_FOR_MS };
           refresh.current = setTimeout(prefetch, askedAt + REFRESH_AFTER_MS - Date.now());
         },
-        () => {
-          // None ready: the click asks for one.
+        (error) => {
+          // None ready: the click asks for one, unless accounts offers none.
+          if (isPasskeySignInUnavailable(error)) markUnavailable();
         },
       );
-  }, [stop]);
+  }, [stop, markUnavailable]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -87,5 +105,5 @@ export const usePasskeyChallenge = (active: boolean) => {
       : null;
   }, []);
 
-  return { take, prefetch };
+  return { take, prefetch, unavailable, markUnavailable };
 };

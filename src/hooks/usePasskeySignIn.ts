@@ -8,6 +8,7 @@ import { message, type Message } from '../i18n';
 import type { PasskeyAssertion } from '../services/passkeyLookup';
 import { normalizeEmail } from '../utils/emailUtils';
 import {
+  isPasskeySignInUnavailable,
   loadPasskeyLookup,
   usePasskeyChallenge,
   type PasskeyLookup,
@@ -42,6 +43,10 @@ const sameEmail = (a: string, b: string) =>
  * it is never reported; with `expiredQuietly` it isn't shown either (the
  * caller asks again with a fresh one). Errors are in `error`; a closed prompt has none. `busy` is true while a
  * `signIn` runs, its prompt and lookup included.
+ *
+ * `unavailable` is true once accounts says it offers no passkey sign-in (a
+ * 404): the screen drops its passkey options and goes on without them. That
+ * is never shown as an error or reported.
  */
 export const usePasskeySignIn = ({
   active,
@@ -91,6 +96,10 @@ export const usePasskeySignIn = ({
       setUiState(UiStates.PASSKEY_LOGIN);
       return true;
     } catch (err) {
+      if (isPasskeySignInUnavailable(err)) {
+        passkeyChallenge.markUnavailable();
+        return false;
+      }
       const expired = isChallengeExpired(err);
       if (!expired) captureException(err);
       if (!(expired && expiredQuietly)) setError(failedPasskey());
@@ -125,6 +134,7 @@ export const usePasskeySignIn = ({
     } catch (err) {
       const closed = prompting && isPromptClosed(err);
       if (closed && ready) return;
+      if (isPasskeySignInUnavailable(err)) return passkeyChallenge.markUnavailable();
       if (!closed) captureException(err);
       setError(failedPasskey());
     } finally {
@@ -136,5 +146,11 @@ export const usePasskeySignIn = ({
     }
   };
 
-  return { signIn, continueWith, error, busy };
+  return {
+    signIn,
+    continueWith,
+    error,
+    busy,
+    unavailable: passkeyChallenge.unavailable,
+  };
 };

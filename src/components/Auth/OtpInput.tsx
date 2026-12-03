@@ -227,7 +227,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
           )}
         </Button>
       )}
-      {passkeyOffered && (
+      {passkeyOffered && !passkey.unavailable && (
         <Button
           variant="ghost"
           size="sm"

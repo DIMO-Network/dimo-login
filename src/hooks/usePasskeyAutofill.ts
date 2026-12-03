@@ -23,7 +23,7 @@ const idle: Run = { stop: () => {}, refresh: () => {} };
  * Passkeys in the email field's autofill list (WebAuthn conditional
  * mediation): while `active` and the browser can, a passkey request waits for
  * the person to pick one from the field's list. `enabled` says the field may
- * be marked for it (`autocomplete="email webauthn"`). A picked passkey goes to
+ * be marked for it (`autocomplete="email webauthn"`), only while `active`. A picked passkey goes to
  * `onAssertion` with its challenge; true there means signed in, and anything
  * else starts the wait again. The lookup module and the availability check
  * load on demand, so the first screen carries only this hook.
@@ -167,5 +167,5 @@ export const usePasskeyAutofill = ({
   const restart = useCallback(() => setRound((value) => value + 1), []);
   const refresh = useCallback(() => run.current.refresh(), []);
 
-  return { enabled, abort, restart, refresh };
+  return { enabled: active && enabled, abort, restart, refresh };
 };
