@@ -229,6 +229,34 @@ export const fetchUserDetails = async (email: string): Promise<null | UserObject
   };
 };
 
+// Google/Apple sign-in waits this long to hear whether the account moved.
+const PROVIDER_CHECK_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether the Google/Apple token's email belongs to an account that moved to
+ * v2 (it has a DID), which v1's lookup can't see: accounts v2 checks the token
+ * (POST /v2/login/provider) as proof of the email. False for anything but a
+ * 200 saying so, an accounts without the route included; never throws.
+ */
+export const providerAccountMoved = async (idToken: string): Promise<boolean> => {
+  try {
+    const response = await fetchWithTimeout(
+      `${DIMO_ACCOUNTS_BASE_URL}/v2/login/provider`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      },
+      PROVIDER_CHECK_TIMEOUT_MS,
+    );
+    if (response.status !== 200) return false;
+    const body = await response.json();
+    return body?.moved === true;
+  } catch {
+    return false;
+  }
+};
+
 /** A Turnkey request the browser stamped, for the accounts API to forward. */
 export type StampedRequest = {
   url: string;

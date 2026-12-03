@@ -3,6 +3,7 @@ import {
   addAuthenticator,
   createAccount,
   fetchUserDetails,
+  providerAccountMoved,
   registerAccount,
   sendOtp,
   verifyAccountEmail,
@@ -245,5 +246,62 @@ describe('text-message codes (v1)', () => {
       }),
     );
     expect(await fetchUserDetails('a@b.co')).toMatchObject({ hasPhone: true });
+  });
+});
+
+describe('providerAccountMoved', () => {
+  let fetchMock: Mock;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    (global as unknown as { fetch: Mock }).fetch = fetchMock;
+  });
+
+  it('asks accounts v2 with the token whether its email’s account moved', async () => {
+    fetchMock.mockResolvedValue(ok({ moved: true }));
+    await expect(providerAccountMoved('id-token')).resolves.toBe(true);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/v2\/login\/provider$/);
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
+    expect(JSON.parse(init.body)).toEqual({ idToken: 'id-token' });
+  });
+
+  it.each([
+    ['moved: false', () => ok({ moved: false })],
+    ['no answer it can read', () => ok(null)],
+    ['moved as a string', () => ok({ moved: 'true' })],
+    ['a 404 (an accounts without the route)', () => fail(404, {})],
+    ['a 401', () => fail(401, { error: { code: 'unauthenticated' } })],
+    ['a 429', () => fail(429, {})],
+  ])('is false for %s', async (_, answer) => {
+    fetchMock.mockResolvedValue(answer());
+    await expect(providerAccountMoved('id-token')).resolves.toBe(false);
+  });
+
+  it('is false when the request fails (offline, CORS)', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(providerAccountMoved('id-token')).resolves.toBe(false);
+  });
+
+  it('gives up after 10 s, as false', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_, reject) =>
+            init.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError')),
+            ),
+          ),
+      );
+      const answer = providerAccountMoved('id-token');
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(answer).resolves.toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -48,9 +48,12 @@ export default defineConfig(({ command, mode }) => {
       // the offer's decision and the English copy; the v2 code and the phone
       // screen load only when used). v2 car details add 0.1 KiB, their English
       // copy alone (the add-a-vehicle screen loads only when shown). The
-      // insurance import's copy (#320) adds about 1 KiB more: 174.4 KiB in
-      // all, about 0.6 KiB left.
-      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 175 }),
+      // insurance import's copy (#320) adds about 1 KiB more: 174.4 KiB. Passkey
+      // sign-in for moved accounts adds 0.8 KiB (the email field's passkey
+      // autofill, the shared passkey sign-in hook, Google/Apple's moved-account
+      // check and their copy; the lookup module still loads on demand): 175.2
+      // KiB measured, so the budget is 176.
+      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
     ],
