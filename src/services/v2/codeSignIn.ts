@@ -37,7 +37,28 @@ export type V2CodeLogin = {
   did: string | null;
   credentialBundle: string;
   emailVerified: boolean;
+  /** Whether the account has a passkey; absent from an accounts before these fields. */
+  hasPasskey?: boolean;
+  /** The account's recorded passkeys (base64url credential IDs); absent likewise. */
+  credentialIds?: string[];
 };
+
+const withoutPasskeys = ({ credentialIds, ...user }: UserObject) => user;
+
+/**
+ * The account's passkeys as accounts v2 answered them: both fields, well
+ * formed, or none, so the passkey offer stays off (shouldOfferPasskey needs
+ * the list) when it can't tell which passkeys the account has.
+ */
+const passkeysOf = ({
+  hasPasskey,
+  credentialIds,
+}: V2CodeLogin): Pick<UserObject, 'hasPasskey' | 'credentialIds'> =>
+  typeof hasPasskey === 'boolean' &&
+  Array.isArray(credentialIds) &&
+  credentialIds.every((id) => typeof id === 'string')
+    ? { hasPasskey, credentialIds }
+    : { hasPasskey: false };
 
 const post = async (path: string, body: unknown): Promise<Response> =>
   fetch(`${DIMO_ACCOUNTS_BASE_URL}${path}`, {
@@ -110,11 +131,12 @@ export const v2CodeSession = async (
   };
   return {
     account: {
-      ...user,
+      // Passkeys known before this answer were another lookup's, never this account's.
+      ...withoutPasskeys(user),
       subOrganizationId: login.subOrganizationId,
       walletAddress: login.walletAddress,
       emailVerified: login.emailVerified,
-      hasPasskey: false,
+      ...passkeysOf(login),
       smartContractAddress: null,
     },
     stamper: steps.getApiKeyStamper({

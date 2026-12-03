@@ -119,6 +119,12 @@ vi.mock('../../utils/messageHandler', () => ({
 vi.mock('../../services/accountsService', () => ({
   verifyOtp: async () => ({ credentialBundle: 'bundle' }),
 }));
+// The offers' screens, which a code sign-in loads before showing one.
+vi.mock('../../screens', () => ({
+  PasskeyOffer: { preload: vi.fn() },
+  PhoneAdd: { preload: vi.fn() },
+}));
+vi.mock('../../services/v2/phone', () => ({ accountPhone: vi.fn() }));
 
 // The auth server issues a challenge for an address and accepts it only when
 // that address signed it.
@@ -164,6 +170,9 @@ import { useUIManager } from '../UIManagerContext';
 import * as signInSteps from '../../services/signInSteps';
 import { signInStepsWithSigner } from '../../services/walletLoader';
 import { logout } from '../../utils/authUtils';
+import { PasskeyOffer, PhoneAdd } from '../../screens';
+import { accountPhone } from '../../services/v2/phone';
+import { UiStates } from '../../enums';
 import type { UserObject } from '../../models/user';
 
 const account = (name: string): UserObject => ({
@@ -353,5 +362,96 @@ describe('an account that moved to v2 signs in with a v2 code', () => {
       hasPasskey: false,
     });
     expect(auth.jwt).not.toBe('');
+  });
+});
+
+describe('the offers after a moved account’s code sign-in', () => {
+  const FLAGS = [
+    'REACT_APP_PASSKEY_OFFER',
+    'REACT_APP_SMS_SIGN_IN',
+    'REACT_APP_ACCOUNTS_V2_SENDS',
+  ] as const;
+  /** accounts v2's code login for Bob, with what it says of his passkeys. */
+  const answers = (passkeys: Record<string, unknown>) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              subOrganizationId: 'sub-bob',
+              walletAddress: '0xb0b',
+              did: 'did:dimo:bob',
+              credentialBundle: 'bundle',
+              emailVerified: true,
+              ...passkeys,
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+  const states = () =>
+    (
+      vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
+    ).mock.calls.map(([state]) => state);
+  const signInMoved = async () => {
+    act(() => auth.setUser({ ...BOB, subOrganizationId: '', walletAddress: null }));
+    await act(() =>
+      auth.completeOTPLogin({ otpId: 'code-1', otpCode: '123456', v2: true }),
+    );
+  };
+
+  beforeEach(() => {
+    process.env.REACT_APP_PASSKEY_OFFER = 'true';
+    // A device that can keep a passkey.
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      configurable: true,
+      value: Object.assign(function PublicKeyCredential() {}, {
+        isUserVerifyingPlatformAuthenticatorAvailable: async () => true,
+      }),
+    });
+    vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
+    vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
+    // No phone on the account: the phone offer would show.
+    vi.mocked(accountPhone).mockResolvedValue(null);
+  });
+  afterEach(() => {
+    FLAGS.forEach((flag) => delete process.env[flag]);
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+    vi.unstubAllGlobals();
+  });
+
+  it('offers a passkey when accounts says the account has none recorded', async () => {
+    answers({ hasPasskey: false, credentialIds: [] });
+    await signInMoved();
+    expect(states().at(-1)).toBe(UiStates.PASSKEY_OFFER);
+    expect(auth.jwt).not.toBe('');
+    // The passkeys stay in memory only.
+    expect(storedUser()).not.toHaveProperty('credentialIds');
+  });
+
+  it('offers none when accounts doesn’t say (an older accounts)', async () => {
+    answers({});
+    await signInMoved();
+    expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
+    expect(states().at(-1)).toBe('VEHICLE_MANAGER');
+  });
+
+  it('with the passkey offer shown, doesn’t offer a phone', async () => {
+    process.env.REACT_APP_SMS_SIGN_IN = 'true';
+    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
+    answers({ hasPasskey: false, credentialIds: [] });
+    await signInMoved();
+    expect(states().at(-1)).toBe(UiStates.PASSKEY_OFFER);
+    expect(states()).not.toContain(UiStates.PHONE_ADD);
+    expect(accountPhone).not.toHaveBeenCalled();
+  });
+
+  it('without a passkey offer, still offers a phone', async () => {
+    process.env.REACT_APP_SMS_SIGN_IN = 'true';
+    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
+    answers({});
+    await signInMoved();
+    expect(states().at(-1)).toBe(UiStates.PHONE_ADD);
   });
 });

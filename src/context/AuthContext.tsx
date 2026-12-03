@@ -285,13 +285,15 @@ export const AuthProvider = ({
   const completeOTPLogin = async (args: OTPAuthArgs) => {
     const steps = await signInStepsWithSigner();
     if (args.v2) {
-      // codeSignIn loads only here. No passkey offer: its passkeys aren't known.
+      // codeSignIn loads only here.
       const { v2CodeSession } = await import('../services/v2/codeSignIn');
       const { account, stamper, session } = await v2CodeSession(user, args, steps);
       setUser(account);
       const result = await authenticate(account, steps, stamper);
-      const offerPhone = await passkeyOffer.decidePhone(account);
-      return completeLogin(account, result, session, { offerPhone });
+      // As for v1: the passkey offer first, the phone's when it isn't shown.
+      const offerPasskey = await passkeyOffer.decide(account);
+      const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(account));
+      return completeLogin(account, result, session, { offerPasskey, offerPhone });
     }
     if (!user.email || !user.subOrganizationId) {
       throw new Error('User has not been initialized yet');

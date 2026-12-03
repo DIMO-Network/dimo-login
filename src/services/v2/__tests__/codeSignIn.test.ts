@@ -1,4 +1,10 @@
-import { loginWithV2Code, requestV2Code, V2CodeError } from '../codeSignIn';
+import {
+  loginWithV2Code,
+  requestV2Code,
+  v2CodeSession,
+  V2CodeError,
+} from '../codeSignIn';
+import type { SignInSteps } from '../../walletLoader';
 import { DIMO_ACCOUNTS_BASE_URL } from '../../accountsBaseUrl';
 
 const fetchMock = vi.fn();
@@ -79,5 +85,62 @@ describe('loginWithV2Code', () => {
     const err = await loginWithV2Code(args).catch((e) => e);
     expect(err).toBeInstanceOf(V2CodeError);
     expect(err).toMatchObject({ kind, retryAfterSeconds: retry });
+  });
+});
+
+describe('v2CodeSession', () => {
+  const steps = {
+    generateP256KeyPair: () => ({ publicKeyUncompressed: '04ab', privateKey: 'priv' }),
+    getApiKeyStamper: () => ({ stamp: 'api' }),
+  } as unknown as SignInSteps;
+  // With passkeys left from an account looked up before: never this one's.
+  const user = {
+    email: 'a@b.co',
+    subOrganizationId: '',
+    hasPasskey: true,
+    walletAddress: null,
+    smartContractAddress: null,
+    emailVerified: false,
+    credentialIds: ['stale'],
+  };
+  const login = {
+    subOrganizationId: 'sub-1',
+    walletAddress: '0xabc',
+    did: 'did:dimo:x',
+    credentialBundle: 'bundle',
+    emailVerified: true,
+  };
+  const session = async (extra: Record<string, unknown>) => {
+    fetchMock.mockResolvedValue(answer(200, { ...login, ...extra }));
+    return (await v2CodeSession(user, { otpId: 'c-1', otpCode: '123456' }, steps))
+      .account;
+  };
+
+  it('keeps the account’s passkeys when accounts says which they are', async () => {
+    await expect(
+      session({ hasPasskey: true, credentialIds: ['cred-1', 'cred-2'] }),
+    ).resolves.toMatchObject({
+      subOrganizationId: 'sub-1',
+      hasPasskey: true,
+      credentialIds: ['cred-1', 'cred-2'],
+    });
+    await expect(
+      session({ hasPasskey: false, credentialIds: [] }),
+    ).resolves.toMatchObject({
+      hasPasskey: false,
+      credentialIds: [],
+    });
+  });
+
+  it.each([
+    ['says nothing of them (an older accounts)', {}],
+    ['gives no list', { hasPasskey: true }],
+    ['gives no hasPasskey', { credentialIds: [] }],
+    ['gives a list that isn’t one of IDs', { hasPasskey: false, credentialIds: [1] }],
+    ['gives hasPasskey as a string', { hasPasskey: 'true', credentialIds: [] }],
+  ])('leaves them unknown when accounts %s', async (_, extra) => {
+    const account = await session(extra);
+    expect(account.hasPasskey).toBe(false);
+    expect(account).not.toHaveProperty('credentialIds');
   });
 });
