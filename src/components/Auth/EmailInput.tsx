@@ -13,6 +13,7 @@ import type { RememberedAccount } from '../../services/accountStore';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
+import { usePasskeyAutofill } from '../../hooks/usePasskeyAutofill';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { passkeyFirstEnabled } from '../../utils/featureFlags';
 import { isEmbed } from '../../utils/isEmbed';
@@ -84,6 +85,8 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   // Not embedded: the embedding page may not allow the passkey prompt.
   const passkeyFirst =
     passkeyFirstEnabled() && !!window.PublicKeyCredential && !isEmbed();
+  // "Sign in with a passkey" running: one at a time, a double click included.
+  const passkeyPrompt = useRef(false);
   const constructOAuthUrl = useConstructOAuthUrl();
   const goToLoginOrSignUp = useGoToLoginOrSignUp();
 
@@ -99,6 +102,9 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   }, [emailFormIntent, clearEmailFormIntent]);
 
   const handleSuccessfulEmailSubmission = async (email: string, proofToken?: string) => {
+    // A browser takes one passkey request at a time, and the next screen may
+    // open one: the field's ends first.
+    autofill.abort();
     try {
       // An earlier attempt's error would otherwise follow onto the next screen.
       setError(null);
@@ -110,6 +116,8 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
       setError(message('signin.error.details'));
     } finally {
       setLoadingState(false);
+      // Still on the form when it failed: the field waits for a passkey again.
+      autofill.restart();
     }
   };
 
@@ -148,10 +156,19 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   };
 
   // "Sign in with a passkey": the passkey names the account (usePasskeySignIn).
-  // Its errors show where the screen's others do.
-  const handlePasskeySignIn = () => {
+  // The field's passkey request ends first (a browser takes one at a time),
+  // without awaiting anything, so the prompt still opens inside the click.
+  const handlePasskeySignIn = async () => {
+    if (passkeyPrompt.current) return;
+    passkeyPrompt.current = true;
     setError(null);
-    return passkey.signIn();
+    autofill.abort();
+    try {
+      await passkey.signIn();
+    } finally {
+      passkeyPrompt.current = false;
+      autofill.restart();
+    }
   };
 
   const handleCancel = () =>
@@ -160,6 +177,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const handleProviderAuth = (provider: AuthProvider) => {
     const url = constructOAuthUrl(provider);
     if (!url) return setError(message('signin.error.storage'));
+    autofill.abort();
     window.location.href = url;
   };
 
@@ -189,11 +207,18 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   });
 
   const choosing = accounts.length > 0 && !otherAccount;
-  // Its challenge is kept ready while the email form shows.
-  const passkey = usePasskeySignIn({
-    active: passkeyFirst && !choosing && !isExchanging,
-    onSubmit,
+  // While the email form shows: the button's challenge is kept ready, and
+  // the field offers the device's passkeys in its autofill list.
+  const passkeyActive = passkeyFirst && !choosing && !isExchanging;
+  const passkey = usePasskeySignIn({ active: passkeyActive, onSubmit });
+  const autofill = usePasskeyAutofill({
+    active: passkeyActive,
+    onAssertion: (lookup, challenge, assertion) => {
+      setError(null);
+      return passkey.continueWith(lookup, challenge, assertion);
+    },
   });
+  // The passkey's errors show where the screen's others do.
   useEffect(() => {
     if (passkey.error) setError(passkey.error);
   }, [passkey.error, setError]);
@@ -258,7 +283,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
               label={t('signin.email_label')}
               type="email"
               inputMode="email"
-              autoComplete="email"
+              autoComplete={autofill.enabled ? 'email webauthn' : 'email'}
               autoCapitalize="none"
               spellCheck={false}
               placeholder={t('signin.email_placeholder')}

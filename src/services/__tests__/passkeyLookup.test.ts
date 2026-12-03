@@ -1,6 +1,7 @@
 import type { Mock } from 'vitest';
 
 import {
+  conditionalMediationAvailable,
   fetchPasskeyChallenge,
   findAccountByPasskey,
   getPasskeyAssertion,
@@ -75,6 +76,60 @@ describe('getPasskeyAssertion', () => {
   it('throws when the browser answers with no passkey', async () => {
     credentialsGet.mockResolvedValue(null);
     await expect(getPasskeyAssertion('AQID')).rejects.toThrow();
+  });
+
+  it('gives the prompt a time limit', async () => {
+    credentialsGet.mockResolvedValue(null);
+    await getPasskeyAssertion('AQID').catch(() => {});
+    const options = credentialsGet.mock.calls[0][0];
+    expect(options.mediation).toBeUndefined();
+    expect(options.publicKey.timeout).toBe(60_000);
+  });
+
+  it('asks for the email field’s autofill list, with no time limit, abortable', async () => {
+    credentialsGet.mockResolvedValue(null);
+    const controller = new AbortController();
+    await getPasskeyAssertion('AQID', {
+      conditional: true,
+      signal: controller.signal,
+    }).catch(() => {});
+    const options = credentialsGet.mock.calls[0][0];
+    expect(options).toMatchObject({
+      mediation: 'conditional',
+      signal: controller.signal,
+    });
+    expect(options.publicKey).toMatchObject({
+      rpId: process.env.REACT_APP_RPCID_URL,
+      allowCredentials: [],
+      userVerification: 'preferred',
+    });
+    expect(options.publicKey).not.toHaveProperty('timeout');
+  });
+});
+
+describe('conditionalMediationAvailable', () => {
+  afterEach(() => Reflect.deleteProperty(window, 'PublicKeyCredential'));
+  const withCheck = (check?: () => Promise<boolean>) =>
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      configurable: true,
+      value: Object.assign(function PublicKeyCredential() {}, {
+        isConditionalMediationAvailable: check,
+      }),
+    });
+
+  it('is true when the browser says so', async () => {
+    withCheck(async () => true);
+    await expect(conditionalMediationAvailable()).resolves.toBe(true);
+  });
+
+  it.each([
+    ['says no', () => withCheck(async () => false)],
+    ['has no check', () => withCheck(undefined)],
+    ['throws', () => withCheck(() => Promise.reject(new Error('nope')))],
+    ['has no WebAuthn', () => Reflect.deleteProperty(window, 'PublicKeyCredential')],
+  ])('is false when the browser %s', async (_, setup) => {
+    setup();
+    await expect(conditionalMediationAvailable()).resolves.toBe(false);
   });
 });
 

@@ -42,17 +42,24 @@ export const fetchPasskeyChallenge = async (): Promise<PasskeyChallenge> => {
  * Asks for any of this site's passkeys (none named, so the browser offers
  * them all) to sign the challenge. Rejects with the prompt's DOMException
  * when it is closed or times out (NotAllowedError, AbortError).
+ *
+ * `conditional`: the email field's autofill list offers the passkeys instead
+ * of a prompt (the field is marked `webauthn`), for as long as the field
+ * shows, so there is no time limit; `signal` ends the wait (an AbortError).
  */
 export const getPasskeyAssertion = async (
   challenge: string,
+  { conditional = false, signal }: { conditional?: boolean; signal?: AbortSignal } = {},
 ): Promise<PasskeyAssertion> => {
   const credential = (await navigator.credentials.get({
+    ...(conditional && { mediation: 'conditional' as const }),
+    ...(signal && { signal }),
     publicKey: {
       rpId: process.env.REACT_APP_RPCID_URL,
       challenge: base64UrlToBytes(challenge),
       allowCredentials: [],
       userVerification: 'preferred',
-      timeout: PASSKEY_PROMPT_TIMEOUT_MS,
+      ...(!conditional && { timeout: PASSKEY_PROMPT_TIMEOUT_MS }),
     },
   })) as PublicKeyCredential | null;
   if (!credential) throw new Error('No passkey was used');
@@ -65,6 +72,20 @@ export const getPasskeyAssertion = async (
       signature: bytesToBase64Url(response.signature),
     },
   };
+};
+
+/**
+ * Whether this browser can offer passkeys in a field's autofill list
+ * (WebAuthn conditional mediation). Never throws.
+ */
+export const conditionalMediationAvailable = async (): Promise<boolean> => {
+  try {
+    return (
+      (await window.PublicKeyCredential?.isConditionalMediationAvailable?.()) === true
+    );
+  } catch {
+    return false;
+  }
 };
 
 /**

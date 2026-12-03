@@ -1,4 +1,5 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
+import type { Mock } from 'vitest';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -52,6 +53,7 @@ vi.mock('../../../services/passkeyLookup', () => ({
   fetchPasskeyChallenge: vi.fn(),
   getPasskeyAssertion: vi.fn(),
   findAccountByPasskey: vi.fn(),
+  conditionalMediationAvailable: vi.fn(),
 }));
 const mockUi = {
   error: null,
@@ -78,10 +80,12 @@ vi.mock('../../../utils/errorUtils', () => ({
 
 import { CHOOSER_ARM_MS, EmailInput } from '../EmailInput';
 import {
+  conditionalMediationAvailable,
   fetchPasskeyChallenge,
   findAccountByPasskey,
   getPasskeyAssertion,
 } from '../../../services/passkeyLookup';
+import { AUTOFILL_RESTART_MS } from '../../../hooks/usePasskeyAutofill';
 import { setForceEmail } from '../../../stores/AuthStateStore';
 import { getEmailChoice } from '../../../services/storageService';
 
@@ -727,5 +731,250 @@ describe('Sign in with a passkey', () => {
     fireEvent.click(passkeyButton()!);
     fireEvent.click(passkeyButton()!);
     expect(getPasskeyAssertion).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('passkey autofill on the email field', () => {
+  const FLAG = 'REACT_APP_PASSKEY_FIRST';
+  const ACCOUNT = {
+    email: 'jun@example.com',
+    subOrganizationId: 'sub-jun',
+    hasPasskey: true,
+    emailVerified: true,
+    smartContractAddress: null,
+    walletAddress: null,
+  };
+  // A different challenge for every fetch (the button's and the field's alike).
+  const CHALLENGES = ['AQID', 'BAUG', 'BwgJ', 'CgsM', 'DQ4P', 'EBES'];
+  type Request = {
+    options: CredentialRequestOptions;
+    resolve: (credential: unknown) => void;
+  };
+  let conditional: Request[];
+  let modal: Mock;
+  let available: Mock;
+
+  const credential = (id: string) => ({
+    id,
+    response: {
+      clientDataJSON: new Uint8Array([1]).buffer,
+      authenticatorData: new Uint8Array([2]).buffer,
+      signature: new Uint8Array([3]).buffer,
+    },
+  });
+  const challengeOf = (request: Request) =>
+    btoa(
+      String.fromCharCode(
+        ...new Uint8Array(request.options.publicKey!.challenge as ArrayBuffer),
+      ),
+    )
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  const field = () => screen.getByLabelText('Email');
+  /** The email form, once its field's passkey request is waiting. */
+  const renderWaiting = async () => {
+    const view = render(<EmailInput onSubmit={onSubmit} />);
+    await waitFor(() => expect(conditional).toHaveLength(1));
+    return view;
+  };
+
+  beforeEach(async () => {
+    process.env[FLAG] = 'true';
+    available = vi.fn().mockResolvedValue(true);
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      configurable: true,
+      value: Object.assign(function PublicKeyCredential() {}, {
+        isConditionalMediationAvailable: available,
+      }),
+    });
+    conditional = [];
+    modal = vi.fn().mockReturnValue(new Promise(() => {}));
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: {
+        get: (options: CredentialRequestOptions) => {
+          if (options.mediation !== 'conditional') return modal(options);
+          return new Promise((resolve, reject) => {
+            conditional.push({ options, resolve });
+            options.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError')),
+            );
+          });
+        },
+      },
+    });
+    // The real WebAuthn calls, over the browser's mocked above.
+    const real = await vi.importActual<typeof import('../../../services/passkeyLookup')>(
+      '../../../services/passkeyLookup',
+    );
+    vi.mocked(getPasskeyAssertion).mockImplementation(real.getPasskeyAssertion);
+    vi.mocked(conditionalMediationAvailable).mockImplementation(
+      real.conditionalMediationAvailable,
+    );
+    let fetched = 0;
+    vi.mocked(fetchPasskeyChallenge).mockImplementation(async () => ({
+      challenge: CHALLENGES[fetched++ % CHALLENGES.length],
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    }));
+    vi.mocked(findAccountByPasskey).mockResolvedValue(ACCOUNT);
+  });
+  afterEach(() => {
+    delete process.env[FLAG];
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+    Reflect.deleteProperty(navigator, 'credentials');
+    mockEmbedded = false;
+  });
+
+  it('waits for a passkey from the field’s list, and marks the field for it', async () => {
+    await renderWaiting();
+    const [request] = conditional;
+    expect(request.options.mediation).toBe('conditional');
+    expect(request.options.publicKey).toMatchObject({
+      allowCredentials: [],
+      userVerification: 'preferred',
+    });
+    expect(request.options.publicKey).not.toHaveProperty('timeout');
+    expect(field()).toHaveAttribute('autocomplete', 'email webauthn');
+  });
+
+  it.each([
+    ['says it can’t', () => available.mockResolvedValue(false)],
+    [
+      'has no such check',
+      () =>
+        Object.defineProperty(window, 'PublicKeyCredential', {
+          configurable: true,
+          value: function PublicKeyCredential() {},
+        }),
+    ],
+  ])(
+    'makes no request when the browser %s, and the field is a plain one',
+    async (_, setup) => {
+      setup();
+      render(<EmailInput onSubmit={onSubmit} />);
+      await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalled());
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(conditional).toHaveLength(0);
+      expect(field()).toHaveAttribute('autocomplete', 'email');
+      expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+    },
+  );
+
+  it.each([
+    ['embedded', () => (mockEmbedded = true)],
+    ['with the flag off', () => delete process.env[FLAG]],
+  ])('makes no request %s', async (_, setup) => {
+    setup();
+    render(<EmailInput onSubmit={onSubmit} />);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(conditional).toHaveLength(0);
+    expect(available).not.toHaveBeenCalled();
+    expect(field()).toHaveAttribute('autocomplete', 'email');
+  });
+
+  it('makes none on the chooser', async () => {
+    seed('alice@x.co');
+    render(<EmailInput onSubmit={onSubmit} />);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(conditional).toHaveLength(0);
+  });
+
+  it('a passkey picked from the list signs in as its account, pinned to it', async () => {
+    await renderWaiting();
+    const challenge = challengeOf(conditional[0]);
+    await act(async () => conditional[0].resolve(credential('cred-9')));
+
+    await waitFor(() => expect(mockUi.setUiState).toHaveBeenCalledWith('PASSKEY_LOGIN'));
+    expect(findAccountByPasskey).toHaveBeenCalledWith(
+      challenge,
+      expect.objectContaining({ id: 'cred-9' }),
+    );
+    expect(mockSetUser).toHaveBeenCalledWith(ACCOUNT);
+    expect(mockSetPasskeyHint).toHaveBeenCalledWith({
+      credentialId: 'cred-9',
+      subOrganizationId: 'sub-jun',
+    });
+    expect(onSubmit).toHaveBeenCalledWith('jun@example.com');
+  });
+
+  it('after a passkey no account has, says so and waits again', async () => {
+    vi.mocked(findAccountByPasskey).mockResolvedValue(null);
+    await renderWaiting();
+    await act(async () => conditional[0].resolve(credential('cred-9')));
+    await waitFor(() =>
+      expect(mockUi.setError).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'signin.error.passkey_unknown' }),
+      ),
+    );
+    await waitFor(() => expect(conditional).toHaveLength(2));
+    expect(challengeOf(conditional[1])).not.toBe(challengeOf(conditional[0]));
+    expect(mockUi.setUiState).not.toHaveBeenCalled();
+  });
+
+  it('“Sign in with a passkey” ends the waiting request before opening its own', async () => {
+    await renderWaiting();
+    // The button's challenge is in.
+    await act(async () => {});
+    let fieldAbortedFirst: boolean | undefined;
+    modal.mockImplementation(() => {
+      fieldAbortedFirst = conditional[0].options.signal!.aborted;
+      return new Promise(() => {});
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
+    expect(modal).toHaveBeenCalledTimes(1);
+    expect(fieldAbortedFirst).toBe(true);
+    // Its own abort says nothing.
+    await act(async () => {});
+    expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+  });
+
+  it('waits again once the button’s prompt is closed', async () => {
+    await renderWaiting();
+    await act(async () => {});
+    modal.mockRejectedValue(new DOMException('closed', 'NotAllowedError'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
+    await waitFor(() => expect(conditional).toHaveLength(2));
+    expect(conditional[1].options.signal!.aborted).toBe(false);
+  });
+
+  it.each([
+    [
+      'the email is submitted',
+      () => {
+        fireEvent.change(field(), { target: { value: 'jun@example.com' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      },
+    ],
+    [
+      'Google is chosen',
+      () => fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' })),
+    ],
+  ])('ends the waiting request when %s', async (_, trigger) => {
+    mockGo.mockReturnValue(new Promise(() => {}));
+    await renderWaiting();
+    trigger();
+    expect(conditional[0].options.signal!.aborted).toBe(true);
+  });
+
+  it('asks again with a fresh challenge before the waiting one runs out', async () => {
+    await renderWaiting();
+    const first = conditional[0];
+    await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RESTART_MS - 1_000));
+    expect(first.options.signal!.aborted).toBe(false);
+    expect(conditional).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(first.options.signal!.aborted).toBe(true);
+    await waitFor(() => expect(conditional).toHaveLength(2));
+    expect(challengeOf(conditional[1])).not.toBe(challengeOf(first));
+    expect(AUTOFILL_RESTART_MS).toBeLessThanOrEqual(90_000);
+  });
+
+  it('ends the waiting request when the screen goes', async () => {
+    const { unmount } = await renderWaiting();
+    unmount();
+    expect(conditional[0].options.signal!.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(conditional).toHaveLength(1);
   });
 });
