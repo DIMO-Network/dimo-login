@@ -38,12 +38,20 @@ const storageWritable = (): boolean => {
  * recorded: an account with a passkey and no records (one made before passkeys
  * were recorded) is never offered, since recording a first one would hide its
  * original passkey from the apps that list them. Never throws.
+ *
+ * `ignoreSnooze`: the code sign-in came from a passkey that failed, so the
+ * offer is the way back to a passkey and "Not now" doesn't hold it back;
+ * every other rule does.
  */
-export const shouldOfferPasskey = async (account: UserObject): Promise<boolean> => {
+export const shouldOfferPasskey = async (
+  account: UserObject,
+  { ignoreSnooze = false }: { ignoreSnooze?: boolean } = {},
+): Promise<boolean> => {
   if (!passkeyOfferEnabled() || isEmbed()) return false;
   const { subOrganizationId, hasPasskey, credentialIds } = account;
   if (!subOrganizationId || !Array.isArray(credentialIds)) return false;
   if (hasPasskey && credentialIds.length === 0) return false;
-  if (isPasskeyOfferSnoozed(subOrganizationId) || !storageWritable()) return false;
+  if (!ignoreSnooze && isPasskeyOfferSnoozed(subOrganizationId)) return false;
+  if (!storageWritable()) return false;
   return hasPlatformAuthenticator();
 };

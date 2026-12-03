@@ -617,8 +617,10 @@ describe('AuthContext passkey offer', () => {
   it('after a code sign-in, offers a passkey before going on, and goes on once', async () => {
     await signInByCode(offerSteps(true));
 
+    // An ordinary code sign-in: "Not now" holds.
     expect(shouldOfferPasskey).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'alice@x.co', subOrganizationId: 'sub-a' }),
+      { ignoreSnooze: false },
     );
     expect(setUiState).toHaveBeenLastCalledWith(UiStates.PASSKEY_OFFER);
     expect(setUiState).not.toHaveBeenCalledWith(UiStates.VEHICLE_MANAGER);

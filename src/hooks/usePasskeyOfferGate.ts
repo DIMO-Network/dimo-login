@@ -27,11 +27,14 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
   /**
    * Whether to show the offer. The person is already signed in by then, so
    * the whole decision gets OFFER_DECISION_MS; past that, or on any failure,
-   * the sign-in goes on without it.
+   * the sign-in goes on without it. `ignoreSnooze`: see shouldOfferPasskey.
    */
-  const decide = async (account: UserObject): Promise<boolean> => {
+  const decide = async (
+    account: UserObject,
+    { ignoreSnooze = false }: { ignoreSnooze?: boolean } = {},
+  ): Promise<boolean> => {
     const offer = async () => {
-      if (!(await shouldOfferPasskey(account))) return false;
+      if (!(await shouldOfferPasskey(account, { ignoreSnooze }))) return false;
       await PasskeyOffer.preload();
       return true;
     };

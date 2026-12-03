@@ -77,6 +77,41 @@ describe('shouldOfferPasskey', () => {
     await expect(shouldOfferPasskey(ACCOUNT)).resolves.toBe(false);
   });
 
+  it('after a failed passkey, offers even within 30 days of “Not now”', async () => {
+    snoozePasskeyOffer('sub-jun');
+    await expect(shouldOfferPasskey(ACCOUNT, { ignoreSnooze: true })).resolves.toBe(true);
+  });
+
+  it.each([
+    ['the flag is off', () => delete process.env[FLAG]],
+    ['embedded', () => (mockEmbedded = true)],
+    ['no platform authenticator', () => (platformAuthenticator = async () => false)],
+  ])('after a failed passkey, still never offers with %s', async (_, setup) => {
+    setup();
+    await expect(shouldOfferPasskey(ACCOUNT, { ignoreSnooze: true })).resolves.toBe(
+      false,
+    );
+  });
+
+  it('after a failed passkey, still never offers to an account whose passkeys aren’t recorded', async () => {
+    await expect(
+      shouldOfferPasskey({ ...ACCOUNT, credentialIds: [] }, { ignoreSnooze: true }),
+    ).resolves.toBe(false);
+  });
+
+  it('after a failed passkey, still never offers when storage is blocked', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    try {
+      await expect(shouldOfferPasskey(ACCOUNT, { ignoreSnooze: true })).resolves.toBe(
+        false,
+      );
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
   it('never offers when storage is blocked, as “Not now” couldn’t be kept', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');

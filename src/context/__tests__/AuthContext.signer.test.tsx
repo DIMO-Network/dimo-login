@@ -172,6 +172,7 @@ import { signInStepsWithSigner } from '../../services/walletLoader';
 import { logout } from '../../utils/authUtils';
 import { PasskeyOffer, PhoneAdd } from '../../screens';
 import { accountPhone } from '../../services/v2/phone';
+import { snoozePasskeyOffer } from '../../services/accountStore';
 import { UiStates } from '../../enums';
 import type { UserObject } from '../../models/user';
 
@@ -453,5 +454,109 @@ describe('the offers after a moved account’s code sign-in', () => {
     answers({});
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PHONE_ADD);
+  });
+});
+
+describe('a code sign-in after a failed passkey (PASSKEY_LOGIN_FAIL → “Email me a code”)', () => {
+  // Alice's passkeys are recorded, so another may be offered.
+  const ALICE_RECORDED: UserObject = { ...ALICE, credentialIds: ['cred-1'] };
+  const states = () =>
+    (
+      vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
+    ).mock.calls.map(([state]) => state);
+  const offered = () => states().at(-1) === UiStates.PASSKEY_OFFER;
+  const clearStates = () =>
+    (vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock).mockClear();
+
+  beforeEach(() => {
+    process.env.REACT_APP_PASSKEY_OFFER = 'true';
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      configurable: true,
+      value: Object.assign(function PublicKeyCredential() {}, {
+        isUserVerifyingPlatformAuthenticatorAvailable: async () => true,
+      }),
+    });
+    vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
+    // "Not now", said within the last 30 days.
+    snoozePasskeyOffer('sub-alice');
+    snoozePasskeyOffer('sub-bob');
+  });
+  afterEach(() => {
+    delete process.env.REACT_APP_PASSKEY_OFFER;
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+    vi.unstubAllGlobals();
+  });
+
+  it('a v1 account is offered a new passkey despite “Not now”', async () => {
+    act(() => auth.markPasskeyRecovery());
+    await signInByCode(ALICE_RECORDED);
+    expect(offered()).toBe(true);
+  });
+
+  it('a moved account is offered a new passkey despite “Not now”', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              subOrganizationId: 'sub-bob',
+              walletAddress: '0xb0b',
+              did: 'did:dimo:bob',
+              credentialBundle: 'bundle',
+              emailVerified: true,
+              hasPasskey: true,
+              credentialIds: ['cred-1'],
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    // The passkey step had its sub-org; v1 refused the code, so it went to v2.
+    act(() => auth.setUser(BOB));
+    act(() => auth.markPasskeyRecovery());
+    await act(() =>
+      auth.completeOTPLogin({ otpId: 'code-1', otpCode: '123456', v2: true }),
+    );
+    expect(offered()).toBe(true);
+  });
+
+  it('an ordinary code sign-in within 30 days of “Not now” offers none', async () => {
+    await signInByCode(ALICE_RECORDED);
+    expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
+  });
+
+  it('an account whose passkey was never recorded still gets no offer', async () => {
+    act(() => auth.markPasskeyRecovery());
+    await signInByCode({ ...ALICE, hasPasskey: true, credentialIds: [] });
+    expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
+  });
+
+  it('is used once: the next code sign-in is an ordinary one', async () => {
+    act(() => auth.markPasskeyRecovery());
+    await signInByCode(ALICE_RECORDED);
+    expect(offered()).toBe(true);
+    act(() => auth.continueAfterSignIn());
+    clearStates();
+    await signInByCode(ALICE_RECORDED);
+    expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
+  });
+
+  it('ends with a sign-in by passkey after all', async () => {
+    act(() => auth.markPasskeyRecovery());
+    await signInByPasskey(ALICE_RECORDED);
+    clearStates();
+    await signInByCode(ALICE_RECORDED);
+    expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
+  });
+
+  it.each([
+    ['resetUser', () => auth.resetUser()],
+    ['switchAccount', () => auth.switchAccount()],
+  ])('is dropped by %s', async (_, drop) => {
+    act(() => auth.markPasskeyRecovery());
+    act(() => drop());
+    await signInByCode(ALICE_RECORDED);
+    expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
   });
 });

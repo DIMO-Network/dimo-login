@@ -82,6 +82,13 @@ interface AuthContextProps {
    */
   setPasskeyHint: (hint: PasskeyHint | null) => void;
   /**
+   * The passkey failed and the person asked for a code instead
+   * (PASSKEY_LOGIN_FAIL): that code sign-in offers a new passkey even within
+   * 30 days of "Not now". Used by the next completed sign-in, whatever it is;
+   * dropped by resetUser and switchAccount.
+   */
+  markPasskeyRecovery: () => void;
+  /**
    * What the app asked of the sign-in (prompt, loginHint), until someone signs
    * in on this page; empty from then on, switchAccount included. Read it here,
    * not from the app's parameters.
@@ -147,12 +154,17 @@ export const AuthProvider = ({
   const setPasskeyHint = (hint: PasskeyHint | null) => {
     passkeyHintRef.current = hint;
   };
+  const passkeyRecovery = useRef(false);
+  const markPasskeyRecovery = () => {
+    passkeyRecovery.current = true;
+  };
 
   const resetUser = () => {
     setUser(defaultUser);
     clearDraft();
     passkeyOffer.drop();
     passkeyHintRef.current = null;
+    passkeyRecovery.current = false;
   };
 
   const [emailFormIntent, setEmailFormIntent] = useState(false);
@@ -223,6 +235,7 @@ export const AuthProvider = ({
       );
 
     passkeyOffer.drop();
+    passkeyRecovery.current = false;
     setJwt(accessToken);
     setUser(updatedUserObject);
 
@@ -291,7 +304,9 @@ export const AuthProvider = ({
       setUser(account);
       const result = await authenticate(account, steps, stamper);
       // As for v1: the passkey offer first, the phone's when it isn't shown.
-      const offerPasskey = await passkeyOffer.decide(account);
+      const offerPasskey = await passkeyOffer.decide(account, {
+        ignoreSnooze: passkeyRecovery.current,
+      });
       const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(account));
       return completeLogin(account, result, session, { offerPasskey, offerPhone });
     }
@@ -311,7 +326,9 @@ export const AuthProvider = ({
     });
     const result = await authenticate(user, steps, apiKeyStamper);
     // Only here: never after a passkey sign-in or a silent resume.
-    const offerPasskey = await passkeyOffer.decide(user);
+    const offerPasskey = await passkeyOffer.decide(user, {
+      ignoreSnooze: passkeyRecovery.current,
+    });
     // The passkey offer first; the phone's waits for another code sign-in.
     const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(user));
     completeLogin(
@@ -470,6 +487,7 @@ export const AuthProvider = ({
         clearEmailFormIntent,
         continueAfterSignIn: passkeyOffer.continueAfterSignIn,
         setPasskeyHint,
+        markPasskeyRecovery,
         accountRequest,
         signUpDraft,
         signUp,
