@@ -20,7 +20,7 @@ const normalize = (typed: string) => typed.replace(/[\s\-().]/g, '');
 type Step = 'number' | 'code' | 'saved';
 
 /**
- * Right after a code sign-in (REACT_APP_SMS_SIGN_IN): add a phone number for
+ * Right after a code sign-in: add a phone number for
  * text-message codes, or not. accounts v2 texts a code to the number, which is
  * sealed on this device once entered; only after that code verifies does the
  * person save the number on their own Turnkey user (services/v2/phone), so a

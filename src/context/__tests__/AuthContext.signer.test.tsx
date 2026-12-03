@@ -130,6 +130,8 @@ vi.mock('../../screens', () => ({
   PhoneAdd: { preload: vi.fn() },
 }));
 vi.mock('../../services/v2/phone', () => ({ accountPhone: vi.fn() }));
+// A first sign-in on this browser tells the accounts API; not from these tests.
+vi.mock('../../services/signInNotice', () => ({ sendSignInNotice: vi.fn() }));
 
 // The auth server issues a challenge for an address and accepts it only when
 // that address signed it.
@@ -501,11 +503,7 @@ describe('a v1 code sign-in', () => {
 });
 
 describe('the offers after a moved account’s code sign-in', () => {
-  const FLAGS = [
-    'REACT_APP_PASSKEY_OFFER',
-    'REACT_APP_SMS_SIGN_IN',
-    'REACT_APP_ACCOUNTS_V2_SENDS',
-  ] as const;
+  const FLAGS = ['REACT_APP_ACCOUNTS_V2_SENDS'] as const;
   /** accounts v2's code login for Bob, with what it says of his passkeys. */
   const answers = (passkeys: Record<string, unknown>) =>
     vi.stubGlobal('fetch', v2CodeAnswers(passkeys));
@@ -526,7 +524,6 @@ describe('the offers after a moved account’s code sign-in', () => {
   };
 
   beforeEach(() => {
-    process.env.REACT_APP_PASSKEY_OFFER = 'true';
     // A device that can keep a passkey.
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
@@ -562,7 +559,6 @@ describe('the offers after a moved account’s code sign-in', () => {
   });
 
   it('with the passkey offer shown, doesn’t offer a phone', async () => {
-    process.env.REACT_APP_SMS_SIGN_IN = 'true';
     process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     answers({ hasPasskey: false, credentialIds: [] });
     await signInMoved();
@@ -572,7 +568,6 @@ describe('the offers after a moved account’s code sign-in', () => {
   });
 
   it('without a passkey offer, still offers a phone', async () => {
-    process.env.REACT_APP_SMS_SIGN_IN = 'true';
     process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     answers({});
     await signInMoved();
@@ -592,7 +587,6 @@ describe('a code sign-in after a failed passkey (PASSKEY_LOGIN_FAIL → “Email
     (vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock).mockClear();
 
   beforeEach(() => {
-    process.env.REACT_APP_PASSKEY_OFFER = 'true';
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
       value: Object.assign(function PublicKeyCredential() {}, {
@@ -605,7 +599,6 @@ describe('a code sign-in after a failed passkey (PASSKEY_LOGIN_FAIL → “Email
     snoozePasskeyOffer('sub-bob');
   });
   afterEach(() => {
-    delete process.env.REACT_APP_PASSKEY_OFFER;
     Reflect.deleteProperty(window, 'PublicKeyCredential');
     vi.unstubAllGlobals();
   });

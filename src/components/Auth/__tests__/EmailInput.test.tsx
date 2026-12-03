@@ -487,7 +487,6 @@ it('offers every account, and an empty field, once the app’s request is spent'
 });
 
 describe('Sign in with a passkey', () => {
-  const FLAG = 'REACT_APP_PASSKEY_FIRST';
   // Made per test: the clock is fake, and its time differs from test to test.
   let challenge: { challenge: string; expiresAt: string };
   const ASSERTION = {
@@ -513,7 +512,6 @@ describe('Sign in with a passkey', () => {
   };
 
   beforeEach(() => {
-    process.env[FLAG] = 'true';
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
       value: function PublicKeyCredential() {},
@@ -527,17 +525,8 @@ describe('Sign in with a passkey', () => {
     vi.mocked(findAccountByPasskey).mockResolvedValue(ACCOUNT);
   });
   afterEach(() => {
-    delete process.env[FLAG];
     Reflect.deleteProperty(window, 'PublicKeyCredential');
     mockEmbedded = false;
-  });
-
-  it.each([undefined, 'false', 'TRUE'])('is hidden with the flag %s', (flag) => {
-    if (flag === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = flag;
-    render(<EmailInput onSubmit={onSubmit} />);
-    expect(passkeyButton()).toBeNull();
-    expect(fetchPasskeyChallenge).not.toHaveBeenCalled();
   });
 
   it('is hidden in a browser without WebAuthn', () => {
@@ -739,7 +728,6 @@ describe('Sign in with a passkey', () => {
 });
 
 describe('passkey autofill on the email field', () => {
-  const FLAG = 'REACT_APP_PASSKEY_FIRST';
   const ACCOUNT = {
     email: 'jun@example.com',
     subOrganizationId: 'sub-jun',
@@ -785,7 +773,6 @@ describe('passkey autofill on the email field', () => {
   };
 
   beforeEach(async () => {
-    process.env[FLAG] = 'true';
     available = vi.fn().mockResolvedValue(true);
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
@@ -825,7 +812,6 @@ describe('passkey autofill on the email field', () => {
     vi.mocked(findAccountByPasskey).mockResolvedValue(ACCOUNT);
   });
   afterEach(() => {
-    delete process.env[FLAG];
     Reflect.deleteProperty(window, 'PublicKeyCredential');
     Reflect.deleteProperty(navigator, 'credentials');
     mockEmbedded = false;
@@ -866,11 +852,8 @@ describe('passkey autofill on the email field', () => {
     },
   );
 
-  it.each([
-    ['embedded', () => (mockEmbedded = true)],
-    ['with the flag off', () => delete process.env[FLAG]],
-  ])('makes no request %s', async (_, setup) => {
-    setup();
+  it('makes no request embedded', async () => {
+    mockEmbedded = true;
     render(<EmailInput onSubmit={onSubmit} />);
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(conditional).toHaveLength(0);

@@ -1,7 +1,7 @@
 /**
  * phone.ts
  *
- * Adding a phone number for text-message sign-in codes (REACT_APP_SMS_SIGN_IN).
+ * Adding a phone number for text-message sign-in codes.
  * accounts v2 texts a code to the number (INIT_OTP_V3); this device seals the
  * code to Turnkey's enclave, and accounts trades the sealed code for Turnkey's
  * verificationToken (VERIFY_OTP_V2; /api/v2/me/phone/code, /verify, with the

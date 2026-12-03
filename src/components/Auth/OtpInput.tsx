@@ -11,7 +11,6 @@ import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
-import { passkeyFirstEnabled, smsSignInEnabled } from '../../utils/featureFlags';
 import { isEmbed } from '../../utils/isEmbed';
 
 type Channel = 'email' | 'sms';
@@ -54,7 +53,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // Where the code goes. Text needs the flag, and a phone on a v1 account; a
   // moved account's phone isn't known before sign-in, so it's always offered.
   const [channel, setChannel] = useState<Channel>('email');
-  const canText = smsSignInEnabled() && (v2 || user.hasPhone === true);
+  const canText = v2 || user.hasPhone === true;
   // When each channel's last v2 code went out, and a clock for the countdown.
   const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
   const [now, setNow] = useState(() => Date.now());
@@ -75,8 +74,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // A moved account has no email lookup, so the passkey names the account, as
   // "Sign in with a passkey" does; only one for this email signs in. Not
   // embedded: the embedding page may not allow the passkey prompt.
-  const passkeyOffered =
-    v2 && passkeyFirstEnabled() && !!window.PublicKeyCredential && !isEmbed();
+  const passkeyOffered = v2 && !!window.PublicKeyCredential && !isEmbed();
   const passkey = usePasskeySignIn({ active: passkeyOffered, email });
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });

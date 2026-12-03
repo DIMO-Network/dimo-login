@@ -6,7 +6,6 @@ import type { UserObject } from '../../models/user';
 import { snoozePasskeyOffer } from '../accountStore';
 import { shouldOfferPasskey } from '../passkeyOffer';
 
-const FLAG = 'REACT_APP_PASSKEY_OFFER';
 const ACCOUNT: UserObject = {
   email: 'jun@example.com',
   subOrganizationId: 'sub-jun',
@@ -22,7 +21,6 @@ let platformAuthenticator: () => Promise<boolean>;
 beforeEach(() => {
   localStorage.clear();
   mockEmbedded = false;
-  process.env[FLAG] = 'true';
   platformAuthenticator = async () => true;
   Object.defineProperty(window, 'PublicKeyCredential', {
     configurable: true,
@@ -32,7 +30,6 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  delete process.env[FLAG];
   Reflect.deleteProperty(window, 'PublicKeyCredential');
 });
 
@@ -46,15 +43,6 @@ describe('shouldOfferPasskey', () => {
       shouldOfferPasskey({ ...ACCOUNT, hasPasskey: false, credentialIds: [] }),
     ).resolves.toBe(true);
   });
-
-  it.each([undefined, 'false', '1', 'TRUE'])(
-    'never offers with the flag %s',
-    async (flag) => {
-      if (flag === undefined) delete process.env[FLAG];
-      else process.env[FLAG] = flag;
-      await expect(shouldOfferPasskey(ACCOUNT)).resolves.toBe(false);
-    },
-  );
 
   it('never offers embedded', async () => {
     mockEmbedded = true;
@@ -83,7 +71,6 @@ describe('shouldOfferPasskey', () => {
   });
 
   it.each([
-    ['the flag is off', () => delete process.env[FLAG]],
     ['embedded', () => (mockEmbedded = true)],
     ['no platform authenticator', () => (platformAuthenticator = async () => false)],
   ])('after a failed passkey, still never offers with %s', async (_, setup) => {

@@ -4,7 +4,6 @@
  * passkeyEnrollment, part of the wallet chunk.
  */
 import type { UserObject } from '../models/user';
-import { passkeyOfferEnabled } from '../utils/featureFlags';
 import { isEmbed } from '../utils/isEmbed';
 import { isPasskeyOfferSnoozed } from './accountStore';
 
@@ -32,7 +31,7 @@ const storageWritable = (): boolean => {
 
 /**
  * Whether to offer this account a passkey, just after it signed in with an
- * email code. Only with REACT_APP_PASSKEY_OFFER on, never embedded, only on a
+ * email code. Never embedded, only on a
  * device that can keep a passkey, where this browser can keep "Not now", not
  * within 30 days of it, and only when the account's passkeys are known to be
  * recorded: an account with a passkey and no records (one made before passkeys
@@ -47,7 +46,7 @@ export const shouldOfferPasskey = async (
   account: UserObject,
   { ignoreSnooze = false }: { ignoreSnooze?: boolean } = {},
 ): Promise<boolean> => {
-  if (!passkeyOfferEnabled() || isEmbed()) return false;
+  if (isEmbed()) return false;
   const { subOrganizationId, hasPasskey, credentialIds } = account;
   if (!subOrganizationId || !Array.isArray(credentialIds)) return false;
   if (hasPasskey && credentialIds.length === 0) return false;

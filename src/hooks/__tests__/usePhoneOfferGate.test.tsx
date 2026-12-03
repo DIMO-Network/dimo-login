@@ -33,7 +33,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAccountPhone.mockResolvedValue(null);
   mockSnoozed.mockReturnValue(false);
-  process.env.REACT_APP_SMS_SIGN_IN = 'true';
   process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
   render(<Probe />);
 });
@@ -60,7 +59,7 @@ it('not within 30 days of "Not now", and without reading Turnkey', async () => {
   expect(mockAccountPhone).not.toHaveBeenCalled();
 });
 
-it.each(['REACT_APP_SMS_SIGN_IN', 'REACT_APP_ACCOUNTS_V2_SENDS'])(
+it.each(['REACT_APP_ACCOUNTS_V2_SENDS'])(
   'never with %s off, and nothing is read',
   async (flag) => {
     delete process.env[flag];

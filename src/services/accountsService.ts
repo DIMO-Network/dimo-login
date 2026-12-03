@@ -3,7 +3,6 @@ import { CredentialResult, OtpResult } from '../models/resultTypes';
 import { UserObject } from '../models/user';
 import { fetchWithTimeout } from '../utils/withTimeout';
 import { DIMO_ACCOUNTS_BASE_URL } from './accountsBaseUrl';
-import { signUpProofEnabled } from '../utils/featureFlags';
 
 /**
  * What v1 answers for an account that moved to v2 (it has a DID): accounts
@@ -160,9 +159,8 @@ export const createAccount = async ({
   proofToken,
 }: CreateAccountParams): Promise<UserObject> => {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  // Only with the flag on: an accounts API that doesn't list Authorization in
-  // its CORS headers refuses the whole request (see signUpProofEnabled).
-  if (proofToken && signUpProofEnabled()) {
+  // The Google/Apple token, the proof of the email the accounts API asks for.
+  if (proofToken) {
     headers.Authorization = `Bearer ${proofToken}`;
   }
   const response = await fetch(`${DIMO_ACCOUNTS_BASE_URL}/account`, {

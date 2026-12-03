@@ -15,7 +15,6 @@ import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { usePasskeyAutofill } from '../../hooks/usePasskeyAutofill';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
-import { passkeyFirstEnabled } from '../../utils/featureFlags';
 import { isEmbed } from '../../utils/isEmbed';
 import { decodeJwt } from '../../utils/jwtUtils';
 import { sendErrorToParent } from '../../utils/errorUtils';
@@ -83,8 +82,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   );
   const armed = useRef(false);
   // Not embedded: the embedding page may not allow the passkey prompt.
-  const passkeyFirst =
-    passkeyFirstEnabled() && !!window.PublicKeyCredential && !isEmbed();
+  const passkeyFirst = !!window.PublicKeyCredential && !isEmbed();
   // "Sign in with a passkey" running: one at a time, a double click included.
   const passkeyPrompt = useRef(false);
   const constructOAuthUrl = useConstructOAuthUrl();

@@ -262,12 +262,9 @@ describe('an account that moved to v2', () => {
   });
 });
 
-describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
+describe('text-message codes', () => {
   const textOption = () =>
     screen.queryByRole('button', { name: 'Text me a code instead' });
-  afterEach(() => {
-    delete process.env.REACT_APP_SMS_SIGN_IN;
-  });
   const renderWith = async (user: Record<string, unknown>) => {
     mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun', ...user };
     render(<OtpInput email="" />);
@@ -276,13 +273,7 @@ describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
     });
   };
 
-  it('flag off: no text option', async () => {
-    await renderWith({ hasPhone: true });
-    expect(textOption()).not.toBeInTheDocument();
-  });
-
   it('v1: the text option shows only when the account has a phone, and sends OTP_TYPE_SMS', async () => {
-    process.env.REACT_APP_SMS_SIGN_IN = 'true';
     await renderWith({ hasPhone: false });
     expect(textOption()).not.toBeInTheDocument();
     cleanupRender();
@@ -298,7 +289,6 @@ describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
   });
 
   it('v2: the text option always shows; it asks accounts v2 for an sms code, and says so only if there is a phone', async () => {
-    process.env.REACT_APP_SMS_SIGN_IN = 'true';
     await renderWith({ subOrganizationId: '' });
     await act(async () => {
       fireEvent.click(textOption()!);
@@ -312,7 +302,6 @@ describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
   });
 
   it('after choosing text, "Email me a code instead" switches back and sends by email', async () => {
-    process.env.REACT_APP_SMS_SIGN_IN = 'true';
     await renderWith({ hasPhone: true });
     await act(async () => {
       fireEvent.click(textOption()!);
@@ -326,11 +315,7 @@ describe('text-message codes (REACT_APP_SMS_SIGN_IN)', () => {
 });
 
 describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
-  afterEach(() => {
-    delete process.env.REACT_APP_SMS_SIGN_IN;
-  });
   const renderV2 = async () => {
-    process.env.REACT_APP_SMS_SIGN_IN = 'true';
     mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
     render(<OtpInput email="" />);
     await act(async () => {
@@ -372,8 +357,7 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
   });
 });
 
-describe('"Use a passkey instead" for a moved account (REACT_APP_PASSKEY_FIRST)', () => {
-  const FLAG = 'REACT_APP_PASSKEY_FIRST';
+describe('"Use a passkey instead" for a moved account', () => {
   const ASSERTION = {
     id: 'cred-1',
     response: { clientDataJSON: 'cd', authenticatorData: 'ad', signature: 'sig' },
@@ -397,7 +381,6 @@ describe('"Use a passkey instead" for a moved account (REACT_APP_PASSKEY_FIRST)'
   };
 
   beforeEach(() => {
-    process.env[FLAG] = 'true';
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
       value: function PublicKeyCredential() {},
@@ -410,17 +393,12 @@ describe('"Use a passkey instead" for a moved account (REACT_APP_PASSKEY_FIRST)'
     vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('jun@example.com'));
   });
   afterEach(() => {
-    delete process.env[FLAG];
     Reflect.deleteProperty(window, 'PublicKeyCredential');
   });
 
-  it('shows only with the flag on', async () => {
+  it('shows for a moved account', async () => {
     await renderMoved();
     expect(passkeyLink()).toBeInTheDocument();
-    cleanupRender();
-    delete process.env[FLAG];
-    await renderMoved();
-    expect(passkeyLink()).not.toBeInTheDocument();
   });
 
   it('is not offered to a v1 account, which has its passkey step', async () => {

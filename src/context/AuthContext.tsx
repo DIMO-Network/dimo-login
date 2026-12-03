@@ -41,7 +41,6 @@ import { useSignUpFlow, type SignUp, type SignUpDraft } from '../hooks/useSignUp
 import { usePasskeyOfferGate } from '../hooks/usePasskeyOfferGate';
 import type { AccountRequest } from '../utils/loginPrompt';
 import { base64UrlToBytes } from '../utils/base64url';
-import { signInNoticeEnabled } from '../utils/featureFlags';
 import { sendSignInNotice } from '../services/signInNotice';
 
 /** The passkey "Sign in with a passkey" found, for the account it belongs to. */
@@ -232,11 +231,9 @@ export const AuthProvider = ({
     // browser tells the accounts API, which decides whether to email the
     // account. A silent resume never does: it is of a remembered account (the
     // chooser lists only those, and keeps a wallet session only for them).
-    const firstHere =
-      signInNoticeEnabled() &&
-      !getRememberedAccounts(null).some(
-        (remembered) => remembered.email === account.email.trim().toLowerCase(),
-      );
+    const firstHere = !getRememberedAccounts(null).some(
+      (remembered) => remembered.email === account.email.trim().toLowerCase(),
+    );
 
     passkeyOffer.drop();
     passkeyRecovery.current = false;

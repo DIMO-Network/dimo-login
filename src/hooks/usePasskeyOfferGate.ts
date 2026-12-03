@@ -8,7 +8,7 @@ import { PasskeyOffer, PhoneAdd } from '../screens';
 import { isPhoneOfferSnoozed } from '../services/accountStore';
 import { shouldOfferPasskey } from '../services/passkeyOffer';
 import { withTimeout } from '../utils/withTimeout';
-import { accountsV2SendsEnabled, smsSignInEnabled } from '../utils/featureFlags';
+import { accountsV2SendsEnabled } from '../utils/featureFlags';
 
 /** How long a code sign-in waits to decide on the passkey offer. */
 const OFFER_DECISION_MS = 1_500;
@@ -47,14 +47,14 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
 
   /**
    * Whether to offer a phone number for text-message codes (PHONE_ADD): only
-   * with REACT_APP_SMS_SIGN_IN and v2 on (adding one needs a v2 session), not
+   * with v2 on (adding one needs a v2 session), not
    * within 30 days of "Not now", and only when the person's own Turnkey user
    * has no phone (services/v2/phone, loaded only then). Within
    * PHONE_DECISION_MS; otherwise, or on any failure, not.
    */
   const decidePhone = async (account: UserObject): Promise<boolean> => {
     const { subOrganizationId: sub } = account;
-    if (!smsSignInEnabled() || !accountsV2SendsEnabled()) return false;
+    if (!accountsV2SendsEnabled()) return false;
     if (!sub || isPhoneOfferSnoozed(sub)) return false;
     const offer = async () => {
       const { accountPhone } = await import('../services/v2/phone');
