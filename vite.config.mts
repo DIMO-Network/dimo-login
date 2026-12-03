@@ -52,7 +52,10 @@ export default defineConfig(({ command, mode }) => {
       // sign-in for moved accounts adds 1.2 KiB (the email field's passkey
       // autofill and its freshness checks, the shared passkey sign-in hook,
       // Google/Apple's moved-account check and their copy; the lookup module
-      // still loads on demand): 175.6 KiB measured, so the budget is 176.
+      // still loads on demand): 175.6 KiB measured, so the budget is 176. v2
+      // codes on Turnkey's current flow add 0.2 KiB to the 175.7 measured
+      // before them (resuming a stored 'otp_session' and capping its expiry;
+      // the sealing and signing load with the code and phone screens): 175.9 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
