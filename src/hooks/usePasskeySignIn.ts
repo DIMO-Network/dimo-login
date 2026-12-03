@@ -16,6 +16,10 @@ import {
 const isPromptClosed = (error: unknown) =>
   error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name);
 
+// passkeyLookup's ChallengeExpiredError, told by name: that module loads lazily.
+const isChallengeExpired = (error: unknown) =>
+  error instanceof Error && error.name === 'ChallengeExpiredError';
+
 // accounts keeps emails lowercase; a typed one may not be.
 const sameEmail = (a: string, b: string) =>
   normalizeEmail(a).toLowerCase() === normalizeEmail(b).toLowerCase();
@@ -34,7 +38,9 @@ const sameEmail = (a: string, b: string) =>
  *
  * `continueWith` is the lookup-and-continue step on its own, for an assertion
  * made elsewhere (the email field's passkey autofill): true when it signed in.
- * Errors are in `error`; a closed prompt has none. `busy` is true while a
+ * A challenge accounts calls expired is the challenge's age, not a fault, so
+ * it is never reported; with `expiredQuietly` it isn't shown either (the
+ * caller asks again with a fresh one). Errors are in `error`; a closed prompt has none. `busy` is true while a
  * `signIn` runs, its prompt and lookup included.
  */
 export const usePasskeySignIn = ({
@@ -62,6 +68,7 @@ export const usePasskeySignIn = ({
     lookup: PasskeyLookup,
     challenge: string,
     assertion: PasskeyAssertion,
+    { expiredQuietly = false }: { expiredQuietly?: boolean } = {},
   ): Promise<boolean> => {
     setError(null);
     setLoadingState(true, message('signin.signing_in'), false);
@@ -84,8 +91,9 @@ export const usePasskeySignIn = ({
       setUiState(UiStates.PASSKEY_LOGIN);
       return true;
     } catch (err) {
-      captureException(err);
-      setError(failedPasskey());
+      const expired = isChallengeExpired(err);
+      if (!expired) captureException(err);
+      if (!(expired && expiredQuietly)) setError(failedPasskey());
       return false;
     } finally {
       setLoadingState(false);

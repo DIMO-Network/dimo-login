@@ -8,6 +8,16 @@ import { loadPasskeyLookup, type PasskeyLookup } from './usePasskeyChallenge';
  * a waiting request starts again with a fresh one this long after it asked.
  */
 export const AUTOFILL_RESTART_MS = 90_000;
+/**
+ * After the browser ended the wait, or no challenge came: the first pause
+ * before waiting again, doubled after each failure in a row up to
+ * AUTOFILL_RESTART_MS, so a browser that keeps refusing isn't asked every
+ * few seconds.
+ */
+export const AUTOFILL_RETRY_MS = 3_000;
+
+type Run = { stop: () => void; refresh: () => void };
+const idle: Run = { stop: () => {}, refresh: () => {} };
 
 /**
  * Passkeys in the email field's autofill list (WebAuthn conditional
@@ -17,6 +27,12 @@ export const AUTOFILL_RESTART_MS = 90_000;
  * `onAssertion` with its challenge; true there means signed in, and anything
  * else starts the wait again. The lookup module and the availability check
  * load on demand, so the first screen carries only this hook.
+ *
+ * The wait keeps a usable challenge: it starts over every AUTOFILL_RESTART_MS,
+ * and, since timers stand still in a sleeping computer and slow down in a
+ * hidden tab, also when the page shows again or the field is focused
+ * (`refresh`) with no request waiting or an old challenge. A page restored
+ * from the back-forward cache (back from Google or Apple) waits again.
  *
  * A browser takes one passkey request at a time: `abort()` ends the wait
  * before any other sign-in starts (its own aborts say nothing), and
@@ -41,7 +57,7 @@ export const usePasskeyAutofill = ({
   useEffect(() => {
     latest.current = onAssertion;
   });
-  const stopWaiting = useRef<() => void>(() => {});
+  const run = useRef<Run>(idle);
 
   // Asked once the field shows; a browser that can't (or a failed load) leaves a plain field.
   useEffect(() => {
@@ -64,15 +80,26 @@ export const usePasskeyAutofill = ({
     if (!active || !enabled) return undefined;
     let stopped = false;
     let controller: AbortController | undefined;
-    let restart: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // When the waiting request's challenge was asked for; undefined while
+    // none waits (the browser ended it, or a passkey was picked).
+    let askedAt: number | undefined;
+    // A picked passkey is being looked up: nothing starts meanwhile.
+    let looking = false;
+    let retryMs = AUTOFILL_RETRY_MS;
 
-    const wait = () => {
+    const after = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(wait, ms);
+    };
+
+    function wait() {
       if (stopped) return;
       controller?.abort();
       const own = new AbortController();
       controller = own;
-      clearTimeout(restart);
-      restart = setTimeout(wait, AUTOFILL_RESTART_MS);
+      askedAt = Date.now();
+      after(AUTOFILL_RESTART_MS);
       void (async () => {
         try {
           const lookup = await loadPasskeyLookup();
@@ -83,27 +110,62 @@ export const usePasskeyAutofill = ({
             signal: own.signal,
           });
           if (own.signal.aborted) return;
-          clearTimeout(restart);
-          if (!(await latest.current(lookup, challenge, assertion))) wait();
+          clearTimeout(timer);
+          askedAt = undefined;
+          retryMs = AUTOFILL_RETRY_MS;
+          looking = true;
+          const signedIn = await latest.current(lookup, challenge, assertion);
+          looking = false;
+          if (!signedIn) wait();
         } catch {
-          // Its own abort, no challenge, or the browser ending the wait: the
-          // field stays usable, and the next restart asks again.
+          // Its own abort (stopped, or a newer wait took over) says nothing.
+          if (own.signal.aborted) return;
+          // The browser ended the wait, or no challenge came: again soon.
+          askedAt = undefined;
+          looking = false;
+          after(retryMs);
+          retryMs = Math.min(retryMs * 2, AUTOFILL_RESTART_MS);
         }
       })();
-    };
+    }
 
+    const refresh = () => {
+      if (stopped || looking) return;
+      if (askedAt === undefined || Date.now() - askedAt >= AUTOFILL_RESTART_MS) wait();
+    };
     const stop = () => {
       stopped = true;
-      clearTimeout(restart);
+      clearTimeout(timer);
       controller?.abort();
     };
-    stopWaiting.current = stop;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+
+    run.current = { stop, refresh };
+    document.addEventListener('visibilitychange', onVisible);
     wait();
-    return stop;
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisible);
+      run.current = idle;
+    };
   }, [active, enabled, round]);
 
-  const abort = useCallback(() => stopWaiting.current(), []);
-  const restart = useCallback(() => setRound((value) => value + 1), []);
+  // Back from another page through the back-forward cache: the page's passkey
+  // request ended with it (and the Google/Apple click had ended it anyway).
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setRound((value) => value + 1);
+      else run.current.refresh();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
-  return { enabled, abort, restart };
+  const abort = useCallback(() => run.current.stop(), []);
+  const restart = useCallback(() => setRound((value) => value + 1), []);
+  const refresh = useCallback(() => run.current.refresh(), []);
+
+  return { enabled, abort, restart, refresh };
 };

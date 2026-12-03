@@ -85,7 +85,11 @@ import {
   findAccountByPasskey,
   getPasskeyAssertion,
 } from '../../../services/passkeyLookup';
-import { AUTOFILL_RESTART_MS } from '../../../hooks/usePasskeyAutofill';
+import { captureException } from '@sentry/react';
+import {
+  AUTOFILL_RESTART_MS,
+  AUTOFILL_RETRY_MS,
+} from '../../../hooks/usePasskeyAutofill';
 import { setForceEmail } from '../../../stores/AuthStateStore';
 import { getEmailChoice } from '../../../services/storageService';
 
@@ -749,6 +753,7 @@ describe('passkey autofill on the email field', () => {
   type Request = {
     options: CredentialRequestOptions;
     resolve: (credential: unknown) => void;
+    reject: (error: unknown) => void;
   };
   let conditional: Request[];
   let modal: Mock;
@@ -796,7 +801,7 @@ describe('passkey autofill on the email field', () => {
         get: (options: CredentialRequestOptions) => {
           if (options.mediation !== 'conditional') return modal(options);
           return new Promise((resolve, reject) => {
-            conditional.push({ options, resolve });
+            conditional.push({ options, resolve, reject });
             options.signal?.addEventListener('abort', () =>
               reject(new DOMException('aborted', 'AbortError')),
             );
@@ -976,5 +981,141 @@ describe('passkey autofill on the email field', () => {
     expect(conditional[0].options.signal!.aborted).toBe(true);
     await act(() => vi.advanceTimersByTimeAsync(300_000));
     expect(conditional).toHaveLength(1);
+  });
+
+  describe('staying fresh, and waiting again', () => {
+    const real = () =>
+      vi.importActual<typeof import('../../../services/passkeyLookup')>(
+        '../../../services/passkeyLookup',
+      );
+    const setVisibility = (state: DocumentVisibilityState) =>
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => state,
+      });
+    afterEach(() => Reflect.deleteProperty(document, 'visibilityState'));
+
+    it('when the browser ends the wait, waits again after a short pause, quietly', async () => {
+      await renderWaiting();
+      await act(async () =>
+        conditional[0].reject(new DOMException('ended', 'NotAllowedError')),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS - 100));
+      expect(conditional).toHaveLength(1);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      await waitFor(() => expect(conditional).toHaveLength(2));
+      expect(challengeOf(conditional[1])).not.toBe(challengeOf(conditional[0]));
+      expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+      expect(captureException).not.toHaveBeenCalled();
+      expect(AUTOFILL_RETRY_MS).toBeLessThanOrEqual(5_000);
+    });
+
+    it('when no challenge comes, tries again after a pause, longer each time', async () => {
+      const working = vi.mocked(fetchPasskeyChallenge).getMockImplementation()!;
+      vi.mocked(fetchPasskeyChallenge).mockRejectedValue(new Error('offline'));
+      render(<EmailInput onSubmit={onSubmit} />);
+      await waitFor(() => expect(available).toHaveBeenCalled());
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      const asked = () => vi.mocked(fetchPasskeyChallenge).mock.calls.length;
+      const before = asked();
+      await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS));
+      expect(asked()).toBe(before + 1);
+      // Failed again: the next try waits twice as long.
+      await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS));
+      expect(asked()).toBe(before + 1);
+      vi.mocked(fetchPasskeyChallenge).mockImplementation(working);
+      await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS));
+      await waitFor(() => expect(conditional).toHaveLength(1));
+      expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+    });
+
+    it('coming back to the page once the challenge is old (a sleep), asks again at once', async () => {
+      await renderWaiting();
+      const first = conditional[0];
+      // Timers stood still while the computer slept; the clock didn't.
+      vi.setSystemTime(Date.now() + AUTOFILL_RESTART_MS);
+      setVisibility('visible');
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(first.options.signal!.aborted).toBe(true);
+      await waitFor(() => expect(conditional).toHaveLength(2));
+      expect(challengeOf(conditional[1])).not.toBe(challengeOf(first));
+    });
+
+    it('coming back while the challenge is fresh changes nothing', async () => {
+      await renderWaiting();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      setVisibility('visible');
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        field().focus();
+      });
+      expect(conditional[0].options.signal!.aborted).toBe(false);
+      expect(conditional).toHaveLength(1);
+    });
+
+    it('focusing the field with no request waiting asks again at once', async () => {
+      await renderWaiting();
+      await act(async () =>
+        conditional[0].reject(new DOMException('ended', 'NotAllowedError')),
+      );
+      await act(async () => {
+        fireEvent.focus(field());
+      });
+      await waitFor(() => expect(conditional).toHaveLength(2));
+    });
+
+    it('focusing the field once the challenge is old asks again at once', async () => {
+      await renderWaiting();
+      vi.setSystemTime(Date.now() + AUTOFILL_RESTART_MS);
+      await act(async () => {
+        fireEvent.focus(field());
+      });
+      expect(conditional[0].options.signal!.aborted).toBe(true);
+      await waitFor(() => expect(conditional).toHaveLength(2));
+    });
+
+    it('back from Google through the back-forward cache, waits again', async () => {
+      await renderWaiting();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+      expect(conditional[0].options.signal!.aborted).toBe(true);
+      await act(async () => {
+        window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+      });
+      await waitFor(() => expect(conditional).toHaveLength(2));
+      expect(conditional[1].options.signal!.aborted).toBe(false);
+    });
+
+    it('a passkey whose challenge accounts calls expired: waits again, quietly', async () => {
+      const { ChallengeExpiredError } = await real();
+      vi.mocked(findAccountByPasskey).mockRejectedValue(
+        new ChallengeExpiredError('Challenge expired'),
+      );
+      await renderWaiting();
+      await act(async () => conditional[0].resolve(credential('cred-9')));
+      await waitFor(() => expect(conditional).toHaveLength(2));
+      expect(challengeOf(conditional[1])).not.toBe(challengeOf(conditional[0]));
+      expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
+      expect(captureException).not.toHaveBeenCalled();
+      expect(mockUi.setUiState).not.toHaveBeenCalled();
+    });
+
+    it('the button’s passkey with an expired challenge says it couldn’t be used, with no report', async () => {
+      const { ChallengeExpiredError } = await real();
+      vi.mocked(findAccountByPasskey).mockRejectedValue(
+        new ChallengeExpiredError('Challenge expired'),
+      );
+      modal.mockResolvedValue(credential('cred-9'));
+      await renderWaiting();
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
+      await waitFor(() =>
+        expect(mockUi.setError).toHaveBeenCalledWith(
+          expect.objectContaining({ key: 'signin.error.passkey' }),
+        ),
+      );
+      expect(captureException).not.toHaveBeenCalled();
+    });
   });
 });

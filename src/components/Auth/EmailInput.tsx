@@ -215,7 +215,8 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     active: passkeyActive,
     onAssertion: (lookup, challenge, assertion) => {
       setError(null);
-      return passkey.continueWith(lookup, challenge, assertion);
+      // An expired challenge (a sleep, a throttled tab): the field asks again.
+      return passkey.continueWith(lookup, challenge, assertion, { expiredQuietly: true });
     },
   });
   // The passkey's errors show where the screen's others do.
@@ -284,6 +285,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
               type="email"
               inputMode="email"
               autoComplete={autofill.enabled ? 'email webauthn' : 'email'}
+              onFocus={autofill.refresh}
               autoCapitalize="none"
               spellCheck={false}
               placeholder={t('signin.email_placeholder')}

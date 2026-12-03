@@ -19,6 +19,18 @@ const PASSKEY_PROMPT_TIMEOUT_MS = 60_000;
 const CHALLENGE_TIMEOUT_MS = 10_000;
 const LOOKUP_TIMEOUT_MS = 15_000;
 
+/**
+ * accounts refused the challenge as expired (a 400 "Challenge expired"): the
+ * passkey was fine, the challenge was too old. Told apart by `name`, so code
+ * that loads this module lazily can check it without importing it.
+ */
+export class ChallengeExpiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChallengeExpiredError';
+  }
+}
+
 /** A challenge to sign, good until expiresAt (ISO). */
 export type PasskeyChallenge = { challenge: string; expiresAt: string };
 
@@ -108,6 +120,9 @@ export const findAccountByPasskey = async (
   if (response.status === 404) return null;
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
+    if (response.status === 400 && data?.error === 'Challenge expired') {
+      throw new ChallengeExpiredError(data.error);
+    }
     throw new Error(
       typeof data?.error === 'string' ? data.error : 'Could not look up the passkey',
     );

@@ -1,6 +1,7 @@
 import type { Mock } from 'vitest';
 
 import {
+  ChallengeExpiredError,
   conditionalMediationAvailable,
   fetchPasskeyChallenge,
   findAccountByPasskey,
@@ -180,6 +181,20 @@ describe('findAccountByPasskey', () => {
   it('answers null for a passkey it doesn’t recognise', async () => {
     fetchMock.mockResolvedValue(response(404, { error: 'Passkey not recognised' }));
     await expect(findAccountByPasskey('AQID', ASSERTION)).resolves.toBeNull();
+  });
+
+  it('says when accounts calls the challenge expired', async () => {
+    fetchMock.mockResolvedValue(response(400, { error: 'Challenge expired' }));
+    const error = await findAccountByPasskey('AQID', ASSERTION).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChallengeExpiredError);
+    expect(error).toMatchObject({ name: 'ChallengeExpiredError' });
+  });
+
+  it('an invalid challenge is a failure like any other', async () => {
+    fetchMock.mockResolvedValue(response(400, { error: 'Invalid challenge' }));
+    const error = await findAccountByPasskey('AQID', ASSERTION).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(ChallengeExpiredError);
+    expect(error).toMatchObject({ message: 'Invalid challenge' });
   });
 
   it('throws for anything else', async () => {
