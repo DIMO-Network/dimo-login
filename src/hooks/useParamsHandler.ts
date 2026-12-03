@@ -13,7 +13,6 @@ import { setEmailRequest, setForceEmail } from '../stores/AuthStateStore';
 import { normalizeEmailRequest } from '../utils/emailRequest';
 import { normalizeLoginHint, normalizeLoginPrompt } from '../utils/loginPrompt';
 import { parseBooleanParam } from '../utils/parseBooleanParam';
-import { connectedAppsEnabled } from '../utils/featureFlags';
 import { normalizeLanguage } from '../i18n/language';
 import { parseExpirationDate, getDefaultExpirationDate } from '../utils/dateUtils';
 import { DOCUMENT_EVENT_TYPES } from '../enums/documentEventTypes';
@@ -84,10 +83,8 @@ export const useParamsHandler = (DEFAULT_CONTEXT: AllParams) => {
   const specialSetters = {
     entryState: (value: unknown) => {
       if (typeof value !== 'string' || !(value in UiStates)) return;
-      // Dropped like any unknown state: a screen only a sign-in leads to, and
-      // the connected-apps page while its flag is off.
+      // Dropped like any unknown state: a screen only a sign-in leads to.
       if (SIGN_IN_ONLY_STATES.has(value as UiStates)) return;
-      if (value === UiStates.CONNECTED_APPS && !connectedAppsEnabled()) return;
       setUiState(value as UiStates);
       setEntryState(value as UiStates);
       setDevCredentialsState((prev) => ({

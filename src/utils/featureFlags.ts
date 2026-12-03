@@ -5,9 +5,6 @@
  */
 import type { UiStates } from '../enums/state';
 
-/** The connected-apps page (`entryState=CONNECTED_APPS`). */
-export const connectedAppsEnabled = () => process.env.REACT_APP_CONNECTED_APPS === 'true';
-
 /** The only environments cars and sharing may run in: anything else, unset included, is off. */
 const V2_CARS_ENVIRONMENTS = ['dev', 'development', 'local'];
 

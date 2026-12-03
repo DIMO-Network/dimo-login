@@ -81,25 +81,7 @@ describe('responseMode', () => {
 });
 
 describe('entryState=CONNECTED_APPS', () => {
-  const FLAG = 'REACT_APP_CONNECTED_APPS';
-  afterEach(() => {
-    delete process.env[FLAG];
-  });
-
-  it.each([undefined, 'false', '1', 'TRUE'])(
-    'is dropped as unknown with the flag %s',
-    (flag) => {
-      if (flag !== undefined) process.env[FLAG] = flag;
-      const { apply, state } = setup();
-      apply({ entryState: 'CONNECTED_APPS' });
-      expect(state().entryState).toBeUndefined();
-      expect(mockUi.setEntryState).not.toHaveBeenCalled();
-      expect(mockUi.setUiState).not.toHaveBeenCalled();
-    },
-  );
-
-  it('is accepted with the flag on', () => {
-    process.env[FLAG] = 'true';
+  it('is accepted', () => {
     const { apply, state } = setup();
     apply({ entryState: 'CONNECTED_APPS' });
     expect(state().entryState).toBe('CONNECTED_APPS');
