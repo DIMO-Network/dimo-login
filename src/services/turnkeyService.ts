@@ -51,6 +51,7 @@ import {
   sessionGeneration,
   setSessionStamper,
 } from './sessionStamper';
+import { sessionTokenEnd } from './sessionToken';
 import { Attachment, CloudEventAgreement } from '../types';
 import { withTimeout } from '../utils/withTimeout';
 import { ensureV2Session, sendCallsV2, type V2Call } from './v2/accountsV2';
@@ -279,44 +280,50 @@ export const createPasskey = async (
 };
 
 /**
- * Opens a Turnkey read-write session with one passkey stamp, the way
- * KernelSigner.passkeyToSession does (same activity, key and expiry), and
- * hands back its API-key stamper. The session's key lives in memory only.
- * Mirrors transactions src/KernelSigner.ts (0.4.1 and 0.5.0), passkeyToSession
- * :325-381: the fresh P-256 key (:328-330), the expiry as now + 75% of
- * `config.sessionTimeoutSeconds` (:331), the activity and its parameters
- * (:338-346) and the bundle decryption (:348-354); and it reads
- * `config.turnkeyApiBaseUrl` as the signer does. Check them on an SDK bump.
+ * Opens a Turnkey session with one passkey stamp (STAMP_LOGIN, Turnkey's
+ * current path; CREATE_READ_WRITE_SESSION_V2 is the legacy one): a fresh
+ * P-256 key pair becomes an expiring API key on the person's Turnkey user,
+ * and the stamper is an ApiKeyStamper over that pair itself, as a v2 code's
+ * 'otp_session' is. There is no bundle to decrypt. The key lives in memory
+ * only. The session ends at now + 75% of `config.sessionTimeoutSeconds`, as
+ * KernelSigner counts it, or when Turnkey's session token says, if sooner.
+ *
+ * Kept in step with transactions src/KernelSigner.ts passkeyToSession, which
+ * moves to STAMP_LOGIN in 0.7.1 (0.7.0 and earlier still make a legacy
+ * read-write session): the fresh key, the expiry as now + 75% of
+ * `config.sessionTimeoutSeconds`, and `config.turnkeyApiBaseUrl` read as the
+ * signer reads it. Check them on an SDK bump.
  */
 export const createPasskeySession = async (
   subOrganizationId: string,
 ): Promise<{ stamper: ApiKeyStamper; expiresAt: number }> => {
   const { config } = kernelSigner;
   const timestamp = Date.now();
-  const key = generateP256KeyPair();
-  const expiresAt = timestamp + parseInt(config.sessionTimeoutSeconds) * 0.75 * 1000;
+  const { privateKey, publicKey } = generateP256KeyPair();
+  const signerEnd = timestamp + parseInt(config.sessionTimeoutSeconds) * 0.75 * 1000;
 
   const turnkeyClient = new TurnkeyClient(
     { baseUrl: config.turnkeyApiBaseUrl },
     passkeyStamper,
   );
-  const sessionData = await turnkeyClient.createReadWriteSession({
+  const login = await turnkeyClient.stampLogin({
     organizationId: subOrganizationId,
-    type: 'ACTIVITY_TYPE_CREATE_READ_WRITE_SESSION_V2',
+    type: 'ACTIVITY_TYPE_STAMP_LOGIN',
     timestampMs: timestamp.toString(),
     parameters: {
-      targetPublicKey: key.publicKeyUncompressed,
+      // Compressed: the form the stamper signs with, and Turnkey keeps API keys in.
+      publicKey,
       expirationSeconds: config.sessionTimeoutSeconds,
+      invalidateExisting: false,
     },
   });
-  const credentialBundle =
-    sessionData.activity.result.createReadWriteSessionResultV2?.credentialBundle;
-  if (!credentialBundle) {
-    throw new Error('Turnkey returned no session credential');
+  const session = login.activity.result?.stampLoginResult?.session;
+  if (!session) {
+    throw new Error('Turnkey returned no session');
   }
   return {
-    stamper: getApiKeyStamper({ credentialBundle, embeddedKey: key.privateKey }),
-    expiresAt,
+    stamper: getKeyPairStamper({ privateKey, publicKey }),
+    expiresAt: Math.min(signerEnd, sessionTokenEnd(session) ?? signerEnd),
   };
 };
 

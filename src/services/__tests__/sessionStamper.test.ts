@@ -9,6 +9,10 @@ const turnkey = vi.hoisted(() => {
   const state = {
     webauthnStamps: 0,
     activities: [] as unknown[],
+    /** The Turnkey client methods called, in order. */
+    calls: [] as string[],
+    /** STAMP_LOGIN's result; a session token by default (see beforeEach). */
+    loginResult: undefined as unknown,
     stampGate: undefined as Promise<void> | undefined,
     openGate: undefined as Promise<void> | undefined,
     failNextOpen: false,
@@ -71,6 +75,7 @@ vi.mock('@turnkey/http', () => ({
       public stamper: { stamp: (payload: string) => Promise<unknown> },
     ) {}
     async createReadWriteSession(activity: unknown) {
+      turnkey.state.calls.push('createReadWriteSession');
       turnkey.state.activities.push(activity);
       await this.stamper.stamp('payload');
       return {
@@ -79,10 +84,17 @@ vi.mock('@turnkey/http', () => ({
         },
       };
     }
+    async stampLogin(activity: unknown) {
+      turnkey.state.calls.push('stampLogin');
+      turnkey.state.activities.push(activity);
+      await this.stamper.stamp('payload');
+      return { activity: { result: turnkey.state.loginResult } };
+    }
   },
 }));
 vi.mock('@turnkey/crypto', () => ({
   generateP256KeyPair: () => ({
+    publicKey: 'ephemeral-pub-compressed',
     publicKeyUncompressed: 'ephemeral-pub',
     privateKey: 'ephemeral-priv',
   }),
@@ -115,9 +127,27 @@ import { logout } from '../../utils/authUtils';
 
 const SUB = 'sub-alice';
 
+/** Turnkey's session token from STAMP_LOGIN, ending at `exp` (seconds). */
+const sessionToken = (exp: number) =>
+  `${btoa(JSON.stringify({ alg: 'ES256' }))}.${btoa(
+    JSON.stringify({
+      exp,
+      public_key: 'ephemeral-pub-compressed',
+      session_type: 'SESSION_TYPE_READ_WRITE',
+      user_id: 'user-1',
+      organization_id: SUB,
+    }),
+  )}.sig`;
+/** A STAMP_LOGIN session that outlasts the signer's count (75% of 900 s). */
+const fullSession = () => ({
+  stampLoginResult: { session: sessionToken(Math.floor(Date.now() / 1000) + 900) },
+});
+
 beforeEach(() => {
   turnkey.state.webauthnStamps = 0;
   turnkey.state.activities = [];
+  turnkey.state.calls = [];
+  turnkey.state.loginResult = fullSession();
   turnkey.state.stampGate = undefined;
   turnkey.state.openGate = undefined;
   turnkey.state.failNextOpen = false;
@@ -151,27 +181,65 @@ describe('with ACCOUNTS_V2_SENDS on', () => {
     expect(expiresAt).toBeLessThan(Date.now() + 675_000 + 1);
   });
 
-  it('asks Turnkey for the same activity KernelSigner does', async () => {
+  it('logs in with one passkey stamp (STAMP_LOGIN) for the fresh compressed key, never a legacy read-write session', async () => {
     await createPasskeySession(SUB);
 
+    expect(turnkey.state.calls).toEqual(['stampLogin']);
+    expect(turnkey.state.webauthnStamps).toBe(1);
     expect(turnkey.state.activities).toEqual([
       {
         organizationId: SUB,
-        type: 'ACTIVITY_TYPE_CREATE_READ_WRITE_SESSION_V2',
+        type: 'ACTIVITY_TYPE_STAMP_LOGIN',
         timestampMs: expect.stringMatching(/^\d+$/),
-        parameters: { targetPublicKey: 'ephemeral-pub', expirationSeconds: '900' },
+        parameters: {
+          publicKey: 'ephemeral-pub-compressed',
+          expirationSeconds: '900',
+          invalidateExisting: false,
+        },
       },
     ]);
   });
 
-  it('decrypts the bundle with the fresh key into the stamper', async () => {
+  it('stamps with the fresh key pair itself: no bundle to decrypt', async () => {
     const { stamper } = await createPasskeySession(SUB);
 
     expect(stamper).toBeInstanceOf(ApiKeyStamper);
     expect((stamper as unknown as { keys: unknown }).keys).toEqual({
-      apiPublicKey: '010203',
-      apiPrivateKey: 'session-key(bundle,ephemeral-priv)',
+      apiPublicKey: 'ephemeral-pub-compressed',
+      apiPrivateKey: 'ephemeral-priv',
     });
+  });
+
+  it('ends when the signer counts it ending (75% of the session), as before', async () => {
+    const before = Date.now();
+    const { expiresAt } = await createPasskeySession(SUB);
+
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 675_000);
+    expect(expiresAt).toBeLessThan(Date.now() + 675_000 + 1);
+  });
+
+  it('ends when its session token does, if that comes first', async () => {
+    const exp = Math.floor(Date.now() / 1000) + 300;
+    turnkey.state.loginResult = { stampLoginResult: { session: sessionToken(exp) } };
+
+    const { expiresAt } = await createPasskeySession(SUB);
+
+    expect(expiresAt).toBe(exp * 1000);
+  });
+
+  it.each([
+    ['no result', undefined],
+    ['no session', { stampLoginResult: {} }],
+    ['an empty session', { stampLoginResult: { session: '' } }],
+  ])('throws on %s, and opens nothing', async (_, result) => {
+    turnkey.state.loginResult = result;
+
+    await expect(createPasskeySession(SUB)).rejects.toThrow(
+      'Turnkey returned no session',
+    );
+    await expect(initializePasskey(SUB)).rejects.toThrow();
+    expect(kernel().openedWith).toEqual([]);
+    expect(getSessionStamper()).toBeNull();
   });
 
   it('stores nothing: no key material reaches web storage', async () => {

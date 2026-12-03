@@ -82,11 +82,17 @@ vi.mock('@turnkey/http', () => ({
       public config: unknown,
       public stamper: { stamp: (payload: string) => Promise<unknown> },
     ) {}
-    async createReadWriteSession() {
+    // A passkey sign-in's session (STAMP_LOGIN): its token outlasts the signer's count.
+    async stampLogin() {
       await this.stamper.stamp('payload');
+      const claims = { exp: Math.floor(Date.now() / 1000) + 900 };
       return {
         activity: {
-          result: { createReadWriteSessionResultV2: { credentialBundle: 'bundle' } },
+          result: {
+            stampLoginResult: {
+              session: `${btoa('{}')}.${btoa(JSON.stringify(claims))}.sig`,
+            },
+          },
         },
       };
     }

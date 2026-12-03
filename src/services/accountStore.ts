@@ -129,6 +129,8 @@ export const walletSessionEnd = (
   signerEnd: number,
 ): number => {
   if (session.sessionType !== 'otp_session') return signerEnd;
+  // sessionToken.ts reads the same for the wallet chunk; inline here, it costs
+  // the first screen less.
   try {
     const { exp } = jwtDecode(session.session);
     return typeof exp === 'number' ? Math.min(signerEnd, exp * 1000) : signerEnd;
