@@ -209,6 +209,9 @@ const en = {
   'otp.resent': 'A new code is on its way.',
   'otp.error.send': 'Couldn’t send a code. Try again.',
   'otp.error.verify': 'That code didn’t work. Check it and try again.',
+  'otp.error.passkey_unknown':
+    'That passkey isn’t one we know. Use the code we sent instead.',
+  'otp.error.passkey': 'Couldn’t use your passkey. Try again, or use the code we sent.',
   'signup.code_title': 'Check your email',
   'signup.code_body':
     'We sent a 6-digit code to {{email}}. Enter it to create your account.',

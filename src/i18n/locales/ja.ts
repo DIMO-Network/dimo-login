@@ -197,6 +197,10 @@ const ja: LocaleResources = {
   'otp.resent': '新しいコードを送信しました。',
   'otp.error.send': 'コードを送信できませんでした。もう一度お試しください。',
   'otp.error.verify': 'コードが正しくありません。確認して、もう一度お試しください。',
+  'otp.error.passkey_unknown':
+    'そのパスキーは登録されていません。送信したコードを使ってください。',
+  'otp.error.passkey':
+    'パスキーを使用できませんでした。もう一度お試しいただくか、送信したコードを使ってください。',
   'signup.code_title': 'メールをご確認ください',
   'signup.code_body':
     '{{email}} に6桁のコードを送信しました。コードを入力してアカウントを作成してください。',

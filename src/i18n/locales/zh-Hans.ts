@@ -181,6 +181,8 @@ const zhHans: LocaleResources = {
   'otp.resent': '新的验证码已发出。',
   'otp.error.send': '无法发送验证码。请重试。',
   'otp.error.verify': '该验证码无效。请检查后重试。',
+  'otp.error.passkey_unknown': '无法识别该通行密钥。请使用我们发送的验证码。',
+  'otp.error.passkey': '无法使用你的通行密钥。请重试，或使用我们发送的验证码。',
   'signup.code_title': '查看你的邮箱',
   'signup.code_body': '我们已向{{email}}发送了6位验证码。输入验证码即可创建账号。',
   'signup.error.code': '该验证码无效。请检查后重试，或重新发送验证码。',

@@ -28,8 +28,9 @@ const sameEmail = (a: string, b: string) =>
  * prompt inside the click (Safari opens it only then).
  *
  * With `email` (the code screen's account), only a passkey for that email
- * signs in; another account's says so and nothing changes. `onSubmit` hears
- * the account's email when a passkey names it.
+ * signs in; another account's says so and nothing changes, and its errors
+ * point at the code rather than at entering an email. `onSubmit` hears the
+ * account's email when a passkey names it.
  *
  * `continueWith` is the lookup-and-continue step on its own, for an assertion
  * made elsewhere (the email field's passkey autofill): true when it signed in.
@@ -50,6 +51,10 @@ export const usePasskeySignIn = ({
   // One attempt at a time, a double click included.
   const attempt = useRef(false);
   const passkeyChallenge = usePasskeyChallenge(active);
+  const unknownPasskey = () =>
+    message(email ? 'otp.error.passkey_unknown' : 'signin.error.passkey_unknown');
+  const failedPasskey = () =>
+    message(email ? 'otp.error.passkey' : 'signin.error.passkey');
 
   const continueWith = async (
     lookup: PasskeyLookup,
@@ -61,7 +66,7 @@ export const usePasskeySignIn = ({
     try {
       const account = await lookup.findAccountByPasskey(challenge, assertion);
       if (!account) {
-        setError(message('signin.error.passkey_unknown'));
+        setError(unknownPasskey());
         return false;
       }
       if (email && !sameEmail(account.email, email)) {
@@ -78,7 +83,7 @@ export const usePasskeySignIn = ({
       return true;
     } catch (err) {
       captureException(err);
-      setError(message('signin.error.passkey'));
+      setError(failedPasskey());
       return false;
     } finally {
       setLoadingState(false);
@@ -110,7 +115,7 @@ export const usePasskeySignIn = ({
       const closed = prompting && isPromptClosed(err);
       if (closed && ready) return;
       if (!closed) captureException(err);
-      setError(message('signin.error.passkey'));
+      setError(failedPasskey());
     } finally {
       attempt.current = false;
       setLoadingState(false);

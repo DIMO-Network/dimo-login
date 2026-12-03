@@ -459,15 +459,32 @@ describe('"Use a passkey instead" for a moved account (REACT_APP_PASSKEY_FIRST)'
     },
   );
 
-  it('says the passkey has no account it can find', async () => {
+  // The person is on the code screen already: the copy points at the code,
+  // never at entering an email.
+  it('says the passkey isn’t one it knows, and points at the code', async () => {
     vi.mocked(findAccountByPasskey).mockResolvedValue(null);
     await renderMoved();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /We couldn.t find an account for that passkey/,
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'That passkey isn’t one we know. Use the code we sent instead.',
     );
+    expect(alert).not.toHaveTextContent(/email/i);
     expect(mockSetUiState).not.toHaveBeenCalled();
+  });
+
+  it('says the passkey couldn’t be used, and points at the code', async () => {
+    vi.mocked(findAccountByPasskey).mockRejectedValue(new Error('Internal error'));
+    await renderMoved();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Couldn’t use your passkey. Try again, or use the code we sent.',
+    );
+    expect(alert).not.toHaveTextContent(/email/i);
   });
 });

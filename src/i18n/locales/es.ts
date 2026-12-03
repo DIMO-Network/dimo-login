@@ -219,6 +219,10 @@ const es: PluralLocaleResources = {
   'otp.resent': 'Te enviamos un código nuevo.',
   'otp.error.send': 'No se pudo enviar el código. Inténtalo de nuevo.',
   'otp.error.verify': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
+  'otp.error.passkey_unknown':
+    'No reconocemos esa clave de acceso. Usa el código que te enviamos.',
+  'otp.error.passkey':
+    'No se pudo usar tu clave de acceso. Inténtalo de nuevo o usa el código que te enviamos.',
   'signup.code_title': 'Revisa tu correo',
   'signup.code_body':
     'Enviamos un código de 6 dígitos a {{email}}. Ingrésalo para crear tu cuenta.',
