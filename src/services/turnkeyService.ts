@@ -42,7 +42,6 @@ import {
   generateP256KeyPair,
   getPublicKey,
 } from '@turnkey/crypto';
-import { accountsV2SendsEnabled } from '../utils/featureFlags';
 import {
   clearSessionStamper,
   getPasskeySessionSub,
@@ -91,9 +90,8 @@ let passkeyRefresh: Promise<void> | null = null;
 /**
  * KernelSigner that keeps the session stamper in step with the session it holds:
  * any API-key session it opens (email code, resume, or a passkey sign-in made
- * one) is the current stamper, and a reset drops it. A flagged passkey session
- * that has lapsed is reopened with one passkey prompt at the next use, as the
- * unflagged signer does through its kept passkey client.
+ * one) is the current stamper, and a reset drops it. A passkey sign-in's
+ * session that has lapsed is reopened with one passkey prompt at the next use.
  *
  * Coupled to KernelSigner internals (transactions src/KernelSigner.ts, the same
  * in 0.4.1 and 0.5.0, one line lower in 0.6.0); check these lines on every SDK
@@ -111,10 +109,10 @@ let passkeyRefresh: Promise<void> | null = null;
  * - resetClient (:159-181) clears those fields and every client;
  * - hasActiveSession (:187-200) reads `apiSessionClient.expires` and, with
  *   useWalletSession, `passkeySessionClient.expires` and `passkeyClient.valid`
- *   (:116-127), which a flagged passkey session never sets.
+ *   (:116-127), which the login's passkey sessions never set.
  */
 class SessionKernelSigner extends KernelSigner {
-  /** `passkeySub` marks a session a flagged passkey sign-in opened. */
+  /** `passkeySub` marks a session a passkey sign-in opened. */
   async openSessionWithApiStamper(
     subOrganizationId: string,
     apiStamper: ApiKeyStamper,
@@ -328,16 +326,11 @@ export const createPasskeySession = async (
 };
 
 /**
- * Signs in with the passkey. Returns when the session ends (ms). With
- * ACCOUNTS_V2_SENDS on, the session is an API-key one (createPasskeySession)
- * the wallet signer opens with, so the v2 sends can use its stamper; off, the
- * wallet signer opens its own passkey session.
+ * Signs in with the passkey. Returns when the session ends (ms). The session
+ * is an API-key one (createPasskeySession) the wallet signer opens with, so
+ * the v2 sends can use its stamper.
  */
 export const initializePasskey = async (subOrganizationId: string): Promise<number> => {
-  if (!accountsV2SendsEnabled()) {
-    await kernelSigner.passkeyToSession(subOrganizationId, passkeyStamper);
-    return kernelSigner.passkeySessionClient.expires;
-  }
   const generation = sessionGeneration();
   const { stamper, expiresAt } = await createPasskeySession(subOrganizationId);
   if (generation !== sessionGeneration()) {
@@ -353,14 +346,12 @@ export const initializePasskey = async (subOrganizationId: string): Promise<numb
 };
 
 /**
- * With ACCOUNTS_V2_SENDS on: whether the account's passkey session has less
- * than SEND_MARGIN_MS left. validateSession then renews it (initializePasskey,
+ * Whether the account's passkey session has less than SEND_MARGIN_MS left. validateSession then renews it (initializePasskey,
  * one prompt), so neither stack sends on a session that can end midway: the
  * wallet signer reads its client again for the receipt, and a lapse there
  * prompts for a passkey after the operation was sent.
  */
 export const passkeySessionEndsSoon = (subOrganizationId: string): boolean =>
-  accountsV2SendsEnabled() &&
   getPasskeySessionSub() === subOrganizationId &&
   (getSessionStamperExpiry() ?? 0) - Date.now() < SEND_MARGIN_MS;
 
@@ -523,12 +514,11 @@ const reportUserOperation = (error: unknown) => {
 };
 
 /**
- * Sends the calls through accounts v2 when it can serve the signed-in account
- * (ACCOUNTS_V2_SENDS), then runs `finish` on the transaction hash and returns
- * what it gives. Null when v2 can't: nothing was sent, and the caller sends
- * through the wallet signer as before. With the flag on, the calls are built
- * first, so a malformed request fails before any sign-in or claim; off, they
- * aren't built at all.
+ * Sends the calls through accounts v2 when it can serve the signed-in account,
+ * then runs `finish` on the transaction hash and returns what it gives. Null
+ * when v2 can't: nothing was sent, and the caller sends through the wallet
+ * signer as before. The calls are built first, so a malformed request fails
+ * before any sign-in or claim.
  * Once sendCallsV2 has started, its errors propagate and nothing is sent
  * again, through v2 or the wallet signer: after a UserOperationUnknownError or
  * UserOperationPendingError the operation may still land. The send and
@@ -540,7 +530,7 @@ const sendThroughV2 = async <T>(
   buildCalls: () => V2Call[],
   finish: (transactionHash: Hex) => Promise<T>,
 ): Promise<T | null> => {
-  const calls = accountsV2SendsEnabled() ? buildCalls() : [];
+  const calls = buildCalls();
   const v2 = await ensureV2Session({
     // The account the wallet signer has a session for. Empty only without a
     // session, which ensureV2Session turns down.
@@ -550,11 +540,9 @@ const sendThroughV2 = async <T>(
   });
   if (v2.kind === 'unavailable') {
     // Sentry keeps it as a console breadcrumb; it is no error of its own.
-    if (v2.reason !== 'flag_off') {
-      console.info(
-        `Sent through the wallet signer: accounts v2 unavailable (${v2.reason})`,
-      );
-    }
+    console.info(
+      `Sent through the wallet signer: accounts v2 unavailable (${v2.reason})`,
+    );
     return null;
   }
   let sent: { userOpHash: Hex; provider: string } | undefined;

@@ -8,28 +8,18 @@ import type { UiStates } from '../enums/state';
 /** The connected-apps page (`entryState=CONNECTED_APPS`). */
 export const connectedAppsEnabled = () => process.env.REACT_APP_CONNECTED_APPS === 'true';
 
-/**
- * Sending transactions through the accounts v2 API (ACCOUNTS_V2_SENDS). On, a
- * passkey sign-in opens its Turnkey session as an API-key session (one
- * passkey prompt, as today), so one session stamper serves both the wallet
- * signer and the v2 sends. Off, the wallet signer opens its own passkey session.
- */
-export const accountsV2SendsEnabled = () =>
-  process.env.REACT_APP_ACCOUNTS_V2_SENDS === 'true';
-
 /** The only environments cars and sharing may run in: anything else, unset included, is off. */
 const V2_CARS_ENVIRONMENTS = ['dev', 'development', 'local'];
 
 /**
  * Cars and sharing on the org host (accounts v2, phase 1): the person's own
  * repository, cars as did:dimo DIDs, and share requests from an app DID. Dev
- * only, failing closed: it needs v2 sessions, REACT_APP_ORG_HOST_URL and a
+ * only, failing closed: it needs REACT_APP_ORG_HOST_URL and a
  * REACT_APP_ENVIRONMENT in V2_CARS_ENVIRONMENTS, since an app DID's redirect
  * URIs aren't checked until phase 3.
  */
 export const v2CarsEnabled = () =>
   process.env.REACT_APP_V2_CARS === 'true' &&
-  accountsV2SendsEnabled() &&
   V2_CARS_ENVIRONMENTS.includes(process.env.REACT_APP_ENVIRONMENT ?? '') &&
   !!process.env.REACT_APP_ORG_HOST_URL?.trim();
 

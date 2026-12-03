@@ -2,7 +2,6 @@ import { v2CarsEnabled, v2ShareRequest } from '../featureFlags';
 
 const ON = {
   REACT_APP_V2_CARS: 'true',
-  REACT_APP_ACCOUNTS_V2_SENDS: 'true',
   REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_ORG_HOST_URL: 'https://org-host.const1.dimo.xyz',
 };
@@ -36,11 +35,6 @@ describe('v2CarsEnabled', () => {
   it.each([undefined, '', '  '])('is off without the org host URL (%j)', (url) => {
     if (url === undefined) delete process.env.REACT_APP_ORG_HOST_URL;
     else process.env.REACT_APP_ORG_HOST_URL = url;
-    expect(v2CarsEnabled()).toBe(false);
-  });
-
-  it('is off without v2 sessions', () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'false';
     expect(v2CarsEnabled()).toBe(false);
   });
 

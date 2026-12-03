@@ -59,7 +59,7 @@ const wallet = vi.hoisted(() => {
       return { account: sub, expires: Date.now() + SESSION_MS };
     }
 
-    /** ACCOUNTS_V2_SENDS on: a passkey sign-in opens an API-key session instead. */
+    /** A passkey sign-in that opens an API-key session, as the login's does. */
     passkeyAsApiSession = false;
     /** The expiry the last passkey sign-in opened, as initializePasskey returns it. */
     lastPasskeyExpiry = 0;
@@ -327,7 +327,7 @@ describe('every sign-in starts from a clean wallet signer', () => {
   });
 });
 
-describe('the stored wallet session after a passkey sign-in with ACCOUNTS_V2_SENDS on', () => {
+describe('the stored wallet session after a passkey sign-in', () => {
   const stored = () =>
     JSON.parse(localStorage.getItem('turnkey_session_sub-alice') ?? 'null');
 
@@ -503,7 +503,6 @@ describe('a v1 code sign-in', () => {
 });
 
 describe('the offers after a moved account’s code sign-in', () => {
-  const FLAGS = ['REACT_APP_ACCOUNTS_V2_SENDS'] as const;
   /** accounts v2's code login for Bob, with what it says of his passkeys. */
   const answers = (passkeys: Record<string, unknown>) =>
     vi.stubGlobal('fetch', v2CodeAnswers(passkeys));
@@ -537,7 +536,6 @@ describe('the offers after a moved account’s code sign-in', () => {
     vi.mocked(accountPhone).mockResolvedValue(null);
   });
   afterEach(() => {
-    FLAGS.forEach((flag) => delete process.env[flag]);
     Reflect.deleteProperty(window, 'PublicKeyCredential');
     vi.unstubAllGlobals();
   });
@@ -552,6 +550,8 @@ describe('the offers after a moved account’s code sign-in', () => {
   });
 
   it('offers none when accounts doesn’t say (an older accounts)', async () => {
+    // A phone on the account already: no phone offer either.
+    vi.mocked(accountPhone).mockResolvedValue('+15551234567');
     answers({});
     await signInMoved();
     expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
@@ -559,7 +559,6 @@ describe('the offers after a moved account’s code sign-in', () => {
   });
 
   it('with the passkey offer shown, doesn’t offer a phone', async () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     answers({ hasPasskey: false, credentialIds: [] });
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PASSKEY_OFFER);
@@ -568,7 +567,6 @@ describe('the offers after a moved account’s code sign-in', () => {
   });
 
   it('without a passkey offer, still offers a phone', async () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     answers({});
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PHONE_ADD);

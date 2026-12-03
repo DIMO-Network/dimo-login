@@ -33,7 +33,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAccountPhone.mockResolvedValue(null);
   mockSnoozed.mockReturnValue(false);
-  process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
   render(<Probe />);
 });
 afterEach(() => {
@@ -58,15 +57,6 @@ it('not within 30 days of "Not now", and without reading Turnkey', async () => {
   expect(mockSnoozed).toHaveBeenCalledWith('sub-1');
   expect(mockAccountPhone).not.toHaveBeenCalled();
 });
-
-it.each(['REACT_APP_ACCOUNTS_V2_SENDS'])(
-  'never with %s off, and nothing is read',
-  async (flag) => {
-    delete process.env[flag];
-    await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
-    expect(mockAccountPhone).not.toHaveBeenCalled();
-  },
-);
 
 it('a read that fails or hangs goes on without the offer', async () => {
   mockAccountPhone.mockRejectedValue(new Error('no session'));

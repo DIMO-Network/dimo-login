@@ -200,7 +200,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  delete process.env.REACT_APP_ACCOUNTS_V2_SENDS;
 });
 
 describe('a passkey session near its end', () => {
@@ -213,11 +212,7 @@ describe('a passkey session near its end', () => {
     return expiresAt;
   };
 
-  describe('with ACCOUNTS_V2_SENDS on', () => {
-    beforeEach(() => {
-      process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
-    });
-
+  describe('as an API-key session', () => {
     it('is renewed with one passkey prompt when less than 180 s is left', async () => {
       await signInByPasskey(100_000);
       expect(wallet.state.webauthnStamps).toBe(1);
@@ -245,20 +240,7 @@ describe('a passkey session near its end', () => {
     });
   });
 
-  it('is left as it is with ACCOUNTS_V2_SENDS off', async () => {
-    await signInByPasskey(100_000);
-    const kernel = wallet.state.kernel!;
-    expect(kernel.passkeyToSession).toHaveBeenCalledTimes(1);
-
-    expect(await validate()).toBe(true);
-
-    expect(kernel.passkeyToSession).toHaveBeenCalledTimes(1);
-    expect(wallet.state.webauthnStamps).toBe(0);
-    expect(wallet.state.opens).toEqual([]);
-  });
-
-  it('from an email code is left as it is with ACCOUNTS_V2_SENDS on', async () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
+  it('from an email code is left as it is', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-27T12:00:00Z') });
     await getKernelSigner().openSessionWithApiStamper(
       SUB,

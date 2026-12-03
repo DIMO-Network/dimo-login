@@ -72,7 +72,6 @@ import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
 import { ensureV2Session, sendCallsV2, v2Config, type V2Ready } from '../accountsV2';
 
 const ENV = {
-  REACT_APP_ACCOUNTS_V2_SENDS: 'true',
   REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_DIMO_ACCOUNTS_URL: 'https://accounts.dev.dimo.org/api',
   REACT_APP_DAUTH_URL: 'https://dauth.dev.dimo.zone',
@@ -210,17 +209,6 @@ describe('v2Config', () => {
 });
 
 describe('ensureV2Session', () => {
-  it('is flag_off with ACCOUNTS_V2_SENDS off, and calls nothing', async () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'false';
-
-    expect(await ensureV2Session(JUN)).toEqual({
-      kind: 'unavailable',
-      reason: 'flag_off',
-    });
-    sdkCalls().forEach((call) => expect(call).not.toHaveBeenCalled());
-    expect(turnkey.clients).toEqual([]);
-  });
-
   it.each(REQUIRED_ENV)('is config_missing without %s', async (name) => {
     delete process.env[name];
 
@@ -955,9 +943,12 @@ describe('sendCallsV2', () => {
     vi.stubGlobal('fetch', fetch);
     let inFlight: Promise<Response> | undefined;
     vi.mocked(sendUserOperation).mockImplementation(async (cfg) => {
-      inFlight = cfg.fetchImpl!('https://accounts.dev.dimo.org/api/v2/bundler/80002/alchemy', {
-        method: 'POST',
-      });
+      inFlight = cfg.fetchImpl!(
+        'https://accounts.dev.dimo.org/api/v2/bundler/80002/alchemy',
+        {
+          method: 'POST',
+        },
+      );
       return new Promise(() => {});
     });
     const stop = new AbortController();

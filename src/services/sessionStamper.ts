@@ -1,7 +1,7 @@
 /**
  * The current Turnkey session's API-key stamper, kept in module memory only:
  * never written to localStorage, sessionStorage or IndexedDB. An email-code
- * sign-in and a passkey sign-in (with ACCOUNTS_V2_SENDS on) both end up here,
+ * sign-in and a passkey sign-in both end up here,
  * so the accounts v2 send path signs with the one session the wallet signer
  * uses. It stays out of turnkeyService so the main bundle (logout) can clear it
  * without loading the wallet stack.
@@ -10,8 +10,8 @@ import type { ApiKeyStamper } from '@turnkey/api-key-stamper';
 
 /**
  * A v2 send takes up to 30 s and its receipt wait up to 120 s, so a session
- * (dauth and Turnkey both) with less than this left isn't used for one; with
- * ACCOUNTS_V2_SENDS on, validateSession renews a passkey session that has less.
+ * (dauth and Turnkey both) with less than this left isn't used for one;
+ * validateSession renews a passkey session that has less.
  */
 export const SEND_MARGIN_MS = 180_000;
 

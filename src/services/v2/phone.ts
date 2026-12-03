@@ -79,7 +79,7 @@ export const sendPhoneCode = (user: V2User, phone: string) =>
  *   never kept;
  * - 'session': the key savePhone stamps with (the session stamper's), should
  *   UPDATE_USER_PHONE_NUMBER turn out to want the token's key to be the
- *   stamper's. A passkey sign-in's session (ACCOUNTS_V2_SENDS) is an API key
+ *   stamper's. A passkey sign-in's session is an API key
  *   too, so it serves either way.
  * Switching is this one constant.
  */

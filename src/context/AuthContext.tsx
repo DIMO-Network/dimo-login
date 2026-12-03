@@ -363,7 +363,7 @@ export const AuthProvider = ({
     if (signer.subOrganizationId !== subOrganizationId) {
       signer.resetClient();
     }
-    // A passkey session near its end (ACCOUNTS_V2_SENDS) is renewed below, now,
+    // A passkey session near its end is renewed below, now,
     // rather than by a prompt once a transaction is under way.
     if (
       signer.hasActiveSession() &&

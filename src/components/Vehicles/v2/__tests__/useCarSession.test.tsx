@@ -153,7 +153,6 @@ const ALICE: UserObject = {
   emailVerified: true,
 };
 const ENV = {
-  REACT_APP_ACCOUNTS_V2_SENDS: 'true',
   REACT_APP_DIMO_ACCOUNTS_URL: 'https://accounts.dev.dimo.org/api',
   REACT_APP_DAUTH_URL: 'https://dauth.dev.dimo.zone',
   REACT_APP_DID_DIRECTORY_URL: 'https://did.dev.dimo.zone',

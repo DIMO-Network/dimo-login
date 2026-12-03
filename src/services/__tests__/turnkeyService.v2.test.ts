@@ -1,6 +1,6 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 /**
- * The send wrappers with ACCOUNTS_V2_SENDS. Each sends through accounts v2
+ * The send wrappers. Each sends through accounts v2
  * when it can serve the signed-in account, and through the wallet signer
  * (KernelSigner) only when v2 is unavailable, before anything was sent. The
  * real turnkeyService runs over a stand-in KernelSigner that holds the
@@ -455,12 +455,6 @@ const wrappers: Wrapper[] = [
   },
 ];
 
-const builders = () => [
-  sdk.vehiclePermissionsCalls,
-  sdk.vehiclePermissionsBulkCalls,
-  sdk.accountPermissionsCalls,
-];
-
 beforeEach(() => {
   process.env.REACT_APP_ENVIRONMENT = 'dev';
   createKernelSigner('0xc', 'https://app.example', 'https://app.example/callback');
@@ -492,7 +486,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   clearSessionStamper();
-  delete process.env.REACT_APP_ACCOUNTS_V2_SENDS;
   delete process.env.REACT_APP_ENVIRONMENT;
   Object.keys(V2_ENV).forEach((key) => delete process.env[key]);
   vi.restoreAllMocks();
@@ -508,7 +501,6 @@ it('targets the dev contracts, as the signer does, not the SDK default', () => {
 describe.each(wrappers)('$name', (wrapper) => {
   describe('with accounts v2 ready', () => {
     beforeEach(() => {
-      process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
       vi.mocked(ensureV2Session).mockResolvedValue(READY);
     });
 
@@ -666,7 +658,6 @@ describe.each(wrappers)('$name', (wrapper) => {
   });
 
   it('sends through the wallet signer, as today, when accounts v2 is unavailable', async () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     vi.mocked(ensureV2Session).mockResolvedValue({
       kind: 'unavailable',
       reason: 'v2_down',
@@ -686,7 +677,6 @@ describe.each(wrappers)('$name', (wrapper) => {
   });
 
   it('sends through the wallet signer in the Turnkey session’s last 180 s', async () => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     Object.assign(process.env, V2_ENV);
     setSessionStamper(
       { stamp: vi.fn() } as unknown as ApiKeyStamper,
@@ -703,18 +693,19 @@ describe.each(wrappers)('$name', (wrapper) => {
     expect(sendCallsV2).not.toHaveBeenCalled();
   });
 
-  it('sends as today with the flag off: only ensureV2Session is asked', async () => {
+  it('sends through the wallet signer, saying why, when accounts v2 isn’t configured', async () => {
     expect(await wrapper.send()).toEqual(wrapper.v1Result);
 
     expect(ensureV2Session).toHaveBeenCalledTimes(1);
     await expect(vi.mocked(ensureV2Session).mock.results[0].value).resolves.toEqual({
       kind: 'unavailable',
-      reason: 'flag_off',
+      reason: 'config_missing',
     });
     expect(sendCallsV2).not.toHaveBeenCalled();
-    builders().forEach((builder) => expect(builder).not.toHaveBeenCalled());
     expect(kernel().publicClient.waitForTransactionReceipt).not.toHaveBeenCalled();
-    expect(console.info).not.toHaveBeenCalled();
+    expect(console.info).toHaveBeenCalledWith(
+      expect.stringContaining('(config_missing)'),
+    );
     expect(wrapper.v1()).toHaveBeenCalledTimes(1);
     expect(wrapper.v1()).toHaveBeenCalledWith(...wrapper.v1Args);
   });
@@ -722,7 +713,6 @@ describe.each(wrappers)('$name', (wrapper) => {
 
 describe('a receipt after a v2 send', () => {
   beforeEach(() => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     vi.mocked(ensureV2Session).mockResolvedValue(READY);
   });
 
@@ -790,9 +780,8 @@ describe('a receipt after a v2 send', () => {
   });
 });
 
-describe('a malformed request with ACCOUNTS_V2_SENDS on', () => {
+describe('a malformed request', () => {
   beforeEach(() => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     vi.mocked(ensureV2Session).mockResolvedValue(READY);
   });
 
@@ -862,12 +851,15 @@ describe('AdvancedTransaction', () => {
       Object.entries(message).map(([key, value]) => [key, typeof value]),
     );
 
-  it('posts a transactionResponse with the same keys and types with the flag on and off', async () => {
-    const off = approve();
+  it('posts a transactionResponse with the same keys and types from v2 as from the wallet signer', async () => {
+    vi.mocked(ensureV2Session).mockResolvedValue({
+      kind: 'unavailable',
+      reason: 'v2_down',
+    });
+    const v1 = approve();
     const before = await posted();
-    off.unmount();
+    v1.unmount();
 
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     vi.mocked(ensureV2Session).mockResolvedValue(READY);
     approve();
     const after = await posted();
@@ -898,7 +890,6 @@ describe('AdvancedTransaction', () => {
         flush: () => Promise.resolve(true),
       }),
     });
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
     vi.mocked(ensureV2Session).mockResolvedValue(READY);
     const error = new UserOperationUnknownError(
       OP_HASH,

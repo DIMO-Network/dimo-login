@@ -156,17 +156,9 @@ beforeEach(() => {
   clearSessionStamper();
   createKernelSigner('0xc', 'https://app.example', 'https://app.example/cb');
 });
-afterEach(() => {
-  delete process.env.REACT_APP_ACCOUNTS_V2_SENDS;
-});
-
 const kernel = () => turnkey.state.kernel!;
 
-describe('with ACCOUNTS_V2_SENDS on', () => {
-  beforeEach(() => {
-    process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
-  });
-
+describe('a passkey sign-in', () => {
   it('signs in by passkey with one WebAuthn stamp and keeps the session stamper', async () => {
     const before = Date.now();
     const expiresAt = await initializePasskey(SUB);
@@ -250,23 +242,6 @@ describe('with ACCOUNTS_V2_SENDS on', () => {
   });
 });
 
-describe('with ACCOUNTS_V2_SENDS off', () => {
-  it('leaves the signer to open its own passkey session', async () => {
-    kernel().passkeyToSession.mockImplementation(async () => {
-      kernel().passkeySessionClient = { expires: 4242 };
-    });
-
-    const expiresAt = await initializePasskey(SUB);
-
-    expect(kernel().passkeyToSession).toHaveBeenCalledTimes(1);
-    expect(kernel().passkeyToSession.mock.calls[0][0]).toBe(SUB);
-    expect(expiresAt).toBe(4242);
-    expect(turnkey.state.activities).toEqual([]);
-    expect(turnkey.state.webauthnStamps).toBe(0);
-    expect(getSessionStamper()).toBeNull();
-  });
-});
-
 describe('the email-code session', () => {
   it('is the session stamper', async () => {
     const stamper = getApiKeyStamper({ credentialBundle: 'b', embeddedKey: 'k' });
@@ -304,9 +279,8 @@ describe('a session that has lapsed', () => {
     kernel().apiSessionClient = { expires: Date.now() - 1 };
   };
 
-  describe('from a passkey sign-in with ACCOUNTS_V2_SENDS on', () => {
+  describe('from a passkey sign-in', () => {
     beforeEach(async () => {
-      process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
       await initializePasskey(SUB);
     });
 
@@ -434,7 +408,6 @@ describe('a session that has lapsed', () => {
 
   describe('from an email code', () => {
     it('stays as it is today: no client, no prompt', async () => {
-      process.env.REACT_APP_ACCOUNTS_V2_SENDS = 'true';
       await getKernelSigner().openSessionWithApiStamper(
         SUB,
         getApiKeyStamper({ credentialBundle: 'b', embeddedKey: 'k' }),

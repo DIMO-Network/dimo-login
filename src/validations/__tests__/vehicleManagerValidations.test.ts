@@ -47,7 +47,6 @@ describe('permission strings', () => {
 describe('what a request asks for', () => {
   const V2 = {
     REACT_APP_V2_CARS: 'true',
-    REACT_APP_ACCOUNTS_V2_SENDS: 'true',
     REACT_APP_ENVIRONMENT: 'dev',
     REACT_APP_ORG_HOST_URL: 'https://org-host.example',
   };

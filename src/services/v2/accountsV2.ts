@@ -1,7 +1,7 @@
 /**
  * accountsV2.ts
  *
- * Sends through accounts v2 (ACCOUNTS_V2_SENDS): a dauth session for the
+ * Sends through accounts v2: a dauth session for the
  * signed-in account's wallet, then UserOperations from its kernel through the
  * accounts gas proxy, so no ZeroDev key is needed in the browser. Everything
  * signs with the current Turnkey session stamper. The DPoP key and the dauth
@@ -34,7 +34,6 @@ import { TurnkeyClient } from '@turnkey/http';
 import { createAccount } from '@turnkey/viem';
 import type { Hex, LocalAccount } from 'viem';
 
-import { accountsV2SendsEnabled } from '../../utils/featureFlags';
 import {
   getSessionStamper,
   getSessionStamperExpiry,
@@ -56,12 +55,7 @@ const SIGN_IN_BUDGET_MS = 20_000;
 export type V2Unavailable = {
   kind: 'unavailable';
   reason:
-    | 'flag_off'
-    | 'config_missing'
-    | 'no_session'
-    | 'address_mismatch'
-    | 'claim_refused'
-    | 'v2_down';
+    'config_missing' | 'no_session' | 'address_mismatch' | 'claim_refused' | 'v2_down';
 };
 
 export type V2Ready = {
@@ -170,7 +164,8 @@ const withTimeouts = (
       timeoutMs === undefined
         ? undefined
         : setTimeout(
-            () => request.abort(new DOMException('The request timed out', 'TimeoutError')),
+            () =>
+              request.abort(new DOMException('The request timed out', 'TimeoutError')),
             timeoutMs,
           );
     const undo = [follow(stop, request), follow(init?.signal, request)];
@@ -281,7 +276,6 @@ export const ensureV2Session = async (
     requestTimeoutMs = REQUEST_TIMEOUT_MS,
   }: { signInBudgetMs?: number; requestTimeoutMs?: number } = {},
 ): Promise<V2Ready | V2Unavailable> => {
-  if (!accountsV2SendsEnabled()) return unavailable('flag_off');
   let cfg: SdkConfig;
   try {
     cfg = v2Config();
