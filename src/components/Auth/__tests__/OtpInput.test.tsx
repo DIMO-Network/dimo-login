@@ -69,7 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun' };
   mockSendOtp.mockResolvedValue({ success: true, data: { otpId: 'otp-1' } });
-  mockRequestV2Code.mockResolvedValue({ codeId: 'code-1' });
+  mockRequestV2Code.mockResolvedValue({ codeId: 'code-1', encryptionTarget: 'target-1' });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -182,10 +182,12 @@ describe('an account that moved to v2', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     });
+    // With the target the code is sealed to on this device: the code itself goes nowhere.
     expect(mockComplete).toHaveBeenCalledWith({
       otpId: 'code-1',
       otpCode: '123456',
       v2: true,
+      encryptionTarget: 'target-1',
     });
   });
 
@@ -233,6 +235,30 @@ describe('an account that moved to v2', () => {
       fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
     });
     expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
+
+  it('a new v2 code is checked with its own target, not the last one’s', async () => {
+    await renderV2();
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    mockRequestV2Code.mockResolvedValue({
+      codeId: 'code-2',
+      encryptionTarget: 'target-2',
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
+    });
+    typeCode();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete).toHaveBeenCalledWith({
+      otpId: 'code-2',
+      otpCode: '123456',
+      v2: true,
+      encryptionTarget: 'target-2',
+    });
   });
 });
 

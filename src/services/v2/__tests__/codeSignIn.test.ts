@@ -1,8 +1,16 @@
+import { ApiKeyStamper, SignatureFormat } from '@turnkey/api-key-stamper';
+import { generateP256KeyPair, uncompressRawPublicKey } from '@turnkey/crypto';
+import { uint8ArrayFromHexString } from '@turnkey/encoding';
+// Turnkey's own builder, which the login's copy must match byte for byte.
+import { getClientSignatureMessageForLogin } from '@turnkey/core';
+
 import {
+  loginSignatureMessage,
   loginWithV2Code,
   requestV2Code,
   v2CodeSession,
   V2CodeError,
+  verifyV2Code,
 } from '../codeSignIn';
 import type { SignInSteps } from '../../walletLoader';
 import { DIMO_ACCOUNTS_BASE_URL } from '../../accountsBaseUrl';
@@ -17,10 +25,37 @@ afterEach(() => vi.unstubAllGlobals());
 const answer = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers });
 
+const b64url = (value: object) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+const TOKEN_EXP = Date.now() + 600_000;
+/** A verification token as VERIFY_OTP_V2 issues it, bound to `publicKey`. */
+const tokenFor = (publicKey: string, id = 'tok-1') =>
+  `${b64url({ alg: 'ES256', typ: 'JWT' })}.${b64url({
+    id,
+    verification_type: 'OTP_TYPE_EMAIL',
+    contact: 'a@b.co',
+    organization_id: 'parent-org',
+    public_key: publicKey,
+    exp: String(TOKEN_EXP),
+  })}.c2ln`;
+/** Turnkey's session token for an OTP_LOGIN_V2 session. */
+const SESSION_JWT = `${b64url({ alg: 'ES256' })}.${b64url({
+  exp: Math.floor(Date.now() / 1000) + 1800,
+  public_key: 'pub',
+  session_type: 'SESSION_TYPE_READ_WRITE',
+  user_id: 'user-1',
+  organization_id: 'sub-1',
+})}.c2ln`;
+
 describe('requestV2Code', () => {
-  it('POSTs the email and channel to /v2/email-codes and returns the codeId', async () => {
-    fetchMock.mockResolvedValue(answer(202, { codeId: 'c-1' }));
-    await expect(requestV2Code('a@b.co', 'sms')).resolves.toEqual({ codeId: 'c-1' });
+  it('POSTs the email and channel to /v2/email-codes and returns the codeId and the target to seal to', async () => {
+    fetchMock.mockResolvedValue(
+      answer(202, { codeId: 'c-1', encryptionTarget: 'target' }),
+    );
+    await expect(requestV2Code('a@b.co', 'sms')).resolves.toEqual({
+      codeId: 'c-1',
+      encryptionTarget: 'target',
+    });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${DIMO_ACCOUNTS_BASE_URL}/v2/email-codes`);
     expect(init.method).toBe('POST');
@@ -42,12 +77,91 @@ describe('requestV2Code', () => {
   });
 });
 
+describe('verifyV2Code', () => {
+  const args = { email: 'a@b.co', codeId: 'c-1', encryptedOtpBundle: 'sealed' };
+
+  it('POSTs the sealed code to /v2/email-codes/verify and returns the token', async () => {
+    fetchMock.mockResolvedValue(answer(200, { verificationToken: 'tok' }));
+    await expect(verifyV2Code(args)).resolves.toEqual({ verificationToken: 'tok' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${DIMO_ACCOUNTS_BASE_URL}/v2/email-codes/verify`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual(args);
+  });
+
+  it.each([
+    [401, 'invalid', undefined],
+    [429, 'locked', 30],
+    [503, 'unavailable', undefined],
+  ])('a %s is %s', async (status, kind, retry) => {
+    fetchMock.mockResolvedValue(
+      answer(
+        status,
+        { error: { code: 'x', message: 'm' } },
+        retry ? { 'Retry-After': String(retry) } : {},
+      ),
+    );
+    await expect(verifyV2Code(args)).rejects.toMatchObject({
+      name: 'V2CodeError',
+      kind,
+      retryAfterSeconds: retry,
+    });
+  });
+});
+
+describe('loginSignatureMessage', () => {
+  // Fixed keys: core reads the payload with a base64 atob that drops base64url's
+  // - and _, so the fixture's payload has neither (checked below).
+  const publicKey = '03a1f3c5e7d9b2a4c6e8f0a2b4c6d8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4';
+  const session = '02b7e9d1c3f5a7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7f9';
+  const token = `${b64url({ alg: 'ES256', typ: 'JWT' })}.${b64url({
+    id: 'a7c3e1f0-6b2d-4c8e-9f1a-2b3c4d5e6f70',
+    verification_type: 'OTP_TYPE_EMAIL',
+    contact: 'a@b.co',
+    organization_id: 'parent-org',
+    public_key: publicKey,
+    exp: '1796000000000',
+  })}.c2ln`;
+
+  it('is @turnkey/core’s login message, byte for byte', () => {
+    expect(token.split('.')[1]).not.toMatch(/[-_]/);
+    expect(loginSignatureMessage(token, session)).toBe(
+      getClientSignatureMessageForLogin({
+        verificationToken: token,
+        sessionPublicKey: session,
+      }).message,
+    );
+    expect(loginSignatureMessage(token, publicKey)).toBe(
+      `{"login":{"publicKey":"${publicKey}"},"tokenId":"a7c3e1f0-6b2d-4c8e-9f1a-2b3c4d5e6f70","type":"USAGE_TYPE_LOGIN"}`,
+    );
+  });
+});
+
+describe('loginSignatureMessage on any token', () => {
+  it('reads a payload that uses base64url’s - and _', () => {
+    const token = tokenFor('02ab', 'id?>~?>~');
+    expect(token.split('.')[1]).toMatch(/[-_]/);
+    expect(JSON.parse(loginSignatureMessage(token, '02ab')).tokenId).toBe('id?>~?>~');
+  });
+
+  it('refuses a token with no id', () => {
+    const token = `${b64url({ alg: 'ES256' })}.${b64url({ public_key: '02ab' })}.c2ln`;
+    expect(() => loginSignatureMessage(token, '02ab')).toThrow();
+  });
+});
+
 describe('loginWithV2Code', () => {
   const args = {
     email: 'a@b.co',
     codeId: 'c-1',
-    code: '123456',
-    sessionPublicKey: '04ab',
+    verificationToken: 'tok',
+    sessionPublicKey: '02ab',
+    clientSignature: {
+      publicKey: '02ab',
+      scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256' as const,
+      message: 'm',
+      signature: 'sig',
+    },
   };
 
   it('POSTs to /v2/login/email and returns the session answer', async () => {
@@ -55,7 +169,7 @@ describe('loginWithV2Code', () => {
       subOrganizationId: 'sub-1',
       walletAddress: '0xabc',
       did: 'did:dimo:x',
-      credentialBundle: 'bundle',
+      session: SESSION_JWT,
       emailVerified: true,
       otherCredentials: false,
     };
@@ -63,7 +177,7 @@ describe('loginWithV2Code', () => {
     await expect(loginWithV2Code(args)).resolves.toMatchObject({
       subOrganizationId: 'sub-1',
       walletAddress: '0xabc',
-      credentialBundle: 'bundle',
+      session: SESSION_JWT,
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${DIMO_ACCOUNTS_BASE_URL}/v2/login/email`);
@@ -88,11 +202,174 @@ describe('loginWithV2Code', () => {
   });
 });
 
+/** The sign-in key this page makes, a real P-256 pair. */
+const KEY = generateP256KeyPair();
+const stamperOver = ({
+  privateKey,
+  publicKey,
+}: {
+  privateKey: string;
+  publicKey: string;
+}) => new ApiKeyStamper({ apiPublicKey: publicKey, apiPrivateKey: privateKey });
+const sealOtpCode = vi.fn();
+/** Sign-in steps with the real key and signing; sealing is Turnkey's, a stand-in here. */
+const stepsFor = () =>
+  ({
+    generateP256KeyPair: () => KEY,
+    sealOtpCode,
+    getKeyPairStamper: stamperOver,
+    signRaw: (key: { privateKey: string; publicKey: string }, message: string) =>
+      stamperOver(key).sign(message, SignatureFormat.Raw),
+  }) as unknown as SignInSteps;
+
+/** accounts v2 as the contract has it: the sealed code gives a token bound to the sealing key. */
+const accounts = (login: Record<string, unknown> = {}) =>
+  fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (url.endsWith('/v2/email-codes/verify')) {
+      return answer(200, { verificationToken: tokenFor(KEY.publicKey) });
+    }
+    if (url.endsWith('/v2/login/email')) {
+      return answer(200, {
+        subOrganizationId: 'sub-1',
+        walletAddress: '0xabc',
+        did: 'did:dimo:x',
+        session: SESSION_JWT,
+        emailVerified: true,
+        otherCredentials: false,
+        ...login,
+      });
+    }
+    throw new Error(`unexpected ${url} ${JSON.stringify(body)}`);
+  });
+
+const verifies = async (publicKey: string, message: string, signature: string) =>
+  crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    await crypto.subtle.importKey(
+      'raw',
+      new Uint8Array(uncompressRawPublicKey(uint8ArrayFromHexString(publicKey))),
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
+    ),
+    new Uint8Array(uint8ArrayFromHexString(signature)),
+    new TextEncoder().encode(message),
+  );
+
+describe('v2CodeSession on Turnkey’s current flow', () => {
+  const user = {
+    email: 'a@b.co',
+    subOrganizationId: '',
+    hasPasskey: false,
+    walletAddress: null,
+    smartContractAddress: null,
+    emailVerified: false,
+  };
+  const code = { otpId: 'c-1', otpCode: '123456', encryptionTarget: 'target' };
+
+  beforeEach(() => {
+    sealOtpCode.mockResolvedValue('sealed-bundle');
+  });
+
+  it('seals the code with the sign-in key, then signs the login with it; the code itself never leaves', async () => {
+    accounts();
+    await v2CodeSession(user, code, stepsFor());
+
+    expect(sealOtpCode).toHaveBeenCalledWith('123456', 'target', KEY.publicKey);
+    const posts = fetchMock.mock.calls.map(([url, init]) => ({
+      url: String(url),
+      body: String(init.body),
+    }));
+    expect(posts.map(({ url }) => url)).toEqual([
+      `${DIMO_ACCOUNTS_BASE_URL}/v2/email-codes/verify`,
+      `${DIMO_ACCOUNTS_BASE_URL}/v2/login/email`,
+    ]);
+    posts.forEach(({ body }) => expect(body).not.toContain('123456'));
+
+    expect(JSON.parse(posts[0].body)).toEqual({
+      email: 'a@b.co',
+      codeId: 'c-1',
+      encryptedOtpBundle: 'sealed-bundle',
+    });
+
+    const login = JSON.parse(posts[1].body);
+    const token = tokenFor(KEY.publicKey);
+    const message = `{"login":{"publicKey":"${KEY.publicKey}"},"tokenId":"tok-1","type":"USAGE_TYPE_LOGIN"}`;
+    expect(login).toEqual({
+      email: 'a@b.co',
+      codeId: 'c-1',
+      verificationToken: token,
+      sessionPublicKey: KEY.publicKey,
+      clientSignature: {
+        publicKey: KEY.publicKey,
+        scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256',
+        message,
+        signature: expect.stringMatching(/^[0-9a-f]{128}$/),
+      },
+    });
+    // The session key is compressed P-256, the form Turnkey's API keys take.
+    expect(KEY.publicKey).toMatch(/^0[23][0-9a-f]{64}$/);
+    await expect(
+      verifies(KEY.publicKey, message, login.clientSignature.signature),
+    ).resolves.toBe(true);
+  });
+
+  it('keeps the sign-in key as the session: stored as an otp_session, and the stamper over it', async () => {
+    accounts();
+    const { session, stamper } = await v2CodeSession(user, code, stepsFor());
+
+    expect(session).toEqual({
+      sessionType: 'otp_session',
+      privateKey: KEY.privateKey,
+      publicKey: KEY.publicKey,
+      session: SESSION_JWT,
+    });
+    expect(stamper).toBeInstanceOf(ApiKeyStamper);
+    expect(stamper).toMatchObject({
+      apiPublicKey: KEY.publicKey,
+      apiPrivateKey: KEY.privateKey,
+    });
+  });
+
+  it('a wrong code is invalid, and no login is tried', async () => {
+    fetchMock.mockResolvedValue(answer(401, { error: { code: 'x', message: 'm' } }));
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({
+      kind: 'invalid',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a target that won’t seal sends nothing, and says nothing of the code', async () => {
+    sealOtpCode.mockRejectedValue(new Error('signature verification failed for 123456'));
+    const err = await v2CodeSession(user, code, stepsFor()).catch((e) => e);
+    expect(err).toBeInstanceOf(V2CodeError);
+    expect(err.kind).toBe('unavailable');
+    expect(err.message).not.toContain('123456');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('without the target to seal to, sends nothing', async () => {
+    const err = await v2CodeSession(
+      user,
+      { otpId: 'c-1', otpCode: '123456' },
+      stepsFor(),
+    ).catch((e) => e);
+    expect(err).toMatchObject({ name: 'V2CodeError', kind: 'unavailable' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('an answer without a session is unavailable', async () => {
+    accounts({ session: undefined, credentialBundle: 'bundle' });
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({
+      name: 'V2CodeError',
+      kind: 'unavailable',
+    });
+  });
+});
+
 describe('v2CodeSession', () => {
-  const steps = {
-    generateP256KeyPair: () => ({ publicKeyUncompressed: '04ab', privateKey: 'priv' }),
-    getApiKeyStamper: () => ({ stamp: 'api' }),
-  } as unknown as SignInSteps;
+  const steps = stepsFor();
   // With passkeys left from an account looked up before: never this one's.
   const user = {
     email: 'a@b.co',
@@ -103,17 +380,16 @@ describe('v2CodeSession', () => {
     emailVerified: false,
     credentialIds: ['stale'],
   };
-  const login = {
-    subOrganizationId: 'sub-1',
-    walletAddress: '0xabc',
-    did: 'did:dimo:x',
-    credentialBundle: 'bundle',
-    emailVerified: true,
-  };
   const session = async (extra: Record<string, unknown>) => {
-    fetchMock.mockResolvedValue(answer(200, { ...login, ...extra }));
-    return (await v2CodeSession(user, { otpId: 'c-1', otpCode: '123456' }, steps))
-      .account;
+    sealOtpCode.mockResolvedValue('sealed-bundle');
+    accounts(extra);
+    return (
+      await v2CodeSession(
+        user,
+        { otpId: 'c-1', otpCode: '123456', encryptionTarget: 'target' },
+        steps,
+      )
+    ).account;
   };
 
   it('keeps the account’s passkeys when accounts says which they are', async () => {

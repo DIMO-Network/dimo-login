@@ -46,6 +46,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const { setError: setScreenError, setUiState } = useUIManager();
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [otpId, setOtpId] = useState('');
+  // A v2 code's target (Turnkey's): the code is sealed to it on this device.
+  const [encryptionTarget, setEncryptionTarget] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   const [resent, setResent] = useState(false);
@@ -81,11 +83,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   }, [passkey.error]);
 
   const sendV2Code = async (isResend: boolean, via: Channel) => {
-    const { codeId } = await requestV2Code(user.email, via);
+    const { codeId, encryptionTarget: target } = await requestV2Code(user.email, via);
     const at = Date.now();
     setSentAt((current) => ({ ...current, [via]: at }));
     setNow(at);
     setOtpId(codeId);
+    setEncryptionTarget(target);
     setResent(isResend);
   };
 
@@ -147,7 +150,11 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     try {
       setVerifying(true);
       setError(null);
-      await completeOTPLogin({ otpId, otpCode: code, ...(v2 && { v2 }) });
+      await completeOTPLogin({
+        otpId,
+        otpCode: code,
+        ...(v2 && { v2, encryptionTarget }),
+      });
     } catch (err: unknown) {
       setError({
         message: message('otp.error.verify'),

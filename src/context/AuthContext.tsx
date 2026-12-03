@@ -129,6 +129,8 @@ interface OTPAuthArgs {
   otpCode: string;
   /** An account that moved to v2 (it has a DID): otpId is its accounts v2 codeId. */
   v2?: boolean;
+  /** v2 only: Turnkey's target for the code, which is sealed to it on this device. */
+  encryptionTarget?: string;
 }
 
 // AuthProvider component to provide the context
@@ -303,7 +305,8 @@ export const AuthProvider = ({
   const completeOTPLogin = async (args: OTPAuthArgs) => {
     const steps = await signInStepsWithSigner();
     if (args.v2) {
-      // codeSignIn loads only here.
+      // codeSignIn loads only here. The session it opens is this page's own key
+      // (an 'otp_session'), not a v1 bundle.
       const { v2CodeSession } = await import('../services/v2/codeSignIn');
       const { account, stamper, session } = await v2CodeSession(user, args, steps);
       setUser(account);

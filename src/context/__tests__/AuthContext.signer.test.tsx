@@ -116,8 +116,13 @@ vi.mock('../../utils/messageHandler', () => ({
   backToThirdParty: vi.fn(),
   sendMessageToReferrer: vi.fn(),
 }));
+// v1's code check, recording what it was sent.
+const v1Codes = vi.hoisted(() => [] as unknown[]);
 vi.mock('../../services/accountsService', () => ({
-  verifyOtp: async () => ({ credentialBundle: 'bundle' }),
+  verifyOtp: async (args: unknown) => {
+    v1Codes.push(args);
+    return { credentialBundle: 'bundle' };
+  },
 }));
 // The offers' screens, which a code sign-in loads before showing one.
 vi.mock('../../screens', () => ({
@@ -146,7 +151,14 @@ vi.mock('../../services/authService', () => ({
 }));
 // turnkeyService, wired to the stand-in signer the way the real one wraps KernelSigner.
 vi.mock('../../services/turnkeyService', async () => {
-  const { ApiKeyStamper } = await import('@turnkey/api-key-stamper');
+  const { ApiKeyStamper, SignatureFormat } = await import('@turnkey/api-key-stamper');
+  const overKey = ({
+    privateKey,
+    publicKey,
+  }: {
+    privateKey: string;
+    publicKey: string;
+  }) => new ApiKeyStamper({ apiPublicKey: publicKey, apiPrivateKey: privateKey });
   return {
     getKernelSigner: () => wallet.signer,
     getSmartContractAddress: () => wallet.signer.kernelAddress,
@@ -158,6 +170,12 @@ vi.mock('../../services/turnkeyService', async () => {
     signChallenge: (challenge: string) => wallet.signer.signChallenge(challenge),
     getApiKeyStamper: ({ embeddedKey }: { embeddedKey: string }) =>
       new ApiKeyStamper({ apiPublicKey: 'public', apiPrivateKey: embeddedKey }),
+    getKeyPairStamper: overKey,
+    // Turnkey's enclave sealing, a stand-in: it names the key, never the code.
+    sealOtpCode: async (_code: string, target: string, publicKey: string) =>
+      `sealed-to:${target}:for:${publicKey}`,
+    signRaw: (key: { privateKey: string; publicKey: string }, message: string) =>
+      overKey(key).sign(message, SignatureFormat.Raw),
     passkeyStamper: { stamp: 'passkey' },
     createKernelSigner: () => wallet.signer,
     createPasskey: vi.fn(),
@@ -199,6 +217,29 @@ const signInByPasskey = async (user: UserObject) => {
   act(() => auth.setUser(user));
   await act(() => auth.completePasskeyLogin());
 };
+
+/** accounts v2's code check and login for Bob; `login` adds to the login's answer. */
+const v2CodeAnswers = (login: Record<string, unknown> = {}) =>
+  vi.fn(async (url: string) =>
+    url.endsWith('/v2/email-codes/verify')
+      ? new Response(
+          JSON.stringify({
+            verificationToken: `${btoa('{}')}.${btoa(JSON.stringify({ id: 'tok-1', public_key: 'k' }))}.sig`,
+          }),
+          { status: 200 },
+        )
+      : new Response(
+          JSON.stringify({
+            subOrganizationId: 'sub-bob',
+            walletAddress: '0xb0b',
+            did: 'did:dimo:bob',
+            session: 'session-jwt',
+            emailVerified: true,
+            ...login,
+          }),
+          { status: 200 },
+        ),
+  );
 
 const signInByCode = async (user: UserObject) => {
   act(() => auth.setUser(user));
@@ -322,24 +363,46 @@ describe('the stored wallet session after a passkey sign-in with ACCOUNTS_V2_SEN
 });
 
 describe('an account that moved to v2 signs in with a v2 code', () => {
-  // accounts v2's code login answers for Bob's sub-org.
-  const v2Login = vi.fn(
-    async () =>
-      new Response(
+  const storedSession = () =>
+    JSON.parse(localStorage.getItem('turnkey_session_sub-bob') ?? 'null');
+  // Turnkey's session token for the new session, ending in 30 minutes.
+  const sessionEnds = Math.floor(Date.now() / 1000) + 1800;
+  const SESSION_JWT = `${btoa(JSON.stringify({ alg: 'ES256' }))}.${btoa(
+    JSON.stringify({ exp: sessionEnds }),
+  )}.sig`;
+  /** accounts v2 for Bob, as the contract has it; `login` adds to its login answer. */
+  const answersFor = (login: Record<string, unknown> = {}) =>
+    vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      if (url.endsWith('/v2/email-codes/verify')) {
+        // A token bound to the key the code was sealed for.
+        const publicKey = String(body.encryptedOtpBundle).split(':for:')[1];
+        const claims = btoa(JSON.stringify({ id: 'tok-1', public_key: publicKey }));
+        return new Response(
+          JSON.stringify({ verificationToken: `${btoa('{}')}.${claims}.sig` }),
+          { status: 200 },
+        );
+      }
+      return new Response(
         JSON.stringify({
           subOrganizationId: 'sub-bob',
           walletAddress: '0xb0b',
           did: 'did:dimo:bob',
-          credentialBundle: 'bundle',
+          session: SESSION_JWT,
           emailVerified: true,
+          ...login,
         }),
         { status: 200 },
-      ),
-  );
-  beforeEach(() => vi.stubGlobal('fetch', v2Login));
+      );
+    });
+  let v2: ReturnType<typeof answersFor>;
+  beforeEach(() => {
+    v2 = answersFor();
+    vi.stubGlobal('fetch', v2);
+  });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('opens the session on the sub-org accounts v2 answered and keeps the account', async () => {
+  const signInMoved = async () => {
     act(() =>
       auth.setUser({
         ...BOB,
@@ -349,20 +412,91 @@ describe('an account that moved to v2 signs in with a v2 code', () => {
       }),
     );
     await act(() =>
-      auth.completeOTPLogin({ otpId: 'code-1', otpCode: '123456', v2: true }),
+      auth.completeOTPLogin({
+        otpId: 'code-1',
+        otpCode: '123456',
+        v2: true,
+        encryptionTarget: 'target-1',
+      }),
     );
-    const [url, init] = v2Login.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toMatch(/\/v2\/login\/email$/);
-    const body = JSON.parse(String(init.body));
-    expect(body).toMatchObject({ email: 'bob@x.co', codeId: 'code-1', code: '123456' });
-    // The session key is this page's new one, uncompressed P-256.
-    expect(body.sessionPublicKey).toMatch(/^04[0-9a-f]{128}$/);
+  };
+
+  it('opens the session on the sub-org accounts v2 answered and keeps the account', async () => {
+    await signInMoved();
     expect(storedUser()).toMatchObject({
       email: 'bob@x.co',
       subOrganizationId: 'sub-bob',
       hasPasskey: false,
     });
     expect(auth.jwt).not.toBe('');
+  });
+
+  it('never sends the code: it seals it, then signs the login with this page’s new key', async () => {
+    await signInMoved();
+    const calls = v2.mock.calls.map(([url, init]) => ({
+      url,
+      body: JSON.parse(String(init.body)),
+    }));
+    expect(calls.map(({ url }) => url.replace(/^.*\/v2\//, '/v2/'))).toEqual([
+      '/v2/email-codes/verify',
+      '/v2/login/email',
+    ]);
+    calls.forEach(({ body }) => expect(JSON.stringify(body)).not.toContain('123456'));
+    const [verify, login] = calls.map(({ body }) => body);
+    // The session key is this page's new one, compressed P-256, as Turnkey's API keys are.
+    expect(login.sessionPublicKey).toMatch(/^0[23][0-9a-f]{64}$/);
+    expect(verify).toEqual({
+      email: 'bob@x.co',
+      codeId: 'code-1',
+      encryptedOtpBundle: `sealed-to:target-1:for:${login.sessionPublicKey}`,
+    });
+    expect(login).toMatchObject({
+      email: 'bob@x.co',
+      codeId: 'code-1',
+      clientSignature: {
+        publicKey: login.sessionPublicKey,
+        scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256',
+        message: `{"login":{"publicKey":"${login.sessionPublicKey}"},"tokenId":"tok-1","type":"USAGE_TYPE_LOGIN"}`,
+        signature: expect.stringMatching(/^[0-9a-f]{128}$/),
+      },
+    });
+  });
+
+  it('keeps the session as an otp_session: the key itself, the token, and when it ends', async () => {
+    await signInMoved();
+    const login = JSON.parse(String(v2.mock.calls[1][1].body));
+    expect(storedSession()).toEqual({
+      sessionType: 'otp_session',
+      privateKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+      publicKey: login.sessionPublicKey,
+      session: SESSION_JWT,
+      // The signer's count (11 minutes here) ends before the token's 30.
+      expiresAt: wallet.signer.apiSessionClient.expires,
+    });
+    expect(storedSession().expiresAt).toBeLessThan(sessionEnds * 1000);
+  });
+});
+
+describe('a v1 code sign-in', () => {
+  it('is as before: the plain code to v1 with a new uncompressed key, and an api_key session', async () => {
+    v1Codes.length = 0;
+    await signInByCode(ALICE);
+    expect(v1Codes).toEqual([
+      {
+        email: 'alice@x.co',
+        otpCode: '123456',
+        otpId: 'otp',
+        key: expect.stringMatching(/^04[0-9a-f]{128}$/),
+      },
+    ]);
+    expect(
+      JSON.parse(localStorage.getItem('turnkey_session_sub-alice') ?? 'null'),
+    ).toEqual({
+      sessionType: 'api_key',
+      embeddedKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+      credentialBundle: 'bundle',
+      expiresAt: wallet.signer.apiSessionClient.expires,
+    });
   });
 });
 
@@ -374,23 +508,7 @@ describe('the offers after a moved account’s code sign-in', () => {
   ] as const;
   /** accounts v2's code login for Bob, with what it says of his passkeys. */
   const answers = (passkeys: Record<string, unknown>) =>
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              subOrganizationId: 'sub-bob',
-              walletAddress: '0xb0b',
-              did: 'did:dimo:bob',
-              credentialBundle: 'bundle',
-              emailVerified: true,
-              ...passkeys,
-            }),
-            { status: 200 },
-          ),
-      ),
-    );
+    vi.stubGlobal('fetch', v2CodeAnswers(passkeys));
   const states = () =>
     (
       vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
@@ -398,7 +516,12 @@ describe('the offers after a moved account’s code sign-in', () => {
   const signInMoved = async () => {
     act(() => auth.setUser({ ...BOB, subOrganizationId: '', walletAddress: null }));
     await act(() =>
-      auth.completeOTPLogin({ otpId: 'code-1', otpCode: '123456', v2: true }),
+      auth.completeOTPLogin({
+        otpId: 'code-1',
+        otpCode: '123456',
+        v2: true,
+        encryptionTarget: 'target-1',
+      }),
     );
   };
 
@@ -496,27 +619,18 @@ describe('a code sign-in after a failed passkey (PASSKEY_LOGIN_FAIL → “Email
   it('a moved account is offered a new passkey despite “Not now”', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              subOrganizationId: 'sub-bob',
-              walletAddress: '0xb0b',
-              did: 'did:dimo:bob',
-              credentialBundle: 'bundle',
-              emailVerified: true,
-              hasPasskey: true,
-              credentialIds: ['cred-1'],
-            }),
-            { status: 200 },
-          ),
-      ),
+      v2CodeAnswers({ hasPasskey: true, credentialIds: ['cred-1'] }),
     );
     // The passkey step had its sub-org; v1 refused the code, so it went to v2.
     act(() => auth.setUser(BOB));
     act(() => auth.markPasskeyRecovery());
     await act(() =>
-      auth.completeOTPLogin({ otpId: 'code-1', otpCode: '123456', v2: true }),
+      auth.completeOTPLogin({
+        otpId: 'code-1',
+        otpCode: '123456',
+        v2: true,
+        encryptionTarget: 'target-1',
+      }),
     );
     expect(offered()).toBe(true);
   });
