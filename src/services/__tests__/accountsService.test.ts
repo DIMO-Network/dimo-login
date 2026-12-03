@@ -267,24 +267,28 @@ describe('providerAccountMoved', () => {
     expect(JSON.parse(init.body)).toEqual({ idToken: 'id-token' });
   });
 
+  it('is false when accounts says it didn’t move', async () => {
+    fetchMock.mockResolvedValue(ok({ moved: false }));
+    await expect(providerAccountMoved('id-token')).resolves.toBe(false);
+  });
+
   it.each([
-    ['moved: false', () => ok({ moved: false })],
     ['no answer it can read', () => ok(null)],
     ['moved as a string', () => ok({ moved: 'true' })],
     ['a 404 (an accounts without the route)', () => fail(404, {})],
     ['a 401', () => fail(401, { error: { code: 'unauthenticated' } })],
     ['a 429', () => fail(429, {})],
-  ])('is false for %s', async (_, answer) => {
+  ])('is unknown (null) for %s', async (_, answer) => {
     fetchMock.mockResolvedValue(answer());
-    await expect(providerAccountMoved('id-token')).resolves.toBe(false);
+    await expect(providerAccountMoved('id-token')).resolves.toBeNull();
   });
 
-  it('is false when the request fails (offline, CORS)', async () => {
+  it('is unknown when the request fails (offline, CORS)', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(providerAccountMoved('id-token')).resolves.toBe(false);
+    await expect(providerAccountMoved('id-token')).resolves.toBeNull();
   });
 
-  it('gives up after 10 s, as false', async () => {
+  it('gives up after 10 s, as unknown', async () => {
     vi.useFakeTimers();
     try {
       fetchMock.mockImplementation(
@@ -299,7 +303,7 @@ describe('providerAccountMoved', () => {
       await vi.advanceTimersByTimeAsync(9_999);
       expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
-      await expect(answer).resolves.toBe(false);
+      await expect(answer).resolves.toBeNull();
     } finally {
       vi.useRealTimers();
     }

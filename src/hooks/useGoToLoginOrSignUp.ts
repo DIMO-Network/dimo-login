@@ -35,10 +35,15 @@ export const useGoToLoginOrSignUp = () => {
   const { setUiState } = useUIManager();
   const signUp = useSignUp();
 
-  // v1 hides an account that moved to v2 (its lookup above is a 404, and v1
-  // refuses to register it): the code screen signs it in with a v2 code (an
+  // An account that moved to v2: one this device remembers with a passkey
+  // signs in with it; otherwise the code screen signs it in with a v2 code (an
   // account with no sub-org yet is one).
-  const toV2CodeSignIn = (email: string) => {
+  const toMovedAccount = (email: string) => {
+    const remembered = rememberedWithPasskey(email);
+    if (remembered) {
+      setUser(remembered);
+      return setUiState(UiStates.PASSKEY_LOGIN);
+    }
     setUser((prev) => ({ ...prev, email, subOrganizationId: '' }));
     setUiState(UiStates.OTP_INPUT);
   };
@@ -51,28 +56,26 @@ export const useGoToLoginOrSignUp = () => {
       setUser(userAccount);
       return setUiState(UiStates.PASSKEY_LOGIN);
     }
-    if (!userAccount) {
-      // A moved account this device remembers with a passkey signs in with
-      // it, whichever way its email came.
-      const remembered = rememberedWithPasskey(email);
-      if (remembered) {
-        setUser(remembered);
-        return setUiState(UiStates.PASSKEY_LOGIN);
-      }
-      // Google/Apple only vouch for the email: sign-up would make a passkey
-      // for an account that exists. accounts v2 says whether it moved.
-      if (proofToken && (await providerAccountMoved(proofToken))) {
-        return toV2CodeSignIn(email);
+    // v1 hides an account that moved (its lookup is a 404), as it does one
+    // deleted elsewhere. Google/Apple only vouch for the email, and sign-up
+    // would make a passkey before anything refuses it: accounts v2 says
+    // whether it moved. When it can't say, a remembered passkey account is
+    // taken to have moved; anything else signs up as before.
+    if (!userAccount && proofToken) {
+      const moved = await providerAccountMoved(proofToken);
+      if (moved || (moved === null && rememberedWithPasskey(email))) {
+        return toMovedAccount(email);
       }
     }
     // A provider token only creates a brand-new account (the server refuses
     // one for any existing record): an unverified one is finished with an
-    // emailed code.
+    // emailed code. Without a token, v1 refuses to register a moved account
+    // (ACCOUNT_HAS_DID) before it sends or makes anything.
     try {
       await signUp.start(email, userAccount ? undefined : proofToken);
     } catch (err) {
       if (!(err instanceof Error && err.message === ACCOUNT_HAS_DID)) throw err;
-      toV2CodeSignIn(email);
+      toMovedAccount(email);
     }
   };
 };

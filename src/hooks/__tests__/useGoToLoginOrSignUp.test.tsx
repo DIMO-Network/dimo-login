@@ -117,84 +117,130 @@ it('any other sign-up error still throws', async () => {
   expect(setUiState).not.toHaveBeenCalledWith(UiStates.OTP_INPUT);
 });
 
-describe('an account v1 can’t find (it may have moved to v2)', () => {
+describe('an account v1 can’t find (moved to v2, or deleted)', () => {
   const remember = (entry: Record<string, unknown>) =>
     localStorage.setItem(
       'dimo_accounts',
       JSON.stringify([{ email: 'a@b.co', lastUsedAt: 1, ...entry }]),
     );
+  const rememberWithPasskey = () =>
+    remember({ subOrganizationId: 'sub-a', hasPasskey: true, walletAddress: '0xw' });
   const MOVED = 'account has a DID: use /api/v2';
+  const signedInWithPasskeyAs = (email: string) => {
+    expect(setUser).toHaveBeenCalledWith({
+      email,
+      subOrganizationId: 'sub-a',
+      hasPasskey: true,
+      walletAddress: '0xw',
+      smartContractAddress: null,
+      emailVerified: true,
+    });
+    expect(setUiState).toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.OTP_INPUT);
+  };
+  const toV2Code = () => {
+    expect(setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN);
+    const update = setUser.mock.calls.at(-1)![0];
+    expect(update({ email: 'old@x.co', subOrganizationId: 'old' })).toMatchObject({
+      email: 'a@b.co',
+      subOrganizationId: '',
+    });
+  };
 
   beforeEach(() => {
     mockFetch.mockResolvedValue(null);
     vi.mocked(providerAccountMoved).mockResolvedValue(false);
   });
 
-  it.each([
-    ['a typed email', undefined],
-    ['Google or Apple', 'tok'],
-  ])(
-    'remembered here with a passkey, goes to its passkey, not sign-up, for %s',
-    async (_, token) => {
-      remember({ subOrganizationId: 'sub-a', hasPasskey: true, walletAddress: '0xw' });
-      // Typed with capitals: the remembered list keeps emails lowercase.
-      await go('A@B.co', token);
-      expect(setUser).toHaveBeenCalledWith({
-        email: 'A@B.co',
-        subOrganizationId: 'sub-a',
-        hasPasskey: true,
-        walletAddress: '0xw',
-        smartContractAddress: null,
-        emailVerified: true,
-      });
-      expect(setUiState).toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN);
-      expect(start).not.toHaveBeenCalled();
+  describe('a typed email or “Continue as” (no token)', () => {
+    it('a remembered account that was deleted elsewhere reaches sign-up', async () => {
+      rememberWithPasskey();
+      start.mockResolvedValue(undefined);
+      await go('a@b.co');
+      expect(start).toHaveBeenCalledWith('a@b.co', undefined);
+      expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN);
       expect(providerAccountMoved).not.toHaveBeenCalled();
-    },
-  );
+    });
 
-  it.each([
-    ['without a passkey', { subOrganizationId: 'sub-a', hasPasskey: false }],
-    ['without its sub-org', { hasPasskey: true }],
-  ])('remembered %s, goes on as before', async (_, entry) => {
-    remember(entry);
-    start.mockRejectedValue(new Error(MOVED));
-    await go('a@b.co');
-    expect(start).toHaveBeenCalledWith('a@b.co', undefined);
-    expect(setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT);
-    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN);
-  });
+    it.each([
+      ['a typed email, with capitals', 'A@B.co'],
+      ['Continue as', 'a@b.co'],
+    ])(
+      'a moved account remembered with a passkey goes to its passkey, for %s',
+      async (_, email) => {
+        rememberWithPasskey();
+        start.mockRejectedValue(new Error(MOVED));
+        await go(email);
+        signedInWithPasskeyAs(email);
+      },
+    );
 
-  it('Google/Apple for a moved account goes to its code sign-in: no sign-up, no new passkey', async () => {
-    vi.mocked(providerAccountMoved).mockResolvedValue(true);
-    await go('a@b.co', 'tok');
-    expect(providerAccountMoved).toHaveBeenCalledWith('tok');
-    expect(start).not.toHaveBeenCalled();
-    expect(setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT);
-    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_GENERATOR);
-    const update = setUser.mock.calls.at(-1)![0];
-    expect(update({ email: 'old@x.co', subOrganizationId: 'old' })).toMatchObject({
-      email: 'a@b.co',
-      subOrganizationId: '',
+    it.each([
+      ['not remembered', () => {}],
+      [
+        'remembered without a passkey',
+        () => remember({ subOrganizationId: 'sub-a', hasPasskey: false }),
+      ],
+      ['remembered without its sub-org', () => remember({ hasPasskey: true })],
+    ])('a moved account %s goes to its v2 code', async (_, setup) => {
+      setup();
+      start.mockRejectedValue(new Error(MOVED));
+      await go('a@b.co');
+      toV2Code();
     });
   });
 
-  it('Google/Apple for a new email still starts sign-up, token and all', async () => {
-    await go('a@b.co', 'tok');
-    expect(providerAccountMoved).toHaveBeenCalledWith('tok');
-    expect(start).toHaveBeenCalledWith('a@b.co', 'tok');
-  });
+  describe('Google/Apple (a token)', () => {
+    it('a moved account remembered with a passkey goes to its passkey, with no sign-up', async () => {
+      rememberWithPasskey();
+      vi.mocked(providerAccountMoved).mockResolvedValue(true);
+      await go('a@b.co', 'tok');
+      expect(providerAccountMoved).toHaveBeenCalledWith('tok');
+      signedInWithPasskeyAs('a@b.co');
+      expect(start).not.toHaveBeenCalled();
+    });
 
-  it('a typed email asks nothing more of accounts', async () => {
-    await go('a@b.co');
-    expect(providerAccountMoved).not.toHaveBeenCalled();
-    expect(start).toHaveBeenCalledWith('a@b.co', undefined);
-  });
+    it('a moved account not remembered goes to its v2 code: no sign-up, no new passkey', async () => {
+      vi.mocked(providerAccountMoved).mockResolvedValue(true);
+      await go('a@b.co', 'tok');
+      expect(start).not.toHaveBeenCalled();
+      expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_GENERATOR);
+      toV2Code();
+    });
 
-  it('Google/Apple for an account v1 found (unverified) doesn’t ask either', async () => {
-    mockFetch.mockResolvedValue(UNVERIFIED);
-    await go('a@b.co', 'tok');
-    expect(providerAccountMoved).not.toHaveBeenCalled();
-    expect(start).toHaveBeenCalledWith('a@b.co', undefined);
+    it.each([
+      ['a new email', () => {}],
+      ['a remembered account deleted elsewhere', rememberWithPasskey],
+    ])(
+      'an account that didn’t move starts sign-up, token and all: %s',
+      async (_, setup) => {
+        setup();
+        await go('a@b.co', 'tok');
+        expect(start).toHaveBeenCalledWith('a@b.co', 'tok');
+        expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN);
+      },
+    );
+
+    it('when accounts can’t say, a remembered passkey account goes to its passkey', async () => {
+      rememberWithPasskey();
+      vi.mocked(providerAccountMoved).mockResolvedValue(null);
+      await go('a@b.co', 'tok');
+      signedInWithPasskeyAs('a@b.co');
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('when accounts can’t say, anything else starts sign-up as before', async () => {
+      vi.mocked(providerAccountMoved).mockResolvedValue(null);
+      await go('a@b.co', 'tok');
+      expect(start).toHaveBeenCalledWith('a@b.co', 'tok');
+    });
+
+    it('an account v1 found (unverified) isn’t asked about', async () => {
+      mockFetch.mockResolvedValue(UNVERIFIED);
+      await go('a@b.co', 'tok');
+      expect(providerAccountMoved).not.toHaveBeenCalled();
+      expect(start).toHaveBeenCalledWith('a@b.co', undefined);
+    });
   });
 });

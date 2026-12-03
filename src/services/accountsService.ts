@@ -235,10 +235,11 @@ const PROVIDER_CHECK_TIMEOUT_MS = 10_000;
 /**
  * Whether the Google/Apple token's email belongs to an account that moved to
  * v2 (it has a DID), which v1's lookup can't see: accounts v2 checks the token
- * (POST /v2/login/provider) as proof of the email. False for anything but a
- * 200 saying so, an accounts without the route included; never throws.
+ * (POST /v2/login/provider) as proof of the email. True or false only from a
+ * 200 that says so; null when accounts couldn't say (an accounts without the
+ * route, any other answer, a failure, a timeout). Never throws.
  */
-export const providerAccountMoved = async (idToken: string): Promise<boolean> => {
+export const providerAccountMoved = async (idToken: string): Promise<boolean | null> => {
   try {
     const response = await fetchWithTimeout(
       `${DIMO_ACCOUNTS_BASE_URL}/v2/login/provider`,
@@ -249,11 +250,11 @@ export const providerAccountMoved = async (idToken: string): Promise<boolean> =>
       },
       PROVIDER_CHECK_TIMEOUT_MS,
     );
-    if (response.status !== 200) return false;
-    const body = await response.json();
-    return body?.moved === true;
+    if (response.status !== 200) return null;
+    const moved = (await response.json())?.moved;
+    return typeof moved === 'boolean' ? moved : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
