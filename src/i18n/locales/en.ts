@@ -162,6 +162,8 @@ const en = {
   'signin.error.passkey_unknown':
     'We couldn’t find an account for that passkey. Enter your email to sign in.',
   'signin.error.passkey': 'Couldn’t use your passkey. Try again or enter your email.',
+  'signin.error.passkey_other_account':
+    'That passkey is for another account. Use the code, or a passkey for {{email}}.',
   'signin.error.email_unverified':
     'That account’s email isn’t verified. Verify it with the provider, or sign in another way.',
 
@@ -182,6 +184,7 @@ const en = {
     'If your account has a phone number, we texted a 6-digit code to it.',
   'otp.text_instead': 'Text me a code instead',
   'otp.email_instead': 'Email me a code instead',
+  'otp.use_passkey': 'Use a passkey instead',
   'phone.title': 'Add a phone number',
   'phone.why': 'Sign in with a code by text message.',
   'phone.number_label': 'Phone number',

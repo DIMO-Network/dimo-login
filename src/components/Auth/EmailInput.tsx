@@ -13,8 +13,7 @@ import type { RememberedAccount } from '../../services/accountStore';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
-import { UiStates } from '../../enums';
-import { loadPasskeyLookup, usePasskeyChallenge } from '../../hooks/usePasskeyChallenge';
+import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { passkeyFirstEnabled } from '../../utils/featureFlags';
 import { isEmbed } from '../../utils/isEmbed';
 import { decodeJwt } from '../../utils/jwtUtils';
@@ -37,9 +36,6 @@ interface EmailInputProps {
  * popup opened under a rapid click can't take that click as a choice.
  */
 export const CHOOSER_ARM_MS = 500;
-
-const isPromptClosed = (error: unknown) =>
-  error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name);
 
 const OrDivider = ({ label }: { label: string }) => (
   <div className="flex items-center gap-3 text-label font-normal text-muted">
@@ -68,8 +64,6 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     accountRequest: { loginHint },
     emailFormIntent,
     clearEmailFormIntent,
-    setUser,
-    setPasskeyHint,
   } = useAuthContext();
   const [accounts, setAccounts] = useState<RememberedAccount[]>(() =>
     getRememberedAccounts(clientId),
@@ -90,8 +84,6 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   // Not embedded: the embedding page may not allow the passkey prompt.
   const passkeyFirst =
     passkeyFirstEnabled() && !!window.PublicKeyCredential && !isEmbed();
-  // One "Sign in with a passkey" at a time, a double click included.
-  const passkeyAttempt = useRef(false);
   const constructOAuthUrl = useConstructOAuthUrl();
   const goToLoginOrSignUp = useGoToLoginOrSignUp();
 
@@ -155,50 +147,11 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     setAccounts(getRememberedAccounts(clientId));
   };
 
-  // The accounts API names the account only once it has checked the
-  // passkey's signature; the usual passkey step then signs in, its prompt
-  // pinned to that passkey. With a challenge ready, the prompt opens before
-  // anything is awaited; without one it waits for a fetch, and then a refused
-  // prompt may be the browser's doing (Safari wants the click), so it is told.
-  // Otherwise a closed prompt says nothing.
-  const handlePasskeySignIn = async () => {
-    if (passkeyAttempt.current) return;
-    passkeyAttempt.current = true;
+  // "Sign in with a passkey": the passkey names the account (usePasskeySignIn).
+  // Its errors show where the screen's others do.
+  const handlePasskeySignIn = () => {
     setError(null);
-    const ready = passkeyChallenge.take();
-    let found = false;
-    // Only the prompt's own refusal can be a person closing it; an aborted
-    // request (a time limit) is a failure like any other.
-    let prompting = false;
-    try {
-      const lookup = ready?.lookup ?? (await loadPasskeyLookup());
-      const challenge =
-        ready?.challenge ?? (await lookup.fetchPasskeyChallenge()).challenge;
-      prompting = true;
-      const assertion = await lookup.getPasskeyAssertion(challenge);
-      prompting = false;
-      setLoadingState(true, message('signin.signing_in'), false);
-      const account = await lookup.findAccountByPasskey(challenge, assertion);
-      if (!account) return setError(message('signin.error.passkey_unknown'));
-      found = true;
-      setUser(account);
-      setPasskeyHint({
-        credentialId: assertion.id,
-        subOrganizationId: account.subOrganizationId,
-      });
-      onSubmit(account.email);
-      setUiState(UiStates.PASSKEY_LOGIN);
-    } catch (err) {
-      const closed = prompting && isPromptClosed(err);
-      if (closed && ready) return;
-      if (!closed) captureException(err);
-      setError(message('signin.error.passkey'));
-    } finally {
-      passkeyAttempt.current = false;
-      setLoadingState(false);
-      // Still on the form: ready for another try.
-      if (!found) passkeyChallenge.prefetch();
-    }
+    return passkey.signIn();
   };
 
   const handleCancel = () =>
@@ -236,10 +189,14 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   });
 
   const choosing = accounts.length > 0 && !otherAccount;
-  // Kept ready while the email form shows.
-  const passkeyChallenge = usePasskeyChallenge(
-    passkeyFirst && !choosing && !isExchanging,
-  );
+  // Its challenge is kept ready while the email form shows.
+  const passkey = usePasskeySignIn({
+    active: passkeyFirst && !choosing && !isExchanging,
+    onSubmit,
+  });
+  useEffect(() => {
+    if (passkey.error) setError(passkey.error);
+  }, [passkey.error, setError]);
 
   if (isExchanging) {
     return <Loader message={message('signin.signing_in')} />;

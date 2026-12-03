@@ -7,10 +7,12 @@ import { ACCOUNT_HAS_DID, sendOtp } from '../../services/accountsService';
 import { requestV2Code, V2CodeError } from '../../services/v2/codeSignIn';
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
+import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
-import { smsSignInEnabled } from '../../utils/featureFlags';
+import { passkeyFirstEnabled, smsSignInEnabled } from '../../utils/featureFlags';
+import { isEmbed } from '../../utils/isEmbed';
 
 type Channel = 'email' | 'sms';
 
@@ -67,6 +69,16 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   };
   const withWait = (label: string, seconds: number) =>
     seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
+
+  // A moved account has no email lookup, so the passkey names the account, as
+  // "Sign in with a passkey" does; only one for this email signs in. Not
+  // embedded: the embedding page may not allow the passkey prompt.
+  const passkeyOffered =
+    v2 && passkeyFirstEnabled() && !!window.PublicKeyCredential && !isEmbed();
+  const passkey = usePasskeySignIn({ active: passkeyOffered, email });
+  useEffect(() => {
+    if (passkey.error) setError({ message: passkey.error });
+  }, [passkey.error]);
 
   const sendV2Code = async (isResend: boolean, via: Channel) => {
     const { codeId } = await requestV2Code(user.email, via);
@@ -226,6 +238,19 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
             channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead'),
             waitSeconds(other(channel)),
           )}
+        </Button>
+      )}
+      {passkeyOffered && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            setError(null);
+            void passkey.signIn();
+          }}
+        >
+          {t('otp.use_passkey')}
         </Button>
       )}
       <Button

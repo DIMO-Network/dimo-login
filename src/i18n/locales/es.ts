@@ -168,6 +168,8 @@ const es: PluralLocaleResources = {
     'No encontramos una cuenta para esa clave de acceso. Escribe tu correo para iniciar sesión.',
   'signin.error.passkey':
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o escribe tu correo.',
+  'signin.error.passkey_other_account':
+    'Esa clave de acceso es de otra cuenta. Usa el código o una clave de acceso de {{email}}.',
   'signin.error.email_unverified':
     'El correo de esa cuenta no está verificado. Verifícalo con el proveedor o inicia sesión de otra forma.',
 
@@ -191,6 +193,7 @@ const es: PluralLocaleResources = {
     'Si tu cuenta tiene un número de teléfono, te enviamos un código de 6 dígitos por SMS.',
   'otp.text_instead': 'Envíame un código por SMS',
   'otp.email_instead': 'Envíame un código por correo',
+  'otp.use_passkey': 'Usar una clave de acceso',
   'phone.title': 'Agrega un número de teléfono',
   'phone.why': 'Inicia sesión con un código por SMS.',
   'phone.number_label': 'Número de teléfono',

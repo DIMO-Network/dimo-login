@@ -137,6 +137,8 @@ const zhHans: LocaleResources = {
   'signin.error.no_email': '该账号未向DIMO共享邮箱地址。请尝试其他登录方式。',
   'signin.error.passkey_unknown': '找不到与该通行密钥对应的账号。请输入邮箱地址登录。',
   'signin.error.passkey': '无法使用你的通行密钥。请重试，或输入邮箱地址。',
+  'signin.error.passkey_other_account':
+    '该通行密钥属于另一个账号。请使用验证码，或使用 {{email}} 的通行密钥。',
   'signin.error.email_unverified':
     '该账号的邮箱地址尚未验证。请在Google或Apple中完成验证，或改用其他方式登录。',
 
@@ -155,6 +157,7 @@ const zhHans: LocaleResources = {
   'otp.body_sms_v2': '如果你的账户绑定了手机号码，我们已通过短信向其发送6位验证码。',
   'otp.text_instead': '改为通过短信接收验证码',
   'otp.email_instead': '改为通过电子邮件接收验证码',
+  'otp.use_passkey': '改用通行密钥',
   'phone.title': '添加手机号码',
   'phone.why': '通过短信验证码登录。',
   'phone.number_label': '手机号码',

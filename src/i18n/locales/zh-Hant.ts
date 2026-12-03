@@ -141,6 +141,8 @@ const zhHant: LocaleResources = {
   'signin.error.passkey_unknown':
     '找不到與此密碼金鑰對應的帳號。請輸入你的電子郵件地址登入。',
   'signin.error.passkey': '無法使用你的密碼金鑰。請再試一次，或輸入你的電子郵件地址。',
+  'signin.error.passkey_other_account':
+    '這個密碼金鑰屬於另一個帳號。請使用驗證碼，或使用 {{email}} 的密碼金鑰。',
   'signin.error.email_unverified':
     '此帳號的電子郵件地址尚未驗證。請在Google或Apple完成驗證，或改用其他方式登入。',
 
@@ -159,6 +161,7 @@ const zhHant: LocaleResources = {
   'otp.body_sms_v2': '如果你的帳戶有手機號碼，我們已透過簡訊將6位數驗證碼傳送至該號碼。',
   'otp.text_instead': '改用簡訊接收驗證碼',
   'otp.email_instead': '改用電子郵件接收驗證碼',
+  'otp.use_passkey': '改用密碼金鑰',
   'phone.title': '新增手機號碼',
   'phone.why': '透過簡訊驗證碼登入。',
   'phone.number_label': '手機號碼',

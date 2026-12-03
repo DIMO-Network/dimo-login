@@ -149,6 +149,8 @@ const ja: LocaleResources = {
     'そのパスキーに対応するアカウントが見つかりませんでした。メールアドレスを入力してサインインしてください。',
   'signin.error.passkey':
     'パスキーを使用できませんでした。もう一度お試しいただくか、メールアドレスを入力してください。',
+  'signin.error.passkey_other_account':
+    'そのパスキーは別のアカウントのものです。コードを使うか、{{email}} のパスキーを使ってください。',
   'signin.error.email_unverified':
     'このアカウントのメールアドレスは確認されていません。GoogleまたはAppleで確認するか、別の方法でサインインしてください。',
 
@@ -170,6 +172,7 @@ const ja: LocaleResources = {
     'アカウントに電話番号が登録されている場合は、6桁のコードをSMSで送信しました。',
   'otp.text_instead': '代わりにSMSでコードを受け取る',
   'otp.email_instead': '代わりにメールでコードを受け取る',
+  'otp.use_passkey': '代わりにパスキーを使う',
   'phone.title': '電話番号を追加',
   'phone.why': 'SMSで届くコードでサインインできます。',
   'phone.number_label': '電話番号',

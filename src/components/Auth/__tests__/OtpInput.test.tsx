@@ -18,11 +18,15 @@ const mockComplete = vi.fn();
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
 const mockRequestV2Code = vi.fn();
+const mockSetUser = vi.fn();
+const mockSetPasskeyHint = vi.fn();
 // A v1 account has its sub-org; one that moved to v2 arrives without (per test).
 const mockAuth = {
   user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' },
   completeOTPLogin: mockComplete,
   resetUser: mockResetUser,
+  setUser: mockSetUser,
+  setPasskeyHint: mockSetPasskeyHint,
 };
 vi.mock('../../../context/AuthContext', () => ({
   useAuthContext: () => mockAuth,
@@ -32,13 +36,29 @@ vi.mock('../../../services/v2/codeSignIn', async (importOriginal) => ({
   requestV2Code: (...args: unknown[]) => mockRequestV2Code(...args),
 }));
 vi.mock('../../../context/UIManagerContext', () => ({
-  useUIManager: () => ({ setError: vi.fn(), setUiState: mockSetUiState }),
+  useUIManager: () => ({
+    setError: vi.fn(),
+    setUiState: mockSetUiState,
+    setLoadingState: vi.fn(),
+  }),
 }));
+vi.mock('../../../services/passkeyLookup', () => ({
+  fetchPasskeyChallenge: vi.fn(),
+  getPasskeyAssertion: vi.fn(),
+  findAccountByPasskey: vi.fn(),
+  conditionalMediationAvailable: vi.fn(),
+}));
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
 import { V2CodeError } from '../../../services/v2/codeSignIn';
+import {
+  fetchPasskeyChallenge,
+  findAccountByPasskey,
+  getPasskeyAssertion,
+} from '../../../services/passkeyLookup';
 
 const boxes = () => screen.getAllByRole('textbox') as HTMLInputElement[];
 
@@ -323,5 +343,131 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
       fireEvent.click(back);
     });
     expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('"Use a passkey instead" for a moved account (REACT_APP_PASSKEY_FIRST)', () => {
+  const FLAG = 'REACT_APP_PASSKEY_FIRST';
+  const ASSERTION = {
+    id: 'cred-1',
+    response: { clientDataJSON: 'cd', authenticatorData: 'ad', signature: 'sig' },
+  };
+  const accountFor = (email: string) => ({
+    email,
+    subOrganizationId: 'sub-found',
+    hasPasskey: true,
+    emailVerified: true,
+    smartContractAddress: null,
+    walletAddress: null,
+  });
+  const passkeyLink = () =>
+    screen.queryByRole('button', { name: 'Use a passkey instead' });
+  const renderMoved = async () => {
+    mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+  };
+
+  beforeEach(() => {
+    process.env[FLAG] = 'true';
+    Object.defineProperty(window, 'PublicKeyCredential', {
+      configurable: true,
+      value: function PublicKeyCredential() {},
+    });
+    vi.mocked(fetchPasskeyChallenge).mockResolvedValue({
+      challenge: 'AQID',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    vi.mocked(getPasskeyAssertion).mockResolvedValue(ASSERTION);
+    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('jun@example.com'));
+  });
+  afterEach(() => {
+    delete process.env[FLAG];
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+  });
+
+  it('shows only with the flag on', async () => {
+    await renderMoved();
+    expect(passkeyLink()).toBeInTheDocument();
+    cleanupRender();
+    delete process.env[FLAG];
+    await renderMoved();
+    expect(passkeyLink()).not.toBeInTheDocument();
+  });
+
+  it('is not offered to a v1 account, which has its passkey step', async () => {
+    await renderSent();
+    expect(passkeyLink()).not.toBeInTheDocument();
+  });
+
+  it('a passkey for the same email goes on to the passkey sign-in, pinned to it', async () => {
+    // The account's email as accounts keeps it may differ in case from the typed one.
+    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('Jun@Example.com'));
+    await renderMoved();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    await waitFor(() =>
+      expect(mockSetUiState).toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN),
+    );
+    expect(findAccountByPasskey).toHaveBeenCalledWith('AQID', ASSERTION);
+    expect(mockSetUser).toHaveBeenCalledWith(
+      expect.objectContaining({ subOrganizationId: 'sub-found' }),
+    );
+    expect(mockSetPasskeyHint).toHaveBeenCalledWith({
+      credentialId: 'cred-1',
+      subOrganizationId: 'sub-found',
+    });
+  });
+
+  it('a passkey for another account says so and stays on the code screen', async () => {
+    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('bob@x.co'));
+    await renderMoved();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'That passkey is for another account. Use the code, or a passkey for jun@example.com.',
+    );
+    expect(mockSetUser).not.toHaveBeenCalled();
+    expect(mockSetPasskeyHint).not.toHaveBeenCalled();
+    expect(mockSetUiState).not.toHaveBeenCalled();
+    // The code still works.
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({ v2: true }));
+  });
+
+  it.each(['NotAllowedError', 'AbortError'])(
+    'says nothing when the prompt ends with %s',
+    async (name) => {
+      vi.mocked(getPasskeyAssertion).mockRejectedValue(new DOMException('closed', name));
+      await renderMoved();
+      await act(async () => {
+        fireEvent.click(passkeyLink()!);
+      });
+      await waitFor(() => expect(getPasskeyAssertion).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(findAccountByPasskey).not.toHaveBeenCalled();
+      expect(mockSetUiState).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says the passkey has no account it can find', async () => {
+    vi.mocked(findAccountByPasskey).mockResolvedValue(null);
+    await renderMoved();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /We couldn.t find an account for that passkey/,
+    );
+    expect(mockSetUiState).not.toHaveBeenCalled();
   });
 });
