@@ -1,7 +1,7 @@
 /**
  * cars.ts
  *
- * Cars and sharing on the org host (REACT_APP_V2_CARS, design 4.6): the
+ * Cars and sharing on the org host (design 4.6; v2CarsGate says where): the
  * person's own DID is the repository, a car is a did:dimo DID whose custody
  * key sits in the person's Turnkey sub-org, and a share is a delegation
  * record. Built from accounts v2's pieces (accountsV2.ts): its dauth session
@@ -36,7 +36,7 @@ import { captureException } from '@sentry/react';
 import type { ApiKeyStamper } from '@turnkey/api-key-stamper';
 import { TurnkeyClient } from '@turnkey/http';
 
-import { v2CarsEnabled } from '../../utils/featureFlags';
+import { v2CarsAllowed } from '../../utils/v2CarsGate';
 import { clearWalletSession, getWalletSession, isKeySession } from '../accountStore';
 import {
   getSessionStamper,
@@ -62,9 +62,13 @@ export const CARS_SIGN_IN_BUDGET_MS = 45_000;
 /** Each request of that sign-in (sends keep 10 s): the claim's one PUT /me/did can take longer on a cold start. */
 export const CARS_REQUEST_TIMEOUT_MS = 30_000;
 
-/** Why the person's cars can't be reached: the flag, or why v2 can't serve the account. */
+/**
+ * Why the person's cars can't be reached: not allowed here (v2CarsAllowed: a
+ * development environment with the org host set), or why v2 can't serve the
+ * account.
+ */
 export class CarsUnavailableError extends Error {
-  readonly reason: 'flag_off' | V2Unavailable['reason'];
+  readonly reason: 'not_allowed' | V2Unavailable['reason'];
   constructor(reason: CarsUnavailableError['reason']) {
     super(`Cars are unavailable (${reason})`);
     this.name = 'CarsUnavailableError';
@@ -171,10 +175,10 @@ const buildContext = async (
  * signs its DID updates, the directory, the org host and the car custody,
  * and its clock is dauth's, by the v2 session's clockOffsetMs. Reused for the
  * same account and Turnkey session. Throws
- * CarsUnavailableError with the flag off or when v2 can't serve the account.
+ * CarsUnavailableError where cars aren't allowed or when v2 can't serve the account.
  */
 export const carsContext = async (user: V2User): Promise<CarsContext> => {
-  if (!v2CarsEnabled()) throw new CarsUnavailableError('flag_off');
+  if (!v2CarsAllowed()) throw new CarsUnavailableError('not_allowed');
   const ready = await ensureV2Session(user, {
     signInBudgetMs: CARS_SIGN_IN_BUDGET_MS,
     requestTimeoutMs: CARS_REQUEST_TIMEOUT_MS,

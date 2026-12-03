@@ -1,7 +1,9 @@
 /**
- * Features that ship dark. Each is on only when its variable is set to exactly
- * `true` at build time (see README). Every flag is read as the literal
- * `process.env.REACT_APP_*` the build inlines, on each call, so tests can set it.
+ * Where cars and sharing on the org host (accounts v2, phase 1) may run. Not a
+ * feature flag: a security gate. An app DID's redirect URIs aren't checked
+ * until phase 3, so a DID share request is taken only in a development
+ * environment. Read as the literal `process.env.REACT_APP_*` the build
+ * inlines, on each call, so tests can set it.
  */
 import type { UiStates } from '../enums/state';
 
@@ -9,14 +11,12 @@ import type { UiStates } from '../enums/state';
 const V2_CARS_ENVIRONMENTS = ['dev', 'development', 'local'];
 
 /**
- * Cars and sharing on the org host (accounts v2, phase 1): the person's own
- * repository, cars as did:dimo DIDs, and share requests from an app DID. Dev
- * only, failing closed: it needs REACT_APP_ORG_HOST_URL and a
- * REACT_APP_ENVIRONMENT in V2_CARS_ENVIRONMENTS, since an app DID's redirect
- * URIs aren't checked until phase 3.
+ * Whether cars and sharing on the org host may run here: the person's own
+ * repository, cars as did:dimo DIDs, and share requests from an app DID.
+ * Failing closed: it needs a REACT_APP_ENVIRONMENT in V2_CARS_ENVIRONMENTS and
+ * REACT_APP_ORG_HOST_URL.
  */
-export const v2CarsEnabled = () =>
-  process.env.REACT_APP_V2_CARS === 'true' &&
+export const v2CarsAllowed = () =>
   V2_CARS_ENVIRONMENTS.includes(process.env.REACT_APP_ENVIRONMENT ?? '') &&
   !!process.env.REACT_APP_ORG_HOST_URL?.trim();
 
@@ -30,4 +30,4 @@ const SHARE_ENTRY_STATE: `${UiStates.VEHICLE_MANAGER}` = 'VEHICLE_MANAGER';
  * share result alone, never a login, and the DID never goes to dex.
  */
 export const v2ShareRequest = (clientId?: string | null, entryState?: string) =>
-  v2CarsEnabled() && !!clientId?.startsWith('did:') && entryState === SHARE_ENTRY_STATE;
+  v2CarsAllowed() && !!clientId?.startsWith('did:') && entryState === SHARE_ENTRY_STATE;

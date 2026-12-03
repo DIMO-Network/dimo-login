@@ -1,7 +1,7 @@
 /**
  * v2Abilities.ts
  *
- * What a v2 share request (REACT_APP_V2_CARS) asks for, as the read abilities
+ * What a v2 share request asks for, as the read abilities
  * a grant on the org host carries (design 4.4, 4.6). Loaded with the v2 share
  * screen only: it reaches the accounts SDK.
  */

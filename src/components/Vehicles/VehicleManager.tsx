@@ -4,7 +4,7 @@ import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { lazyScreen } from '../../screens';
 import { VehicleManagerMandatoryParams } from '../../types/params';
-import { v2ShareRequest } from '../../utils/featureFlags';
+import { v2ShareRequest } from '../../utils/v2CarsGate';
 import SelectVehicles from './SelectVehicles';
 
 // The v2 share screen and the accounts SDK it reaches load only when shown.
@@ -13,9 +13,9 @@ const ShareRequest = lazyScreen(() =>
 );
 
 /**
- * The share-vehicles flow's entry: the request, then the vehicle list. With
- * REACT_APP_V2_CARS on, a share request whose clientId is an app DID shares
- * cars on the org host instead (ShareRequest).
+ * The share-vehicles flow's entry: the request, then the vehicle list. Where
+ * v2 cars are allowed (v2CarsGate), a share request whose clientId is an app
+ * DID shares cars on the org host instead (ShareRequest).
  */
 export const VehicleManager: React.FC = () => {
   const { clientId, entryState, permissionTemplateId, permissions } =

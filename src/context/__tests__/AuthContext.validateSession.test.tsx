@@ -263,7 +263,7 @@ describe('a passkey session near its end', () => {
   });
 });
 
-describe('two checks that overlap on a reload (flag off)', () => {
+describe('two checks that overlap on a reload', () => {
   it('share one: one reset, one open, no error and no new code', async () => {
     setWalletSession(SUB, {
       sessionType: 'api_key',

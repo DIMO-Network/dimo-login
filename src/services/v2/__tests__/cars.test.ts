@@ -96,7 +96,6 @@ import {
 } from '../cars';
 
 const ENV = {
-  REACT_APP_V2_CARS: 'true',
   REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_ORG_HOST_URL: 'https://org-host.example',
 };
@@ -213,12 +212,12 @@ describe('carsContext', () => {
     });
   });
 
-  it('is unavailable with the flag off, and asks v2 for nothing', async () => {
+  it('is not allowed outside development, and asks v2 for nothing', async () => {
     process.env.REACT_APP_ENVIRONMENT = 'prod';
 
     await expect(carsContext(USER)).rejects.toMatchObject({
       name: 'CarsUnavailableError',
-      reason: 'flag_off',
+      reason: 'not_allowed',
     });
     expect(ensureV2Session).not.toHaveBeenCalled();
   });
@@ -425,9 +424,9 @@ describe('exchange identity', () => {
     expect(signIn).toHaveBeenCalledTimes(2);
   });
 
-  it('is unavailable with the flag off', async () => {
+  it('is not allowed outside development', async () => {
     process.env.REACT_APP_ENVIRONMENT = 'prod';
-    await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'flag_off' });
+    await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'not_allowed' });
     expect(signIn).not.toHaveBeenCalled();
   });
 });

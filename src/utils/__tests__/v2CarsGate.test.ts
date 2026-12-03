@@ -1,7 +1,6 @@
-import { v2CarsEnabled, v2ShareRequest } from '../featureFlags';
+import { v2CarsAllowed, v2ShareRequest } from '../v2CarsGate';
 
 const ON = {
-  REACT_APP_V2_CARS: 'true',
   REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_ORG_HOST_URL: 'https://org-host.const1.dimo.xyz',
 };
@@ -12,14 +11,14 @@ afterEach(() => {
   process.env = { ...saved };
 });
 
-describe('v2CarsEnabled', () => {
-  it('is on with the flag, v2 sessions, the org host and an environment other than prod', () => {
-    expect(v2CarsEnabled()).toBe(true);
+describe('v2CarsAllowed', () => {
+  it('is on with the org host in a development environment', () => {
+    expect(v2CarsAllowed()).toBe(true);
   });
 
   it.each(['dev', 'development', 'local'])('is on in %s', (environment) => {
     process.env.REACT_APP_ENVIRONMENT = environment;
-    expect(v2CarsEnabled()).toBe(true);
+    expect(v2CarsAllowed()).toBe(true);
   });
 
   // Fails closed: only the named development environments.
@@ -28,26 +27,21 @@ describe('v2CarsEnabled', () => {
     (environment) => {
       if (environment === undefined) delete process.env.REACT_APP_ENVIRONMENT;
       else process.env.REACT_APP_ENVIRONMENT = environment;
-      expect(v2CarsEnabled()).toBe(false);
+      expect(v2CarsAllowed()).toBe(false);
     },
   );
 
   it.each([undefined, '', '  '])('is off without the org host URL (%j)', (url) => {
     if (url === undefined) delete process.env.REACT_APP_ORG_HOST_URL;
     else process.env.REACT_APP_ORG_HOST_URL = url;
-    expect(v2CarsEnabled()).toBe(false);
-  });
-
-  it.each(['false', 'TRUE', '1'])('is off with REACT_APP_V2_CARS=%s', (value) => {
-    process.env.REACT_APP_V2_CARS = value;
-    expect(v2CarsEnabled()).toBe(false);
+    expect(v2CarsAllowed()).toBe(false);
   });
 });
 
 describe('v2ShareRequest', () => {
   const APP = 'did:dimo:appappappappappappappapp';
 
-  it('is a share request from an app DID with the flag on', () => {
+  it('is a share request from an app DID', () => {
     expect(v2ShareRequest(APP, 'VEHICLE_MANAGER')).toBe(true);
   });
 
@@ -58,7 +52,7 @@ describe('v2ShareRequest', () => {
     },
   );
 
-  it('is no v1 client ID, and nothing with the flag off', () => {
+  it('is no v1 client ID, and nothing outside development', () => {
     expect(
       v2ShareRequest('0x2222222222222222222222222222222222222222', 'VEHICLE_MANAGER'),
     ).toBe(false);

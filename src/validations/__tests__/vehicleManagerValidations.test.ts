@@ -46,7 +46,6 @@ describe('permission strings', () => {
 
 describe('what a request asks for', () => {
   const V2 = {
-    REACT_APP_V2_CARS: 'true',
     REACT_APP_ENVIRONMENT: 'dev',
     REACT_APP_ORG_HOST_URL: 'https://org-host.example',
   };
@@ -64,7 +63,7 @@ describe('what a request asks for', () => {
     expect(asks({ clientId: APP, abilities: 'raw:read' })).toBe(true);
   });
 
-  it('still needs permissions from a v1 client ID, or with the flag off', () => {
+  it('still needs permissions from a v1 client ID, or outside development', () => {
     expect(
       asks({
         clientId: '0x2222222222222222222222222222222222222222',

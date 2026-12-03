@@ -132,7 +132,7 @@ export async function authenticateUser(
   const { smartContractAddress, walletAddress, turnkeySessionExpiration } =
     await initializeKernelClient(subOrganizationId, stamper);
 
-  // An app DID (a v2 share request, REACT_APP_V2_CARS) gets no token: its
+  // An app DID (a v2 share request) gets no token: its
   // redirect URI is unverified, and dex never sees a DID as a client. The
   // Turnkey session above is all its share needs (accounts v2).
   if (clientId?.startsWith('did:')) {

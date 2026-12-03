@@ -323,7 +323,7 @@ const zhHant: LocaleResources = {
   'manage.busy.update': '正在更新…',
   'manage.error.title': '無法變更共享設定',
   'manage.error.body': '未做任何變更。請檢查你的網路連線，然後再試一次。',
-  // org host 上的車輛 (REACT_APP_V2_CARS)
+  // org host 上的車輛
   'cars.grantee': '存取權授予',
   'cars.abilities': '可讀取的內容',
   'cars.ability.location_precise': '精確位置',

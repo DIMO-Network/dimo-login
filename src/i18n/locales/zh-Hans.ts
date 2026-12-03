@@ -318,7 +318,7 @@ const zhHans: LocaleResources = {
   'manage.busy.update': '正在更新…',
   'manage.error.title': '无法更改共享',
   'manage.error.body': '未做任何更改。请检查网络连接并重试。',
-  // org host 上的车辆 (REACT_APP_V2_CARS)
+  // org host 上的车辆
   'cars.grantee': '访问权限授予',
   'cars.abilities': '可读取的内容',
   'cars.ability.location_precise': '精确位置',

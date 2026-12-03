@@ -55,7 +55,7 @@ const AddCarDetails = lazyScreen(() =>
 );
 
 /**
- * A share request from an app DID (REACT_APP_V2_CARS, design 4.6): the
+ * A share request from an app DID (design 4.6): the
  * grantee (`grantee`, else the app itself), what it may read (`abilities`,
  * else the v1 `permissions` mapped), until when, and the person's cars to
  * choose, by name while car details are configured (carDetails.ts: Add a

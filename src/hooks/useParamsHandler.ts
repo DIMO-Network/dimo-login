@@ -191,7 +191,7 @@ export const useParamsHandler = (DEFAULT_CONTEXT: AllParams) => {
       warnAboutUnsupportedCloudEvents(cloudEvent).catch(() => {});
       setDevCredentialsState((prev) => ({ ...prev, cloudEvent }));
     },
-    // A v2 share request (REACT_APP_V2_CARS). Anything but strings keeps an
+    // A v2 share request. Anything but strings keeps an
     // earlier value; a repeated `abilities` param is one list.
     grantee: (value: unknown) => {
       if (typeof value !== 'string') return;

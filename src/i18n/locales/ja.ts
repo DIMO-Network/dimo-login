@@ -347,7 +347,7 @@ const ja: LocaleResources = {
   'manage.busy.update': '更新しています…',
   'manage.error.title': '共有内容を変更できませんでした',
   'manage.error.body': '何も変更されていません。接続を確認して、もう一度お試しください。',
-  // org host 上の車両 (REACT_APP_V2_CARS)
+  // org host 上の車両
   'cars.grantee': 'アクセス先',
   'cars.abilities': '読み取れる情報',
   'cars.ability.location_precise': '正確な位置',

@@ -41,7 +41,7 @@ import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelper
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
 import { CALLER_PARAM_KEYS, filterMessageParams } from '../utils/messageParams';
-import { v2ShareRequest } from '../utils/featureFlags';
+import { v2ShareRequest } from '../utils/v2CarsGate';
 
 const DEFAULT_CONTEXT: AllParams = {
   clientId: null,
@@ -342,7 +342,7 @@ export const DevCredentialsProvider = ({
     // what this flow sets up. Skip all license validation so KernelSigner is
     // always initialized and the user can proceed to provisioning.
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
-    // An app DID (REACT_APP_V2_CARS, dev only) has no developer license, so
+    // An app DID (v2CarsGate: dev only) has no developer license, so
     // none is looked up. It may only ask to share cars (v2ShareRequest), which
     // hands back the share result and never a login. No license names its
     // redirect URIs until phase 3, so the URI need only be https, or http on a

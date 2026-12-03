@@ -386,7 +386,7 @@ const es: PluralLocaleResources = {
   'manage.busy.update': 'Actualizando…',
   'manage.error.title': 'No se pudo cambiar el acceso',
   'manage.error.body': 'No se cambió nada. Revisa tu conexión e inténtalo de nuevo.',
-  // Vehículos en el org host (REACT_APP_V2_CARS)
+  // Vehículos en el org host
   'cars.grantee': 'El acceso es para',
   'cars.abilities': 'Qué puede leer',
   'cars.ability.location_precise': 'Ubicación precisa',

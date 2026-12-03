@@ -365,7 +365,7 @@ const en = {
   'manage.busy.update': 'Updating…',
   'manage.error.title': 'Couldn’t change sharing',
   'manage.error.body': 'Nothing changed. Check your connection and try again.',
-  // Cars on the org host (REACT_APP_V2_CARS)
+  // Cars on the org host
   'cars.grantee': 'Access goes to',
   'cars.abilities': 'What it can read',
   'cars.ability.location_precise': 'Precise location',

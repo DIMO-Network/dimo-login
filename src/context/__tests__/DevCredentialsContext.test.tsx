@@ -550,10 +550,9 @@ describe('DevCredentialsContext: who may configure the login', () => {
   });
 });
 
-describe('DevCredentialsContext: an app DID (REACT_APP_V2_CARS)', () => {
+describe('DevCredentialsContext: an app DID', () => {
   const APP_DID = 'did:dimo:appappappappappappappapp';
   const V2 = {
-    REACT_APP_V2_CARS: 'true',
     REACT_APP_ENVIRONMENT: 'dev',
     REACT_APP_ORG_HOST_URL: 'https://org-host.example',
   };
@@ -692,7 +691,7 @@ describe('DevCredentialsContext: an app DID (REACT_APP_V2_CARS)', () => {
     });
   });
 
-  it('refuses a DID share request with the flag off, with no license lookup', async () => {
+  it('refuses a DID share request outside development, with no license lookup', async () => {
     process.env.REACT_APP_ENVIRONMENT = 'staging';
     renderVerdict();
     await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });

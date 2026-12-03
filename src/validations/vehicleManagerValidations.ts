@@ -1,7 +1,7 @@
 import { ValidationFunction } from '../hooks/useErrorHandler';
 import { PERMISSIONS } from '../types';
 import { message } from '../i18n';
-import { v2ShareRequest } from '../utils/featureFlags';
+import { v2ShareRequest } from '../utils/v2CarsGate';
 
 // A v2 share request from an app DID may name abilities instead (ShareRequest).
 const validatePermissionTemplate: ValidationFunction = ({
