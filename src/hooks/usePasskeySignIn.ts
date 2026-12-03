@@ -34,7 +34,8 @@ const sameEmail = (a: string, b: string) =>
  *
  * `continueWith` is the lookup-and-continue step on its own, for an assertion
  * made elsewhere (the email field's passkey autofill): true when it signed in.
- * Errors are in `error`; a closed prompt has none.
+ * Errors are in `error`; a closed prompt has none. `busy` is true while a
+ * `signIn` runs, its prompt and lookup included.
  */
 export const usePasskeySignIn = ({
   active,
@@ -48,6 +49,7 @@ export const usePasskeySignIn = ({
   const { setUser, setPasskeyHint } = useAuthContext();
   const { setLoadingState, setUiState } = useUIManager();
   const [error, setError] = useState<Message | null>(null);
+  const [busy, setBusy] = useState(false);
   // One attempt at a time, a double click included.
   const attempt = useRef(false);
   const passkeyChallenge = usePasskeyChallenge(active);
@@ -97,6 +99,7 @@ export const usePasskeySignIn = ({
   const signIn = async (): Promise<void> => {
     if (attempt.current) return;
     attempt.current = true;
+    setBusy(true);
     setError(null);
     const ready = passkeyChallenge.take();
     let found = false;
@@ -118,11 +121,12 @@ export const usePasskeySignIn = ({
       setError(failedPasskey());
     } finally {
       attempt.current = false;
+      setBusy(false);
       setLoadingState(false);
       // Still on the screen: ready for another try.
       if (!found) passkeyChallenge.prefetch();
     }
   };
 
-  return { signIn, continueWith, error };
+  return { signIn, continueWith, error, busy };
 };

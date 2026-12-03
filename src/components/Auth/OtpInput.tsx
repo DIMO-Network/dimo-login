@@ -142,7 +142,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const complete = code.length === CODE_LENGTH;
 
   const handleSubmit = async () => {
-    if (!complete || verifying) return;
+    // A passkey attempt and a code never race each other to sign in.
+    if (!complete || verifying || passkey.busy) return;
     try {
       setVerifying(true);
       setError(null);
@@ -166,7 +167,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         onClick={handleSubmit}
         loading={verifying}
         loadingLabel={t('otp.verifying')}
-        disabled={!complete}
+        disabled={!complete || passkey.busy}
       >
         {t('otp.verify')}
       </Button>
@@ -245,6 +246,9 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
           variant="ghost"
           size="sm"
           className="self-start"
+          loading={passkey.busy}
+          loadingLabel={t('signin.signing_in')}
+          disabled={verifying}
           onClick={() => {
             setError(null);
             void passkey.signIn();

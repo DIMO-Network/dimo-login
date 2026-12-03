@@ -459,6 +459,53 @@ describe('"Use a passkey instead" for a moved account (REACT_APP_PASSKEY_FIRST)'
     },
   );
 
+  it('while the passkey attempt runs, shows it busy and doesn’t verify a code', async () => {
+    let answer!: (account: ReturnType<typeof accountFor> | null) => void;
+    vi.mocked(findAccountByPasskey).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await renderMoved();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    await waitFor(() => expect(findAccountByPasskey).toHaveBeenCalled());
+
+    const verify = screen.getByRole('button', { name: 'Verify' });
+    expect(verify).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: /Signing you in/ })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    fireEvent.click(verify);
+    fireEvent.keyDown(boxes()[5], { key: 'Enter' });
+    await act(async () => {});
+    expect(mockComplete).not.toHaveBeenCalled();
+
+    // Not found: the code is usable again.
+    await act(async () => answer(null));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Verify' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+    expect(passkeyLink()).not.toHaveAttribute('aria-busy');
+  });
+
+  it('while a code is being verified, the passkey link is inactive', async () => {
+    mockComplete.mockReturnValue(new Promise(() => {}));
+    await renderMoved();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(passkeyLink()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(passkeyLink()!);
+    await act(async () => {});
+    expect(getPasskeyAssertion).not.toHaveBeenCalled();
+  });
+
   // The person is on the code screen already: the copy points at the code,
   // never at entering an email.
   it('says the passkey isn’t one it knows, and points at the code', async () => {
