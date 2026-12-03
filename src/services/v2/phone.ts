@@ -2,19 +2,21 @@
  * phone.ts
  *
  * Adding a phone number for text-message sign-in codes (REACT_APP_SMS_SIGN_IN).
- * accounts v2 texts a code to the number and trades the right one for
- * Turnkey's verificationToken (/api/v2/me/phone/code, /verify, with the dauth
- * session); the person then saves the number on their own Turnkey user with
- * their own session, since DIMO isn't root of a v2 account. Only a number
- * whose code was entered is ever saved. A number or a code never reaches
- * Sentry. Loaded with the phone screen only.
+ * accounts v2 texts a code to the number (INIT_OTP_V3); this device seals the
+ * code to Turnkey's enclave, and accounts trades the sealed code for Turnkey's
+ * verificationToken (VERIFY_OTP_V2; /api/v2/me/phone/code, /verify, with the
+ * dauth session), so accounts never holds the code. The person then saves the
+ * number on their own Turnkey user with their own session, since DIMO isn't
+ * root of a v2 account. Only a number whose code was entered is ever saved. A
+ * number or a code never reaches Sentry. Loaded with the phone screen only.
  */
 import { authedFetch } from '@dimo-network/transactions/accounts';
 import { captureException } from '@sentry/react';
+import { generateP256KeyPair } from '@turnkey/crypto';
 import { createActivityPoller, TurnkeyClient } from '@turnkey/http';
 
 import { getSessionStamper } from '../sessionStamper';
-import { getKernelSigner } from '../turnkeyService';
+import { getKernelSigner, sealOtpCode } from '../turnkeyService';
 import { ensureV2Session, v2Config, type V2User } from './accountsV2';
 
 /** The sign-in budget the car screens use: a v1 account's first visit claims its DID. */
@@ -66,13 +68,55 @@ const post = async <T>(
   throw new PhoneError('unavailable', text);
 };
 
-/** Texts a code to `phone` (E.164). */
+/** Texts a code to `phone` (E.164); the code is sealed to `encryptionTarget`. */
 export const sendPhoneCode = (user: V2User, phone: string) =>
-  post<{ otpId: string }>(user, 'code', { phone });
+  post<{ otpId: string; encryptionTarget: string }>(user, 'code', { phone });
 
-/** The verificationToken for the code texted to the number. */
-export const verifyPhoneCode = (user: V2User, otpId: string, code: string) =>
-  post<{ verificationToken: string }>(user, 'verify', { otpId, code });
+/**
+ * Which key the phone code is sealed with, so which key Turnkey binds the
+ * verificationToken to (spec Risk 1, open until the live check on dev):
+ * - 'fresh', the spec's: a new key pair for this code alone, its private half
+ *   never kept;
+ * - 'session': the key savePhone stamps with (the session stamper's), should
+ *   UPDATE_USER_PHONE_NUMBER turn out to want the token's key to be the
+ *   stamper's. A passkey sign-in's session (ACCOUNTS_V2_SENDS) is an API key
+ *   too, so it serves either way.
+ * Switching is this one constant.
+ */
+export type PhoneSealKey = 'fresh' | 'session';
+export const PHONE_SEAL_KEY: PhoneSealKey = 'fresh';
+
+/** The public key (compressed hex) to seal the phone code with. */
+const sealingKey = (sealWith: PhoneSealKey): string => {
+  if (sealWith === 'fresh') return generateP256KeyPair().publicKey;
+  const stamper = getSessionStamper();
+  if (!stamper) throw new PhoneError('unavailable', 'no Turnkey session');
+  return stamper.apiPublicKey;
+};
+
+/**
+ * The verificationToken for the code texted to the number: the code is sealed
+ * here, to the target sendPhoneCode gave, and only the sealed bundle is sent.
+ */
+export const verifyPhoneCode = async (
+  user: V2User,
+  otpId: string,
+  code: string,
+  encryptionTarget: string,
+  { sealWith = PHONE_SEAL_KEY }: { sealWith?: PhoneSealKey } = {},
+) => {
+  const publicKey = sealingKey(sealWith);
+  // Fixed text: what Turnkey's crypto throws can quote its input.
+  const encryptedOtpBundle = await sealOtpCode(code, encryptionTarget, publicKey).catch(
+    () => {
+      throw new PhoneError('unavailable', 'the code could not be sealed');
+    },
+  );
+  return post<{ verificationToken: string }>(user, 'verify', {
+    otpId,
+    encryptedOtpBundle,
+  });
+};
 
 const turnkey = (): TurnkeyClient => {
   const stamper = getSessionStamper();

@@ -44,7 +44,7 @@ const click = async (name: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockSend.mockResolvedValue({ otpId: 'otp-9' });
+  mockSend.mockResolvedValue({ otpId: 'otp-9', encryptionTarget: 'target-9' });
   mockVerify.mockResolvedValue({ verificationToken: 'jwt-1' });
   mockSave.mockResolvedValue(undefined);
 });
@@ -66,7 +66,8 @@ it('saves the number only after its code verifies, then continues', async () => 
   expect(mockSend).toHaveBeenCalledWith(USER, '+15551234567');
   typeCode();
   await click('Verify');
-  expect(mockVerify).toHaveBeenCalledWith(USER, 'otp-9', '654321');
+  // With the target the code is sealed to on this device.
+  expect(mockVerify).toHaveBeenCalledWith(USER, 'otp-9', '654321', 'target-9');
   expect(mockSave).not.toHaveBeenCalled();
   await act(async () => release({ verificationToken: 'jwt-1' }));
   expect(mockSave).toHaveBeenCalledWith(USER, '+15551234567', 'jwt-1');

@@ -21,10 +21,11 @@ type Step = 'number' | 'code' | 'saved';
 
 /**
  * Right after a code sign-in (REACT_APP_SMS_SIGN_IN): add a phone number for
- * text-message codes, or not. accounts v2 texts a code to the number; only
- * after that code is entered does the person save the number on their own
- * Turnkey user (services/v2/phone), so a mistyped number is never saved.
- * Whatever happens here, the sign-in goes on (continueAfterSignIn).
+ * text-message codes, or not. accounts v2 texts a code to the number, which is
+ * sealed on this device once entered; only after that code verifies does the
+ * person save the number on their own Turnkey user (services/v2/phone), so a
+ * mistyped number is never saved. Whatever happens here, the sign-in goes on
+ * (continueAfterSignIn).
  */
 export const PhoneAdd: FC = () => {
   const t = useT();
@@ -32,6 +33,8 @@ export const PhoneAdd: FC = () => {
   const [step, setStep] = useState<Step>('number');
   const [typed, setTyped] = useState('');
   const [otpId, setOtpId] = useState('');
+  // Turnkey's target for the code: it is sealed to it on this device.
+  const [encryptionTarget, setEncryptionTarget] = useState('');
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PhoneError['kind'] | null>(null);
@@ -52,15 +55,21 @@ export const PhoneAdd: FC = () => {
 
   const send = () =>
     run(async () => {
-      const { otpId: sent } = await sendPhoneCode(user, phone);
+      const { otpId: sent, encryptionTarget: target } = await sendPhoneCode(user, phone);
       setOtpId(sent);
+      setEncryptionTarget(target);
       setDigits(Array(CODE_LENGTH).fill(''));
       setStep('code');
     });
 
   const verify = () =>
     run(async () => {
-      const { verificationToken } = await verifyPhoneCode(user, otpId, code);
+      const { verificationToken } = await verifyPhoneCode(
+        user,
+        otpId,
+        code,
+        encryptionTarget,
+      );
       await savePhone(user, phone, verificationToken);
       setStep('saved');
     });
