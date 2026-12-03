@@ -29,7 +29,9 @@ import {
   clearWalletSession,
   getRememberedAccounts,
   getWalletSession,
+  isKeySession,
   setWalletSession,
+  walletSessionEnd,
   type RememberedAccount,
 } from '../services/accountStore';
 import { clearSessionData } from '../services/storageService';
@@ -243,7 +245,10 @@ export const AuthProvider = ({
       clientId,
       jwt: accessToken,
       user: storedUser,
-      turnkeySessionData: { ...turnkeySessionData, expiresAt: turnkeySessionExpiration },
+      turnkeySessionData: {
+        ...turnkeySessionData,
+        expiresAt: walletSessionEnd(turnkeySessionData, turnkeySessionExpiration),
+      },
     });
     // A v2 share request from an app DID signs in with no token (signInSteps).
     if (firstHere && accessToken) sendSignInNotice(accessToken);
@@ -383,10 +388,8 @@ export const AuthProvider = ({
       return null;
     }
     try {
-      const apiKeyStamper = steps.getApiKeyStamper({
-        credentialBundle: turnkeySessionData.credentialBundle,
-        embeddedKey: turnkeySessionData.embeddedKey,
-      });
+      // A v1 code's bundle, or a v2 code session's own key.
+      const apiKeyStamper = steps.getSessionKeyStamper(turnkeySessionData);
       await signer.openSessionWithApiStamper(subOrganizationId, apiKeyStamper);
     } catch {
       // Any failure of the key costs one more code; report that it happened so a
@@ -425,7 +428,7 @@ export const AuthProvider = ({
     const { subOrganizationId } = account;
     if (!subOrganizationId) return false;
     const session = getWalletSession(subOrganizationId);
-    if (session?.sessionType !== 'api_key' || !(session.expiresAt > Date.now())) {
+    if (!isKeySession(session) || !(session.expiresAt > Date.now())) {
       return false;
     }
     const resumed: UserObject = {
@@ -437,17 +440,11 @@ export const AuthProvider = ({
       emailVerified: true,
     };
     const steps = await signInStepsWithSigner();
-    const turnkeySessionData: TurnkeySessionData = {
-      sessionType: 'api_key',
-      credentialBundle: session.credentialBundle,
-      embeddedKey: session.embeddedKey,
-    };
+    // The stored session as it is, a v1 or a v2 code's; completeLogin sets its expiry again.
+    const turnkeySessionData: TurnkeySessionData = session;
     let result: Awaited<ReturnType<typeof authenticate>>;
     try {
-      const stamper = steps.getApiKeyStamper({
-        credentialBundle: session.credentialBundle,
-        embeddedKey: session.embeddedKey,
-      });
+      const stamper = steps.getSessionKeyStamper(session);
       result = await authenticate(resumed, steps, stamper);
     } catch {
       // Only the key failing means "no silent sign-in". Report a fixed error, not

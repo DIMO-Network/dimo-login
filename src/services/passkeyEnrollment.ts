@@ -14,8 +14,8 @@ import { TurnkeyClient } from '@turnkey/http';
 import type { StampedRequest } from './accountsService';
 import {
   createPasskey,
-  getApiKeyStamper,
   getKernelSigner,
+  getSessionKeyStamper,
   type TurnkeySessionDataWithExpiry,
 } from './turnkeyService';
 
@@ -35,20 +35,23 @@ export type PreparedEnrollment = {
  * Everything adding a passkey needs before the person's click, so the click
  * can open the passkey prompt at once: Safari opens it only while the click
  * is being handled. `session` must be the account's own (stored under its
- * sub-organization) live email-code session.
+ * sub-organization) live code session, v1 or v2.
  */
 export const prepareEnrollment = async (
   session: TurnkeySessionDataWithExpiry | null,
   subOrganizationId: string,
   excludeCredentialIds: string[],
 ): Promise<PreparedEnrollment> => {
-  if (session?.sessionType !== 'api_key' || !(session.expiresAt > Date.now())) {
+  // A code's session (v1 or v2) holds a key; a passkey's is only a marker.
+  if (
+    !session ||
+    session.sessionType === 'passkey' ||
+    !(session.expiresAt > Date.now())
+  ) {
     throw new Error('No live email-code session for this account');
   }
-  const stamper = getApiKeyStamper({
-    credentialBundle: session.credentialBundle,
-    embeddedKey: session.embeddedKey,
-  });
+  // A v1 code's bundle, or a v2 code session's own key.
+  const stamper = getSessionKeyStamper(session);
   const client = new TurnkeyClient(
     { baseUrl: getKernelSigner().config.turnkeyApiBaseUrl },
     stamper,

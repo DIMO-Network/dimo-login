@@ -16,13 +16,14 @@ vi.mock('@turnkey/http', () => ({
 vi.mock('../turnkeyService', () => ({
   createPasskey: vi.fn(),
   getApiKeyStamper: vi.fn(),
+  getSessionKeyStamper: vi.fn(),
   getKernelSigner: () => ({
     config: { turnkeyApiBaseUrl: 'https://api.turnkey.example' },
   }),
 }));
 
 import { enrollPasskey, prepareEnrollment } from '../passkeyEnrollment';
-import { createPasskey, getApiKeyStamper } from '../turnkeyService';
+import { createPasskey, getSessionKeyStamper } from '../turnkeyService';
 
 /** A live email-code session, as of when it is made. */
 const session = (expiresIn = 60_000) =>
@@ -42,15 +43,13 @@ afterEach(() => {
 
 describe('prepareEnrollment', () => {
   it('asks Turnkey who the account’s own email-code session is', async () => {
-    vi.mocked(getApiKeyStamper).mockReturnValue({ stamp: 'api' } as never);
+    vi.mocked(getSessionKeyStamper).mockReturnValue({ stamp: 'api' } as never);
     turnkey.whoami.mockResolvedValue({ organizationId: 'sub-jun', userId: 'user-1' });
 
-    const prepared = await prepareEnrollment(session(), 'sub-jun', ['cred-other-device']);
+    const live = session();
+    const prepared = await prepareEnrollment(live, 'sub-jun', ['cred-other-device']);
 
-    expect(getApiKeyStamper).toHaveBeenCalledWith({
-      credentialBundle: 'bundle',
-      embeddedKey: 'key',
-    });
+    expect(getSessionKeyStamper).toHaveBeenCalledWith(live);
     expect(turnkey.clientConfig).toEqual([
       { config: { baseUrl: 'https://api.turnkey.example' }, stamper: { stamp: 'api' } },
     ]);
@@ -62,6 +61,28 @@ describe('prepareEnrollment', () => {
     });
   });
 
+  it('uses a v2 code’s session, its own key, the same way', async () => {
+    vi.mocked(getSessionKeyStamper).mockReturnValue({ stamp: 'v2-key' } as never);
+    turnkey.whoami.mockResolvedValue({ organizationId: 'sub-jun', userId: 'user-1' });
+    const v2 = {
+      sessionType: 'otp_session',
+      privateKey: 'v2-priv',
+      publicKey: 'v2-pub',
+      session: 'session-jwt',
+      expiresAt: Date.now() + 60_000,
+    } as const;
+
+    await prepareEnrollment(v2, 'sub-jun', []);
+
+    expect(getSessionKeyStamper).toHaveBeenCalledWith(v2);
+    expect(turnkey.clientConfig).toEqual([
+      {
+        config: { baseUrl: 'https://api.turnkey.example' },
+        stamper: { stamp: 'v2-key' },
+      },
+    ]);
+  });
+
   it.each([
     ['no session', () => null],
     [
@@ -69,6 +90,16 @@ describe('prepareEnrollment', () => {
       () => ({ sessionType: 'passkey', expiresAt: Date.now() + 60_000 }),
     ],
     ['an expired key', () => session(-1)],
+    [
+      'an expired v2 key',
+      () => ({
+        sessionType: 'otp_session',
+        privateKey: 'v2-priv',
+        publicKey: 'v2-pub',
+        session: 'session-jwt',
+        expiresAt: Date.now() - 1,
+      }),
+    ],
   ])('refuses with %s', async (_, made) => {
     await expect(prepareEnrollment(made() as never, 'sub-jun', [])).rejects.toThrow();
     expect(turnkey.whoami).not.toHaveBeenCalled();

@@ -123,6 +123,7 @@ import type { UserObject } from '../../../../models/user';
 import { getWalletSession, setWalletSession } from '../../../../services/accountStore';
 import {
   clearSessionStamper,
+  getSessionStamper,
   getSessionStamperExpiry,
 } from '../../../../services/sessionStamper';
 import * as signInSteps from '../../../../services/signInSteps';
@@ -311,6 +312,43 @@ describe('an email-code session', () => {
 
     expect(wallet.state.opens).toEqual([SUB]);
     expect(setUiState).not.toHaveBeenCalled();
+  });
+});
+
+describe('a v2 code session', () => {
+  it('near its end is opened again with its own stored key when that outlasts the margin', async () => {
+    await signInByCode(100_000, 400_000);
+    setWalletSession(SUB, {
+      sessionType: 'otp_session',
+      privateKey: 'v2-priv',
+      publicKey: 'v2-pub',
+      session: 'session-jwt',
+      expiresAt: Date.now() + 400_000,
+    });
+
+    expect(await check()).toBe(true);
+
+    expect(wallet.state.opens).toEqual([SUB, SUB]);
+    expect(getSessionStamper()).toMatchObject({
+      apiPublicKey: 'v2-pub',
+      apiPrivateKey: 'v2-priv',
+    });
+    expect(await v2SessionCheck()).toBe('address_mismatch');
+  });
+
+  it('goes to the code step when its stored key ends within the margin', async () => {
+    await signInByCode(400_000, 100_000);
+    setWalletSession(SUB, {
+      sessionType: 'otp_session',
+      privateKey: 'v2-priv',
+      publicKey: 'v2-pub',
+      session: 'session-jwt',
+      expiresAt: Date.now() + 100_000,
+    });
+
+    expect(await check()).toBe(false);
+
+    expect(setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT);
   });
 });
 

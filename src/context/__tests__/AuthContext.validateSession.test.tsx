@@ -319,3 +319,55 @@ describe('two checks that overlap on a reload (flag off)', () => {
     expect(wallet.state.opens).toEqual([SUB, SUB]);
   });
 });
+
+describe('a stored code session after a reload', () => {
+  /** A v2 code's session (OTP_LOGIN_V2): this page's own key pair is the session's API key. */
+  const otpSession = (expiresAt: number) => ({
+    sessionType: 'otp_session' as const,
+    privateKey: 'v2-session-priv',
+    publicKey: 'v2-session-pub',
+    session: 'session-jwt',
+    expiresAt,
+  });
+
+  it('from a v2 code is opened again with its own key', async () => {
+    setWalletSession(SUB, otpSession(Date.now() + 600_000));
+
+    expect(await validate()).toBe(true);
+
+    expect(wallet.state.opens).toEqual([SUB]);
+    expect(getSessionStamper()).toMatchObject({
+      apiPublicKey: 'v2-session-pub',
+      apiPrivateKey: 'v2-session-priv',
+    });
+    expect(setUiState).not.toHaveBeenCalled();
+    expect(getWalletSession(SUB)).toEqual(otpSession(getWalletSession(SUB)!.expiresAt));
+  });
+
+  it('from a v2 code, once expired, asks for a new code and is dropped', async () => {
+    setWalletSession(SUB, otpSession(Date.now() - 1));
+
+    expect(await validate()).toBeNull();
+
+    expect(wallet.state.opens).toEqual([]);
+    expect(setUiState).toHaveBeenCalledWith(UiStates.OTP_INPUT);
+    expect(getWalletSession(SUB)).toBeNull();
+  });
+
+  it('from a v1 code (an older login’s) is still opened with the key its bundle holds', async () => {
+    setWalletSession(SUB, {
+      sessionType: 'api_key',
+      embeddedKey: 'k',
+      credentialBundle: 'b',
+      expiresAt: Date.now() + 600_000,
+    });
+
+    expect(await validate()).toBe(true);
+
+    expect(wallet.state.opens).toEqual([SUB]);
+    expect(getSessionStamper()).toMatchObject({
+      apiPublicKey: '010203',
+      apiPrivateKey: 'session-key(b,k)',
+    });
+  });
+});

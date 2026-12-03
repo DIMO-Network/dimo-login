@@ -37,13 +37,13 @@ import type { ApiKeyStamper } from '@turnkey/api-key-stamper';
 import { TurnkeyClient } from '@turnkey/http';
 
 import { v2CarsEnabled } from '../../utils/featureFlags';
-import { clearWalletSession, getWalletSession } from '../accountStore';
+import { clearWalletSession, getWalletSession, isKeySession } from '../accountStore';
 import {
   getSessionStamper,
   getSessionStamperExpiry,
   SEND_MARGIN_MS,
 } from '../sessionStamper';
-import { getApiKeyStamper, getKernelSigner } from '../turnkeyService';
+import { getKernelSigner, getSessionKeyStamper } from '../turnkeyService';
 import { ensureV2Session, v2Config, type V2Unavailable, type V2User } from './accountsV2';
 
 export type { CarEntry, ReadAbility };
@@ -237,14 +237,15 @@ export const emailSessionForCars = async (
   subOrganizationId: string,
 ): Promise<boolean> => {
   const stored = getWalletSession(subOrganizationId);
-  if (stored?.sessionType !== 'api_key') return true;
+  // A code's session, v1 or v2; anything else is a passkey's (or none).
+  if (!isKeySession(stored)) return true;
   const outlasts = (at: number) => at - Date.now() >= SEND_MARGIN_MS;
   if (!outlasts(stored.expiresAt)) return false;
   if (outlasts(getSessionStamperExpiry() ?? 0)) return true;
   try {
     await getKernelSigner().openSessionWithApiStamper(
       subOrganizationId,
-      getApiKeyStamper(stored),
+      getSessionKeyStamper(stored),
     );
     return true;
   } catch {

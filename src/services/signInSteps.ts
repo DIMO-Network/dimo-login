@@ -26,9 +26,13 @@ export {
   createPasskey,
   getApiKeyStamper,
   getKernelSigner,
+  getKeyPairStamper,
+  getSessionKeyStamper,
   initializePasskey,
   passkeySessionEndsSoon,
   passkeyStamper,
+  sealOtpCode,
+  signRaw,
 } from './turnkeyService';
 export { generateP256KeyPair } from '@turnkey/crypto';
 export {

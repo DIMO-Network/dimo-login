@@ -34,10 +34,11 @@ import { base64UrlEncode, generateRandomBuffer } from '../utils/cryptoUtils';
 import { base64UrlToBytes } from '../utils/base64url';
 import { VehiclePermissionDescription } from '@dimo-network/transactions/dist/core/types/args';
 import { PasskeyCreationResult } from '../models/resultTypes';
-import { ApiKeyStamper } from '@turnkey/api-key-stamper';
+import { ApiKeyStamper, SignatureFormat } from '@turnkey/api-key-stamper';
 import { uint8ArrayToHexString } from '@turnkey/encoding';
 import {
   decryptCredentialBundle,
+  encryptOtpCodeToBundle,
   generateP256KeyPair,
   getPublicKey,
 } from '@turnkey/crypto';
@@ -150,13 +151,32 @@ class SessionKernelSigner extends KernelSigner {
 
 let kernelSigner: KernelSigner;
 
+/**
+ * The wallet session a sign-in leaves on this device (accountStore keeps it
+ * per account, with its expiry):
+ * - 'api_key', a v1 code's: Turnkey's credential bundle, encrypted to
+ *   embeddedKey, holds the session's key;
+ * - 'otp_session', a v2 code's (OTP_LOGIN_V2): this page's own P-256 key pair
+ *   (hex, publicKey compressed) is the session's API key on the person's
+ *   Turnkey user, and session is Turnkey's session token for it;
+ * - 'passkey': a marker, no key.
+ */
 export type TurnkeySessionData =
   | {
       sessionType: 'api_key';
       embeddedKey: string;
       credentialBundle: string;
     }
+  | {
+      sessionType: 'otp_session';
+      privateKey: string;
+      publicKey: string;
+      session: string;
+    }
   | { sessionType: 'passkey' };
+
+/** A session that holds a key: a code's, v1 or v2. */
+export type KeySessionData = Exclude<TurnkeySessionData, { sessionType: 'passkey' }>;
 
 export type TurnkeySessionDataWithExpiry = TurnkeySessionData & {
   expiresAt: number;
@@ -352,6 +372,39 @@ export const getApiKeyStamper = (args: {
     apiPrivateKey: privateKey,
   });
 };
+
+/** A key pair this page holds (hex, publicKey compressed). */
+export type KeyPair = { privateKey: string; publicKey: string };
+
+/** The stamper over a key pair this page holds, as a v2 code session's API key. */
+export const getKeyPairStamper = ({ privateKey, publicKey }: KeyPair): ApiKeyStamper =>
+  new ApiKeyStamper({ apiPublicKey: publicKey, apiPrivateKey: privateKey });
+
+/** The stamper for a stored session that holds a key: a v1 bundle's, or a v2 session's own. */
+export const getSessionKeyStamper = (session: KeySessionData): ApiKeyStamper =>
+  session.sessionType === 'otp_session'
+    ? getKeyPairStamper(session)
+    : getApiKeyStamper(session);
+
+/**
+ * Signs `message` with the key pair as Turnkey's API-key client signatures
+ * (CLIENT_SIGNATURE_SCHEME_API_P256) want it: ECDSA P-256 over its SHA-256,
+ * raw r‖s, hex. The same as @turnkey/core's signWithApiKey.
+ */
+export const signRaw = (keyPair: KeyPair, message: string): Promise<string> =>
+  getKeyPairStamper(keyPair).sign(message, SignatureFormat.Raw);
+
+/**
+ * Seals a code to Turnkey's enclave: `encryptionTarget` is INIT_OTP_V3's
+ * target, whose enclave signature is checked first, and `publicKey`
+ * (compressed hex) is the key the verification token will be bound to.
+ * Whoever relays the sealed code can't read it.
+ */
+export const sealOtpCode = (
+  code: string,
+  encryptionTarget: string,
+  publicKey: string,
+): Promise<string> => encryptOtpCodeToBundle(code, encryptionTarget, publicKey);
 
 export const signChallenge = async (challenge: string): Promise<`0x${string}`> => {
   //This is triggering a turnkey API request to sign a raw payload

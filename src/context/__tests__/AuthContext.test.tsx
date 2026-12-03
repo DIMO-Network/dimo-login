@@ -79,6 +79,7 @@ const stepsWith = (
       ...kernelSigner,
     }),
     getApiKeyStamper: vi.fn(() => ({ stamp: 'api' })),
+    getSessionKeyStamper: vi.fn(() => ({ stamp: 'api' })),
     initializePasskey: vi.fn().mockResolvedValue(undefined),
     passkeySessionEndsSoon: () => false,
     authenticateUser: vi.fn().mockResolvedValue({
@@ -213,7 +214,7 @@ describe('AuthContext per-account wallet sessions', () => {
       stepsWith(
         {},
         {
-          getApiKeyStamper: vi.fn(() => {
+          getSessionKeyStamper: vi.fn(() => {
             throw undecryptable;
           }),
         },
@@ -232,7 +233,7 @@ describe('AuthContext per-account wallet sessions', () => {
       stepsWith(
         {},
         {
-          getApiKeyStamper: vi.fn(() => {
+          getSessionKeyStamper: vi.fn(() => {
             throw new Error('bad bundle');
           }),
         },
@@ -436,6 +437,57 @@ describe('AuthContext per-account wallet sessions', () => {
     );
   });
 
+  it('resumeAccount signs in silently with a live v2 code session, with its own key', async () => {
+    // Turnkey's session token ends before the signer would count it ending.
+    const tokenEnds = Math.floor(Date.now() / 1000) + 30;
+    const session = `${b64({ alg: 'ES256' })}.${b64({ exp: tokenEnds })}.sig`;
+    const stored = {
+      sessionType: 'otp_session',
+      privateKey: 'v2-priv',
+      publicKey: 'v2-pub',
+      session,
+      expiresAt: Date.now() + 60_000,
+    };
+    localStorage.setItem('turnkey_session_sub-a', JSON.stringify(stored));
+    renderProvider();
+    const getSessionKeyStamper = vi.fn(() => ({ stamp: 'v2-key' }));
+    const authenticateUser = vi.fn().mockResolvedValue({
+      accessToken: JWT,
+      walletAddress: '0xw',
+      smartContractAddress: '0xs',
+      turnkeySessionExpiration: Date.now() + 60_000,
+    });
+    signer.resolve(stepsWith({}, { authenticateUser, getSessionKeyStamper }));
+    let resumed: boolean | undefined;
+    await act(async () => {
+      resumed = await auth.resumeAccount({
+        email: 'alice@x.co',
+        subOrganizationId: 'sub-a',
+        lastUsedAt: 1,
+      });
+    });
+    expect(resumed).toBe(true);
+    expect(getSessionKeyStamper).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionType: 'otp_session',
+        privateKey: 'v2-priv',
+        publicKey: 'v2-pub',
+      }),
+    );
+    expect(authenticateUser).toHaveBeenCalledWith(
+      '0xc',
+      'https://app.example/cb',
+      'sub-a',
+      { stamp: 'v2-key' },
+    );
+    expect(auth.jwt).toBe(JWT);
+    // Still the v2 session, now ending when its token does.
+    expect(JSON.parse(localStorage.getItem('turnkey_session_sub-a')!)).toEqual({
+      ...stored,
+      expiresAt: tokenEnds * 1000,
+    });
+  });
+
   it('resumeAccount clears the session and returns false when sign-in throws', async () => {
     localStorage.setItem('turnkey_session_sub-a', apiKeySession());
     renderProvider();
@@ -468,6 +520,16 @@ describe('AuthContext per-account wallet sessions', () => {
         sessionType: 'api_key',
         embeddedKey: 'k',
         credentialBundle: 'b',
+        expiresAt: Date.now() - 1,
+      },
+    ],
+    [
+      'an expired v2 key',
+      {
+        sessionType: 'otp_session',
+        privateKey: 'v2-priv',
+        publicKey: 'v2-pub',
+        session: 'session-jwt',
         expiresAt: Date.now() - 1,
       },
     ],
