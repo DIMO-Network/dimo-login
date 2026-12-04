@@ -11,6 +11,7 @@ import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
 import { canSignInWithPasskey } from '../../utils/passkeySignIn';
+import { reportOnce } from '../../utils/reportOnce';
 
 type Channel = 'email' | 'sms';
 
@@ -29,6 +30,12 @@ interface OtpInputProps {
 // codeRejected: the code itself was wrong, so the boxes show as invalid; a
 // code that couldn't be sent leaves them alone.
 type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
+
+/** The HTTP status a failure carries (V2CodeError, the SDK's errors), if any. */
+const statusOf = (err: unknown): number | undefined => {
+  const { status } = (err ?? {}) as { status?: unknown };
+  return typeof status === 'number' ? status : undefined;
+};
 
 export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const t = useT();
@@ -134,6 +141,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       setError(null);
       await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
+      // A wrong or expired code is the person's to fix. Anything else may fail
+      // every code sign-in: Sentry hears of it, with the status only, as the
+      // error can quote the email or accounts' answer.
+      if (!(err instanceof V2CodeError && err.kind === 'invalid')) {
+        reportOnce('Code sign-in failed', statusOf(err));
+      }
       // The code worked but the account couldn't be deployed: Verify tries
       // again with the same session, no new code needed.
       if (err instanceof Error && err.name === 'AccountNotDeployedError') {

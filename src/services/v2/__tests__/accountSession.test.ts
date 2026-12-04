@@ -14,6 +14,7 @@ import {
   SignUpNeedsSupportError,
   signUpWithProvenCode,
   PasskeyNotConfiguredError,
+  PasskeySignInRefusedError,
   startPasskeySession,
   UnknownPasskeyError,
 } from '../accountSession';
@@ -29,7 +30,11 @@ import {
 } from './codeFixtures';
 
 // Hoisted above the imports by vitest.
-const sentry = vi.hoisted(() => ({ addBreadcrumb: vi.fn(), captureException: vi.fn() }));
+const sentry = vi.hoisted(() => ({
+  addBreadcrumb: vi.fn(),
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+}));
 vi.mock('@sentry/react', () => sentry);
 
 const ACCOUNTS = 'https://accounts.dev.dimo.org';
@@ -557,16 +562,66 @@ describe('startPasskeySession', () => {
     expect(calls).toEqual([]);
   });
 
-  it('a Turnkey 4xx (a passkey no DIMO account has) is UnknownPasskeyError; a 5xx is not', async () => {
-    route = () => json(404, { message: 'no user found for this credential' });
+  it.each([401, 404])(
+    'a Turnkey %i (no user has the passkey) is UnknownPasskeyError, not reported',
+    async (status) => {
+      route = () => json(status, { message: 'no user found for this credential' });
+      await expect(startPasskeySession().session).rejects.toMatchObject({
+        name: 'UnknownPasskeyError',
+      });
+      expect(sentry.captureMessage).not.toHaveBeenCalled();
+      expect(sentry.captureException).not.toHaveBeenCalled();
+    },
+  );
+
+  // Turnkey's message can quote the request: none of it goes to Sentry.
+  const SECRET = 'organization parent-org; credential Y3JlZC0x; jun@x.co';
+
+  it('any other Turnkey 4xx (a wrong parent org, a clock far off) is PasskeySignInRefusedError, reported once per page load with the status only', async () => {
+    route = () => json(400, { message: `bad request: ${SECRET}` });
+    const refused = await startPasskeySession().session.catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(PasskeySignInRefusedError);
+    expect(refused).toMatchObject({ name: 'PasskeySignInRefusedError', status: 400 });
+    expect(refused).not.toBeInstanceOf(UnknownPasskeyError);
+
+    route = () => json(403, { message: `denied: ${SECRET}` });
     await expect(startPasskeySession().session).rejects.toMatchObject({
-      name: 'UnknownPasskeyError',
+      name: 'PasskeySignInRefusedError',
+      status: 403,
     });
+
+    expect(sentry.captureMessage.mock.calls).toEqual([
+      ['Turnkey refused a passkey sign-in', { level: 'error', extra: { status: 400 } }],
+    ]);
+    expect(sentry.captureException).not.toHaveBeenCalled();
+    expect(JSON.stringify(refused) + String(refused)).not.toContain(SECRET);
+  });
+
+  it('a Turnkey 429 is rate-limited: PasskeySignInRefusedError, never an unknown passkey, reported once as such', async () => {
+    route = () => json(429, { message: `slow down: ${SECRET}` });
+    await expect(startPasskeySession().session).rejects.toMatchObject({
+      name: 'PasskeySignInRefusedError',
+      status: 429,
+    });
+    await expect(startPasskeySession().session).rejects.toMatchObject({
+      name: 'PasskeySignInRefusedError',
+      status: 429,
+    });
+    expect(sentry.captureMessage.mock.calls).toEqual([
+      [
+        'Turnkey rate-limited a passkey sign-in',
+        { level: 'error', extra: { status: 429 } },
+      ],
+    ]);
+  });
+
+  it('a Turnkey 5xx is as the SDK throws it, and isn’t reported here', async () => {
     route = () => json(503, { message: 'unavailable' });
     await expect(startPasskeySession().session).rejects.toMatchObject({
       name: 'TurnkeyError',
       status: 503,
     });
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
   });
 });
 
@@ -592,7 +647,7 @@ describe('passkeyAccount', () => {
     await expect(passkeyAccount(SESSION, { email: ' JUN@x.co' })).resolves.toBeTruthy();
   });
 
-  it('a 401 from /me (no account has the passkey’s Turnkey user) is UnknownPasskeyError, left as a breadcrumb', async () => {
+  it('a 401 from /me (no account has the passkey’s Turnkey user) is UnknownPasskeyError, reported once per page load', async () => {
     route = () =>
       json(401, {
         error: { code: 'unauthenticated', message: `no account for ${SESSION}` },
@@ -601,8 +656,19 @@ describe('passkeyAccount', () => {
       name: 'UnknownPasskeyError',
     });
     expect(lines()).toEqual([`GET ${ACCOUNTS}/api/v2/me`]);
-    // A parent-org session problem still shows up next to any later report.
-    expect(sentry.addBreadcrumb).toHaveBeenCalledTimes(1);
+    // accounts refusing every parent-org session would fail every passkey
+    // sign-in: Sentry hears of it, with the status only.
+    await expect(passkeyAccount(SESSION)).rejects.toMatchObject({
+      name: 'UnknownPasskeyError',
+    });
+    expect(sentry.captureMessage.mock.calls).toEqual([
+      [
+        'accounts refused a new passkey session',
+        { level: 'error', extra: { status: 401 } },
+      ],
+    ]);
+    // Each one also leaves a breadcrumb.
+    expect(sentry.addBreadcrumb).toHaveBeenCalledTimes(2);
     expect(sentry.addBreadcrumb).toHaveBeenCalledWith({
       category: 'auth',
       level: 'warning',
@@ -610,7 +676,9 @@ describe('passkeyAccount', () => {
       data: { status: 401 },
     });
     expect(sentry.captureException).not.toHaveBeenCalled();
-    expect(JSON.stringify(sentry.addBreadcrumb.mock.calls)).not.toContain(SESSION);
+    expect(
+      JSON.stringify([sentry.addBreadcrumb.mock.calls, sentry.captureMessage.mock.calls]),
+    ).not.toContain(SESSION);
   });
 
   it('any other failure of /me is as the SDK throws it, with no breadcrumb', async () => {
@@ -620,5 +688,6 @@ describe('passkeyAccount', () => {
       status: 503,
     });
     expect(sentry.addBreadcrumb).not.toHaveBeenCalled();
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
   });
 });

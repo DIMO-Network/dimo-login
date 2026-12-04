@@ -29,13 +29,15 @@ export type CodeChannel = 'email' | 'sms';
 /**
  * Why a v2 code request or sign-in failed: `invalid` (a wrong, used or expired
  * code: 401), `locked` (too many codes or tries: 429, with Retry-After), or
- * `unavailable` (anything else).
+ * `unavailable` (anything else). `status` is accounts' HTTP status when it
+ * answered.
  */
 export class V2CodeError extends Error {
   constructor(
     readonly kind: 'invalid' | 'locked' | 'unavailable',
     message: string,
     readonly retryAfterSeconds?: number,
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'V2CodeError';
@@ -101,12 +103,12 @@ const failure = async (
     return new NoAccountForEmailError();
   }
   const text: string = data?.error?.message ?? `accounts answered ${res.status}`;
-  if (res.status === 401) return new V2CodeError('invalid', text);
+  if (res.status === 401) return new V2CodeError('invalid', text, undefined, 401);
   if (res.status === 429) {
     const retry = Number(res.headers.get('Retry-After'));
-    return new V2CodeError('locked', text, retry > 0 ? retry : undefined);
+    return new V2CodeError('locked', text, retry > 0 ? retry : undefined, 429);
   }
-  return new V2CodeError('unavailable', text);
+  return new V2CodeError('unavailable', text, undefined, res.status);
 };
 
 /**

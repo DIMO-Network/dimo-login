@@ -358,6 +358,9 @@ const answer = (request: Request): Response => {
     }
   }
   if (url === `${TURNKEY}/public/v1/submit/stamp_login`) {
+    if (stampLoginRefusal) {
+      return json(stampLoginRefusal, { message: `refused: organization ${PARENT_ORG}` });
+    }
     const stamp = JSON.parse(request.headers.get('X-Stamp-Webauthn') ?? '{}');
     const account = [...accountsByEmail.values()].find((a) =>
       a.credentialIds.includes(stamp.credentialId),
@@ -386,6 +389,8 @@ const answer = (request: Request): Response => {
 
 /** The passkey the browser offers when asked: its credential ID (base64url). */
 let browserPasskey: string;
+/** A 4xx Turnkey answers every STAMP_LOGIN with, whatever the passkey; null for none. */
+let stampLoginRefusal: number | null;
 const assertion = () => ({
   type: 'public-key',
   id: browserPasskey,
@@ -430,6 +435,7 @@ beforeEach(() => {
   signInsAnswer = 204;
   platformAuthenticator = false;
   browserPasskey = 'anVuLWNyZWQ';
+  stampLoginRefusal = null;
   setEmailRequest('none');
   process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = PARENT_ORG;
   process.env.REACT_APP_RPCID_URL = 'localhost';
@@ -869,6 +875,25 @@ describe('passkey sign-in', () => {
       'We couldn’t find an account for that passkey. Enter your email to sign in.',
     );
     expect(lines()).toEqual([`POST ${TURNKEY}/public/v1/submit/stamp_login`]);
+    expect(mocks.messages).toEqual([]);
+    expect(mocks.sentry).toEqual([]);
+  });
+
+  it('Turnkey refusing it for another reason (a 400) says the passkey couldn’t be used, and Sentry hears the status only', async () => {
+    stampLoginRefusal = 400;
+    renderLogin();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Sign in with a passkey' }),
+    );
+    await screen.findByText('Couldn’t use your passkey. Try again or enter your email.');
+    expect(lines()).toEqual([`POST ${TURNKEY}/public/v1/submit/stamp_login`]);
+    expect(mocks.sentry).toEqual([
+      [
+        'message',
+        'Turnkey refused a passkey sign-in',
+        { level: 'error', extra: { status: 400 } },
+      ],
+    ]);
     expect(mocks.messages).toEqual([]);
   });
 

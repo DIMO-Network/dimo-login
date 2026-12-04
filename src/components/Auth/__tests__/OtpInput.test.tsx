@@ -41,6 +41,10 @@ vi.mock('../../../services/walletLoader', () => ({
   loadSignInSteps: async () => ({ startPasskeySession: mockStartPasskey }),
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+const mockReportOnce = vi.fn();
+vi.mock('../../../utils/reportOnce', () => ({
+  reportOnce: (...args: unknown[]) => mockReportOnce(...args),
+}));
 const mockIsEmbed = vi.fn(() => false);
 vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockIsEmbed() }));
 
@@ -181,6 +185,47 @@ it('says the account isn’t ready when only its deploy failed, and Verify tries
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
   });
   expect(mockComplete).toHaveBeenCalledTimes(2);
+});
+
+describe('a code sign-in failure', () => {
+  const verifyFailing = async (failure: unknown) => {
+    mockComplete.mockRejectedValue(failure);
+    await renderSent();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    await screen.findByRole('alert');
+  };
+
+  it('a wrong or expired code is the person’s to fix: not reported', async () => {
+    await verifyFailing(
+      new V2CodeError('invalid', 'invalid or expired code', undefined, 401),
+    );
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'accounts unavailable',
+      new V2CodeError('unavailable', 'no account for jun@example.com', undefined, 503),
+      503,
+    ],
+    ['a lock', new V2CodeError('locked', 'slow down', 30, 429), 429],
+    [
+      'the deploy',
+      Object.assign(new Error('x'), { name: 'AccountNotDeployedError' }),
+      undefined,
+    ],
+    ['the network', new TypeError('Failed to fetch'), undefined],
+  ])(
+    'anything else (%s) is reported, with the HTTP status only',
+    async (_, failure, status) => {
+      await verifyFailing(failure);
+      expect(mockReportOnce).toHaveBeenCalledTimes(1);
+      expect(mockReportOnce).toHaveBeenCalledWith('Code sign-in failed', status);
+    },
+  );
 });
 
 it('lets someone who typed the wrong email leave the code screen', async () => {
@@ -636,6 +681,36 @@ describe('"Use a passkey instead"', () => {
     expect(alert).not.toHaveTextContent(/email/i);
     expect(captureException).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'from the session',
+      (refused: Error) => mockPasskeySignIn.mockRejectedValue(refused),
+    ],
+    [
+      'from the prompt',
+      (refused: Error) => {
+        const rejected = Promise.reject(refused);
+        rejected.catch(() => {});
+        mockStartPasskey.mockReturnValue({ picked: rejected, session: rejected });
+      },
+    ],
+  ])(
+    'a passkey sign-in Turnkey refused (%s) says it couldn’t be used, and isn’t reported again',
+    async (_, fail) => {
+      fail(Object.assign(named('PasskeySignInRefusedError'), { status: 400 }));
+      await renderTyped();
+      await act(async () => {
+        fireEvent.click(passkeyLink()!);
+      });
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(
+        'Couldn’t use your passkey. Try again, or use the code we sent.',
+      );
+      expect(alert).not.toHaveTextContent('That passkey isn’t one we know');
+      expect(captureException).not.toHaveBeenCalled();
+    },
+  );
 
   it('says the passkey couldn’t be used, points at the code, and reports it', async () => {
     const failure = new Error('Internal error');

@@ -108,6 +108,7 @@ describe('verifyV2Code', () => {
       name: 'V2CodeError',
       kind,
       retryAfterSeconds: retry,
+      status,
     });
   });
 });
@@ -201,7 +202,7 @@ describe('loginWithV2Code', () => {
     );
     const err = await loginWithV2Code(args).catch((e) => e);
     expect(err).toBeInstanceOf(V2CodeError);
-    expect(err).toMatchObject({ kind, retryAfterSeconds: retry });
+    expect(err).toMatchObject({ kind, retryAfterSeconds: retry, status });
   });
 });
 

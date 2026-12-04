@@ -32,6 +32,7 @@ import { generateP256KeyPair } from '@turnkey/crypto';
 
 import type { PasskeyCreationResult } from '../../models/resultTypes';
 import { normalizeEmail } from '../../utils/emailUtils';
+import { reportOnce } from '../../utils/reportOnce';
 import { fetchWithTimeout } from '../../utils/withTimeout';
 import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
 import {
@@ -118,6 +119,20 @@ export class PasskeyNotConfiguredError extends Error {
 }
 
 let notConfiguredReported = false;
+
+/**
+ * Turnkey refused the passkey sign-in (STAMP_LOGIN) with a 4xx that isn't a
+ * passkey it doesn't know (401 or 404): rate-limited (429), or a request it
+ * won't take, such as a wrong parent organization ID or a clock far off, which
+ * would fail every passkey sign-in alike. `status` is Turnkey's. Already
+ * reported to Sentry, with the status only, when it is thrown.
+ */
+export class PasskeySignInRefusedError extends Error {
+  constructor(readonly status: number) {
+    super(`Turnkey refused the passkey sign-in (${status})`);
+    this.name = 'PasskeySignInRefusedError';
+  }
+}
 
 /** The passkey signed in another account than the one being signed in. */
 export class PasskeyOtherAccountError extends Error {
@@ -311,9 +326,11 @@ export const recordSignIn = (session: string, request: MeSignInRequest): Promise
  * parent organization, which makes the key an expiring (30-minute) API key of
  * the passkey's user. The prompt opens before this returns; `picked` settles
  * when it does (the prompt's DOMException when it is closed), `session` once
- * Turnkey has answered. A passkey Turnkey doesn't know (a 4xx) is
- * UnknownPasskeyError; anything else is as the SDK throws it. Without the
- * parent organization's ID it throws PasskeyNotConfiguredError, before the prompt.
+ * Turnkey has answered. A passkey Turnkey doesn't know (a 401 or 404) is
+ * UnknownPasskeyError; any other 4xx, a 429 included, is
+ * PasskeySignInRefusedError, reported once per page load; anything else is as
+ * the SDK throws it. Without the parent organization's ID it throws
+ * PasskeyNotConfiguredError, before the prompt.
  */
 export const startPasskeySession = (
   options: PasskeyPromptOptions = {},
@@ -348,7 +365,15 @@ export const startPasskeySession = (
     ({ session: jwt }) => ({ key: { privateKey, publicKey }, session: jwt }),
     (error: unknown) => {
       if (error instanceof TurnkeyError && error.status && error.status < 500) {
-        throw new UnknownPasskeyError();
+        if (error.status === 401 || error.status === 404) throw new UnknownPasskeyError();
+        // Fixed text: Turnkey's message can quote the request.
+        reportOnce(
+          error.status === 429
+            ? 'Turnkey rate-limited a passkey sign-in'
+            : 'Turnkey refused a passkey sign-in',
+          error.status,
+        );
+        throw new PasskeySignInRefusedError(error.status);
       }
       throw error;
     },
@@ -366,8 +391,9 @@ export const startPasskeySession = (
  * in any case) is PasskeyOtherAccountError. accounts answers a session it has
  * no account for with 401 (/me never answers 404): for a session Turnkey has
  * just opened, that is a passkey no DIMO account has, so UnknownPasskeyError.
- * It is left as a Sentry breadcrumb, not reported, so that a parent-org
- * session accounts refuses for everyone still shows up next to later reports.
+ * It is reported once per page load (fixed text, the status), since accounts
+ * refusing every parent-org session would fail every passkey sign-in; each
+ * one also leaves a breadcrumb.
  */
 export const passkeyAccount = async (
   session: string,
@@ -384,6 +410,7 @@ export const passkeyAccount = async (
         message: 'accounts refused a new passkey session',
         data: { status: 401 },
       });
+      reportOnce('accounts refused a new passkey session', 401);
       throw new UnknownPasskeyError();
     }
     throw error;

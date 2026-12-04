@@ -15,6 +15,10 @@ const isPromptClosed = (error: unknown) =>
 const named = (error: unknown, name: string) =>
   error instanceof Error && error.name === name;
 
+// Reported to Sentry where they were thrown, without the error's details.
+const reportedAlready = (error: unknown) =>
+  named(error, 'PasskeyNotConfiguredError') || named(error, 'PasskeySignInRefusedError');
+
 /**
  * Signing in with a passkey, without the account's email: Turnkey's
  * STAMP_LOGIN with the passkey against DIMO's parent organization finds the
@@ -83,7 +87,7 @@ export const usePasskeySignIn = ({
       } else if (named(err, 'PasskeyOtherAccountError') && email) {
         setError(message('signin.error.passkey_other_account', { email }));
       } else {
-        if (!named(err, 'PasskeyNotConfiguredError')) captureException(err);
+        if (!reportedAlready(err)) captureException(err);
         setError(
           named(err, 'AccountNotDeployedError')
             ? message('signin.error.not_ready')
@@ -118,8 +122,7 @@ export const usePasskeySignIn = ({
     } catch (err) {
       const closed = prompting && isPromptClosed(err);
       if (closed && ready) return;
-      // PasskeyNotConfiguredError was reported where it was thrown.
-      if (!closed && !named(err, 'PasskeyNotConfiguredError')) captureException(err);
+      if (!closed && !reportedAlready(err)) captureException(err);
       setError(failedPasskey());
     } finally {
       attempt.current = false;
