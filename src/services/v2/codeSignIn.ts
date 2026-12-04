@@ -1,10 +1,11 @@
 /**
  * codeSignIn.ts
  *
- * Sign-in with a code, for every account: one that moved to v2 (it has a DID)
- * and one that hasn't. Turnkey retires the v1 code flow (/auth/otp) on
- * 2027-01-16, so every code goes through accounts v2. The code can go by
- * email, or by text message to the phone on the account (channel 'sms').
+ * Sign-in with a code, through accounts v2 (Turnkey retires the v1 code flow,
+ * /auth/otp, on 2027-01-16). The code can go by email, or by text message to
+ * the phone on the account (channel 'sms'). There is no lookup first: a
+ * proven code for an email with no account is NoAccountForEmailError, and its
+ * proof is kept here (provenCode) for the sign-up that follows.
  *
  * Turnkey's current code flow, with this page holding the key: it seals the
  * code to Turnkey's enclave with the sign-in key's public key
@@ -38,6 +39,19 @@ export class V2CodeError extends Error {
   ) {
     super(message);
     this.name = 'V2CodeError';
+  }
+}
+
+/**
+ * accounts proved the code, but has no account for the email (404 not_found);
+ * the code isn't spent. The proof this page sent is kept by codeId
+ * (provenCode) for the sign-up. The error itself carries nothing of it: no
+ * key, token or signature, and no cause, so it is safe to log or report.
+ */
+export class NoAccountForEmailError extends Error {
+  constructor() {
+    super('accounts has no account for this email');
+    this.name = 'NoAccountForEmailError';
   }
 }
 
@@ -78,8 +92,14 @@ const post = async (path: string, body: unknown): Promise<Response> =>
     body: JSON.stringify(body),
   });
 
-const failure = async (res: Response): Promise<V2CodeError> => {
+const failure = async (
+  res: Response,
+  { noAccount = false }: { noAccount?: boolean } = {},
+): Promise<V2CodeError | NoAccountForEmailError> => {
   const data = await res.json().catch(() => null);
+  if (noAccount && res.status === 404 && data?.error?.code === 'not_found') {
+    return new NoAccountForEmailError();
+  }
   const text: string = data?.error?.message ?? `accounts answered ${res.status}`;
   if (res.status === 401) return new V2CodeError('invalid', text);
   if (res.status === 429) {
@@ -154,6 +174,7 @@ export type ClientSignature = {
 /**
  * Opens the session (OTP_LOGIN_V2) on the token: sessionPublicKey becomes the
  * session's API key, and clientSignature proves this page holds the token's key.
+ * NoAccountForEmailError when the email has no account.
  */
 export const loginWithV2Code = async (args: {
   email: string;
@@ -163,19 +184,61 @@ export const loginWithV2Code = async (args: {
   clientSignature: ClientSignature;
 }): Promise<V2CodeLogin> => {
   const res = await post('/v2/login/email', args);
-  if (!res.ok) throw await failure(res);
+  if (!res.ok) throw await failure(res, { noAccount: true });
   return res.json();
 };
+
+/**
+ * A code proven for an email with no account: what the login sent, which is
+ * what sign-up sends (the transactions SDK's EmailCodeProof): the
+ * verification token, the key it is bound to (the new account's first
+ * session key) and the login's client signature.
+ */
+export type ProvenCode = {
+  verificationToken: string;
+  sessionKey: { privateKey: string; publicKey: string };
+  clientSignature: ClientSignature;
+};
+
+// The latest proven code only, by codeId, in this module's memory: never in
+// storage, a URL, a message to the app or a report.
+const provenCodes = new Map<string, ProvenCode>();
+
+/** The proof kept for `codeId`, or null. */
+export const provenCode = (codeId: string): ProvenCode | null =>
+  provenCodes.get(codeId) ?? null;
+
+export const forgetProvenCode = (codeId: string): void => {
+  provenCodes.delete(codeId);
+};
+
+/**
+ * Opens the session on a kept proof: once sign-up says the account exists
+ * (made by an earlier try whose answer was lost, or by another tab), the same
+ * proof signs in.
+ */
+export const loginWithProvenCode = (
+  email: string,
+  codeId: string,
+  { verificationToken, sessionKey, clientSignature }: ProvenCode,
+): Promise<V2CodeLogin> =>
+  loginWithV2Code({
+    email,
+    codeId,
+    verificationToken,
+    sessionPublicKey: sessionKey.publicKey,
+    clientSignature,
+  });
 
 /** The code as typed, with the codeId it was sent under and the target to seal it to. */
 export type V2Code = { otpId: string; otpCode: string; encryptionTarget?: string };
 
 /**
- * The session for an account that moved to v2, from the code sent to it: a new
- * key for this page, which the code is sealed with and which becomes the
- * session's own key; accounts v2's answer (sub-org, wallet, session token);
- * the account as the login keeps it; and the stamper over the key. The caller
- * then authenticates and completes the sign-in as for a v1 code.
+ * The session from a code: a new key for this page, which the code is sealed
+ * with and which becomes the session's own key; accounts v2's answer
+ * (sub-org, wallet, session token); the account as the login keeps it; and
+ * the stamper over the key. For an email with no account it throws
+ * NoAccountForEmailError and keeps the proof (provenCode) for the sign-up.
  */
 export const v2CodeSession = async (
   user: UserObject,
@@ -215,13 +278,22 @@ export const v2CodeSession = async (
   } catch {
     throw new V2CodeError('unavailable', 'The sign-in could not be signed');
   }
-  const login = await loginWithV2Code({
-    email: user.email,
-    codeId,
-    verificationToken,
-    sessionPublicKey: publicKey,
-    clientSignature,
-  });
+  let login: V2CodeLogin;
+  try {
+    login = await loginWithV2Code({
+      email: user.email,
+      codeId,
+      verificationToken,
+      sessionPublicKey: publicKey,
+      clientSignature,
+    });
+  } catch (error) {
+    if (error instanceof NoAccountForEmailError) {
+      provenCodes.clear();
+      provenCodes.set(codeId, { verificationToken, sessionKey: key, clientSignature });
+    }
+    throw error;
+  }
   if (typeof login.session !== 'string' || !login.session) {
     throw new V2CodeError('unavailable', 'accounts answered without a session');
   }

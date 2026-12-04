@@ -1,0 +1,311 @@
+/**
+ * accountSession.ts
+ *
+ * The accounts v2 calls that need no DID, through the transactions SDK
+ * (@dimo-network/transactions/accounts 0.8.x). Each is authenticated by the
+ * Turnkey session JWT a sign-in opened (Authorization: Bearer): the account
+ * (GET /v2/me), its deploy, a sign-up from a proven email code, adding a
+ * passkey, and the new-sign-in notice. Passkey sign-in is Turnkey's own way:
+ * STAMP_LOGIN with the passkey against DIMO's parent organization, which
+ * Turnkey answers for the passkey's sub-organization; no accounts call.
+ *
+ * The DID-era v2 sends (accountsV2.ts) are separate and need dauth; nothing
+ * here does. Part of the wallet chunk, reached through signInSteps.
+ */
+import {
+  AccountsError,
+  addPasskeys,
+  deployWallet,
+  getMeWithSession,
+  loginWithPasskeySession,
+  type MeResponse,
+  type MeSignInRequest,
+  recordSignInWithSession,
+  type SdkConfig,
+  type SessionAccountView,
+  signUpWithEmail,
+  type StampedRequest,
+  TurnkeyError,
+} from '@dimo-network/transactions/accounts';
+import { generateP256KeyPair } from '@turnkey/crypto';
+
+import type { PasskeyCreationResult } from '../../models/resultTypes';
+import { normalizeEmail } from '../../utils/emailUtils';
+import { fetchWithTimeout } from '../../utils/withTimeout';
+import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
+import { forgetProvenCode, loginWithProvenCode, provenCode } from './codeSignIn';
+import { PasskeyPromptStamper, type PasskeyPromptOptions } from './passkeyPrompt';
+
+export { conditionalMediationAvailable } from './passkeyPrompt';
+
+/** The chain accounts deploys on (137 in production, 80002 elsewhere). */
+export const ACCOUNT_CHAIN = 'POLYGON';
+
+// How long each request may take before it is aborted.
+const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 30_000;
+const NOTICE_TIMEOUT_MS = 10_000;
+// Sign-up waits for the account's deploy and its receipt (accounts allows 180 s).
+const DEPLOY_TIMEOUT_MS = 180_000;
+// A deploy already running (409): wait Retry-After (3 s without one, at most
+// 10), read the account again, and give up after this many waits.
+const DEPLOY_WAITS = 3;
+const DEPLOY_WAIT_S = 3;
+const DEPLOY_WAIT_MAX_S = 10;
+
+/** A key pair this page holds (hex, publicKey compressed). */
+export type KeyPair = { privateKey: string; publicKey: string };
+
+/** A Turnkey session: its key, which only this page holds, and its JWT. */
+export type KeySession = { key: KeyPair; session: string };
+
+/** A new account and its first session (the proof's key). */
+export type SignedUp = KeySession & { account: SessionAccountView };
+
+/** The account isn't deployed and couldn't be. `reason` is the failure's name only. */
+export class AccountNotDeployedError extends Error {
+  constructor(readonly reason: string) {
+    super('The account isn’t ready yet');
+    this.name = 'AccountNotDeployedError';
+  }
+}
+
+/** The proven code is no good any more (or was never kept): ask for a new one. */
+export class SignUpCodeRejectedError extends Error {
+  constructor() {
+    super('The code is no longer good for a sign-up');
+    this.name = 'SignUpCodeRejectedError';
+  }
+}
+
+/** A passkey no DIMO account has: Turnkey or accounts doesn't know it. */
+export class UnknownPasskeyError extends Error {
+  constructor() {
+    super('No account has this passkey');
+    this.name = 'UnknownPasskeyError';
+  }
+}
+
+/** The passkey signed in another account than the one being signed in. */
+export class PasskeyOtherAccountError extends Error {
+  constructor() {
+    super('The passkey is for another account');
+    this.name = 'PasskeyOtherAccountError';
+  }
+}
+
+/**
+ * The SDK's settings for these calls, read on each call: accounts' origin
+ * (the v1 setting ends in /api; the SDK adds /api/v2), DIMO's Turnkey parent
+ * organization, and each request bounded by `timeoutMs`. dauth, the directory
+ * and the chain aren't used here.
+ */
+const sdkConfig = (timeoutMs: number, extra: RequestInit = {}): SdkConfig => ({
+  accountsUrl: new URL(DIMO_ACCOUNTS_BASE_URL).origin,
+  dauthUrl: '',
+  directoryUrl: '',
+  rpcUrls: {},
+  turnkeyParentOrgId: process.env.REACT_APP_TURNKEY_PARENT_ORG_ID ?? '',
+  fetchImpl: (input, init) => fetchWithTimeout(input, { ...init, ...extra }, timeoutMs),
+});
+
+const errorName = (error: unknown) =>
+  error instanceof Error ? error.name : typeof error;
+
+const isStatus = (error: unknown, status: number): error is AccountsError =>
+  error instanceof AccountsError && error.status === status;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** GET /v2/me: the account the session is for. */
+export const readAccount = (session: string): Promise<MeResponse> =>
+  getMeWithSession(sdkConfig(READ_TIMEOUT_MS), session);
+
+/**
+ * Makes sure the account is deployed before anything signs as it: nothing to
+ * do when it has a smart account; otherwise POST /v2/me/deploy on Polygon.
+ * A deploy already running (409) is waited out and the account read again;
+ * a deploy is asked for again while it hasn't finished, up to DEPLOY_WAITS
+ * waits. Any failure is AccountNotDeployedError, named, with no cause.
+ */
+export const ensureDeployed = async (
+  session: string,
+  account: Pick<SessionAccountView, 'smartAccount'>,
+): Promise<void> => {
+  if (account.smartAccount) return;
+  try {
+    for (let waits = 0; ; waits += 1) {
+      try {
+        const deployed = await deployWallet(
+          sdkConfig(DEPLOY_TIMEOUT_MS),
+          session,
+          ACCOUNT_CHAIN,
+        );
+        if (deployed.smartAccount) return;
+        throw new Error('accounts answered without a smart account');
+      } catch (error) {
+        if (!isStatus(error, 409) || waits >= DEPLOY_WAITS) throw error;
+        const seconds = Math.min(
+          error.retryAfterSeconds ?? DEPLOY_WAIT_S,
+          DEPLOY_WAIT_MAX_S,
+        );
+        await sleep(seconds * 1000);
+        if ((await readAccount(session)).smartAccount) return;
+      }
+    }
+  } catch (error) {
+    throw new AccountNotDeployedError(errorName(error));
+  }
+};
+
+/** A passkey this device just made, as sign-up sends it. */
+const signupPasskey = ([attestation, challenge]: PasskeyCreationResult) => ({
+  challenge,
+  attestation: {
+    credentialId: attestation.credentialId,
+    clientDataJson: attestation.clientDataJson,
+    attestationObject: attestation.attestationObject,
+    transports: attestation.transports,
+  },
+});
+
+/**
+ * Creates the account (POST /v2/accounts) from the code proven for the email
+ * (codeSignIn keeps the proof, by codeId), with the passkey as a root
+ * authenticator, deployed on Polygon. The proof's key is the first session's.
+ * - 409 (the account exists: an earlier try whose answer was lost, or another
+ *   tab): the same proof signs in instead (/v2/login/email).
+ * - 401, or no proof kept: SignUpCodeRejectedError, and the proof is gone.
+ * - Anything else rejects with the SDK's error, the proof kept for a retry.
+ * The proof is forgotten once accounts has the account.
+ */
+export const signUpWithProvenCode = async ({
+  email,
+  codeId,
+  passkey,
+}: {
+  email: string;
+  codeId: string;
+  passkey: PasskeyCreationResult;
+}): Promise<SignedUp> => {
+  const proof = provenCode(codeId);
+  if (!proof) throw new SignUpCodeRejectedError();
+  try {
+    const { account, session } = await signUpWithEmail(sdkConfig(DEPLOY_TIMEOUT_MS), {
+      email,
+      codeId,
+      proof,
+      passkey: signupPasskey(passkey),
+      smartAccount: { chain: ACCOUNT_CHAIN },
+    });
+    if (!session) throw new Error('accounts answered without a session');
+    forgetProvenCode(codeId);
+    return { account, key: proof.sessionKey, session };
+  } catch (error) {
+    if (isStatus(error, 409)) {
+      const { session } = await loginWithProvenCode(email, codeId, proof);
+      forgetProvenCode(codeId);
+      return { account: await readAccount(session), key: proof.sessionKey, session };
+    }
+    if (isStatus(error, 401)) {
+      forgetProvenCode(codeId);
+      throw new SignUpCodeRejectedError();
+    }
+    throw error;
+  }
+};
+
+/**
+ * POST /v2/me/passkeys: has accounts forward the stamped CREATE_AUTHENTICATORS_V2
+ * (a passkey added with the account's own session) and record it. Nothing is
+ * removed, so no removal is sent.
+ */
+export const addPasskey = async (
+  session: string,
+  signed: StampedRequest,
+): Promise<void> => {
+  await addPasskeys(sdkConfig(WRITE_TIMEOUT_MS), session, {
+    signedCreateAuthenticatorsRequest: signed,
+  });
+};
+
+/**
+ * POST /v2/me/sign-ins: tells accounts this browser signed in, so it can email
+ * the account about a new one. Sent so that it survives the page closing.
+ */
+export const recordSignIn = (session: string, request: MeSignInRequest): Promise<void> =>
+  recordSignInWithSession(
+    sdkConfig(NOTICE_TIMEOUT_MS, { keepalive: true }),
+    session,
+    request,
+  );
+
+/**
+ * Passkey sign-in: a new key pair, and STAMP_LOGIN with the passkey against the
+ * parent organization, which makes the key an expiring (30-minute) API key of
+ * the passkey's user. The prompt opens before this returns; `picked` settles
+ * when it does (the prompt's DOMException when it is closed), `session` once
+ * Turnkey has answered. A passkey Turnkey doesn't know (a 4xx) is
+ * UnknownPasskeyError; anything else is as the SDK throws it.
+ */
+export const startPasskeySession = (
+  options: PasskeyPromptOptions = {},
+): { picked: Promise<void>; session: Promise<KeySession> } => {
+  const { privateKey, publicKey } = generateP256KeyPair();
+  const prompt = new PasskeyPromptStamper(options);
+  let stamped!: Promise<unknown>;
+  const stamper = {
+    stamp: (payload: string) => {
+      const stamp = prompt.stamp(payload);
+      stamped = stamp;
+      return stamp;
+    },
+  };
+  const session = loginWithPasskeySession(
+    sdkConfig(WRITE_TIMEOUT_MS),
+    stamper,
+    publicKey,
+  ).then(
+    ({ session: jwt }) => ({ key: { privateKey, publicKey }, session: jwt }),
+    (error: unknown) => {
+      if (error instanceof TurnkeyError && error.status && error.status < 500) {
+        throw new UnknownPasskeyError();
+      }
+      throw error;
+    },
+  );
+  const picked = (stamped ?? session).then(() => undefined);
+  // Whoever waits on one only still sees the other's failure when it waits.
+  picked.catch(() => {});
+  session.catch(() => {});
+  return { picked, session };
+};
+
+/**
+ * The account a passkey session signed in (GET /v2/me). One that isn't
+ * `expected` (its sub-organization, or its email in any case) is
+ * PasskeyOtherAccountError; a session for a Turnkey user accounts has no
+ * account for (404) is UnknownPasskeyError.
+ */
+export const passkeyAccount = async (
+  session: string,
+  expected: { subOrganizationId?: string; email?: string } = {},
+): Promise<MeResponse> => {
+  let account: MeResponse;
+  try {
+    account = await readAccount(session);
+  } catch (error) {
+    if (isStatus(error, 404)) throw new UnknownPasskeyError();
+    throw error;
+  }
+  const sameEmail = (a: string, b: string) =>
+    normalizeEmail(a).toLowerCase() === normalizeEmail(b).toLowerCase();
+  if (
+    (expected.subOrganizationId &&
+      expected.subOrganizationId !== account.subOrganizationId) ||
+    (expected.email && !sameEmail(expected.email, account.email))
+  ) {
+    throw new PasskeyOtherAccountError();
+  }
+  return account;
+};

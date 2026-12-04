@@ -5,8 +5,11 @@ import { uint8ArrayFromHexString } from '@turnkey/encoding';
 import { getClientSignatureMessageForLogin } from '@turnkey/core';
 
 import {
+  forgetProvenCode,
   loginSignatureMessage,
   loginWithV2Code,
+  NoAccountForEmailError,
+  provenCode,
   requestV2Code,
   v2CodeSession,
   V2CodeError,
@@ -418,5 +421,92 @@ describe('v2CodeSession', () => {
     const account = await session(extra);
     expect(account.hasPasskey).toBe(false);
     expect(account).not.toHaveProperty('credentialIds');
+  });
+});
+
+describe('a proven code for an email with no account', () => {
+  const user = {
+    email: 'new@b.co',
+    subOrganizationId: '',
+    hasPasskey: false,
+    walletAddress: null,
+    smartContractAddress: null,
+    emailVerified: false,
+  };
+  const code = { otpId: 'c-new', otpCode: '123456', encryptionTarget: 'target' };
+  const noAccount = () =>
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v2/email-codes/verify')
+        ? answer(200, { verificationToken: tokenFor(KEY.publicKey) })
+        : answer(404, {
+            error: { code: 'not_found', message: 'no account for this email' },
+          }),
+    );
+
+  beforeEach(() => {
+    sealOtpCode.mockResolvedValue('sealed-bundle');
+  });
+
+  it('is NoAccountForEmailError, and the proof it sent is kept by codeId for the sign-up', async () => {
+    noAccount();
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toBeInstanceOf(
+      NoAccountForEmailError,
+    );
+    const login = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(provenCode('c-new')).toEqual({
+      verificationToken: login.verificationToken,
+      sessionKey: { privateKey: KEY.privateKey, publicKey: KEY.publicKey },
+      clientSignature: login.clientSignature,
+    });
+    forgetProvenCode('c-new');
+    expect(provenCode('c-new')).toBeNull();
+  });
+
+  it('keeps only the latest proof', async () => {
+    noAccount();
+    await v2CodeSession(user, code, stepsFor()).catch(() => {});
+    await v2CodeSession(user, { ...code, otpId: 'c-newer' }, stepsFor()).catch(() => {});
+    expect(provenCode('c-new')).toBeNull();
+    expect(provenCode('c-newer')).not.toBeNull();
+  });
+
+  it('the error carries nothing of the proof: no key, token or signature anywhere, and no cause', async () => {
+    noAccount();
+    const error = (await v2CodeSession(user, code, stepsFor()).catch(
+      (e: unknown) => e,
+    )) as NoAccountForEmailError;
+    const proof = provenCode('c-new')!;
+    const surfaces = [
+      String(error),
+      error.message,
+      error.stack ?? '',
+      JSON.stringify(error),
+      JSON.stringify({ ...error }),
+      Object.getOwnPropertyNames(error)
+        .map((name) => String((error as unknown as Record<string, unknown>)[name]))
+        .join(' '),
+    ].join('\n');
+    for (const secret of [
+      proof.sessionKey.privateKey,
+      proof.verificationToken,
+      proof.clientSignature.signature,
+    ]) {
+      expect(surfaces).not.toContain(secret);
+    }
+    expect(error.cause).toBeUndefined();
+    expect(error).not.toHaveProperty('proof');
+    expect(error.name).toBe('NoAccountForEmailError');
+  });
+
+  it('a 404 that isn’t not_found is unavailable, and keeps no proof', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v2/email-codes/verify')
+        ? answer(200, { verificationToken: tokenFor(KEY.publicKey) })
+        : answer(404, { error: { code: 'other', message: 'no route' } }),
+    );
+    await expect(
+      v2CodeSession(user, { ...code, otpId: 'c-404' }, stepsFor()),
+    ).rejects.toMatchObject({ name: 'V2CodeError', kind: 'unavailable' });
+    expect(provenCode('c-404')).toBeNull();
   });
 });

@@ -1,0 +1,476 @@
+/**
+ * accounts v2's session calls through the real SDK (0.8.1), against a fake
+ * network: every request line, header and body is checked.
+ */
+import { WebauthnStamper } from '@turnkey/webauthn-stamper';
+
+import {
+  AccountNotDeployedError,
+  addPasskey,
+  ensureDeployed,
+  passkeyAccount,
+  readAccount,
+  recordSignIn,
+  signUpWithProvenCode,
+  startPasskeySession,
+} from '../accountSession';
+import { NoAccountForEmailError, provenCode, v2CodeSession } from '../codeSignIn';
+import {
+  ADDRESS,
+  codeSteps,
+  json,
+  meAnswer,
+  sealedFor,
+  sessionJwt,
+  tokenFor,
+} from './codeFixtures';
+
+const ACCOUNTS = 'https://accounts.dev.dimo.org';
+const TURNKEY = 'https://api.turnkey.com';
+const SESSION = sessionJwt('sub-1');
+
+type Call = { method: string; url: string; init: RequestInit };
+let calls: Call[];
+let route: (call: Call) => Response | Promise<Response>;
+
+const lines = () => calls.map(({ method, url }) => `${method} ${url}`);
+const bodyOf = (call: Call) => JSON.parse(String(call.init.body));
+const headersOf = (call: Call) => new Headers(call.init.headers);
+
+beforeEach(() => {
+  calls = [];
+  route = () => json(500, {});
+  process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';
+  process.env.REACT_APP_RPCID_URL = 'dimo.org';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const call = { method: init.method ?? 'GET', url: String(input), init };
+      calls.push(call);
+      return route(call);
+    }),
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+});
+
+/**
+ * A code proven for `email`, which has no account: /login/email answers 404
+ * not_found, and the proof stays in codeSignIn's memory for the sign-up.
+ */
+const proveCodeWithNoAccount = async (email: string, codeId: string) => {
+  const saved = route;
+  route = ({ url, init }) =>
+    url.endsWith('/v2/email-codes/verify')
+      ? json(200, {
+          verificationToken: tokenFor(
+            sealedFor(JSON.parse(String(init.body)).encryptedOtpBundle),
+          ),
+        })
+      : json(404, { error: { code: 'not_found', message: 'no account for this email' } });
+  await expect(
+    v2CodeSession(
+      {
+        email,
+        subOrganizationId: '',
+        hasPasskey: false,
+        walletAddress: null,
+        smartContractAddress: null,
+        emailVerified: false,
+      },
+      { otpId: codeId, otpCode: '123456', encryptionTarget: 'target' },
+      codeSteps(),
+    ),
+  ).rejects.toBeInstanceOf(NoAccountForEmailError);
+  route = saved;
+  calls = [];
+  const proof = provenCode(codeId);
+  expect(proof).not.toBeNull();
+  return proof!;
+};
+
+describe('readAccount', () => {
+  it('GETs /api/v2/me with the session as Bearer', async () => {
+    route = () => json(200, meAnswer());
+    await expect(readAccount(SESSION)).resolves.toMatchObject({
+      subOrganizationId: 'sub-1',
+    });
+    expect(lines()).toEqual([`GET ${ACCOUNTS}/api/v2/me`]);
+    expect(headersOf(calls[0]).get('authorization')).toBe(`Bearer ${SESSION}`);
+  });
+});
+
+describe('ensureDeployed', () => {
+  it('a deployed account triggers no deploy call', async () => {
+    await ensureDeployed(SESSION, meAnswer());
+    expect(calls).toEqual([]);
+  });
+
+  it('an account with no smart account is deployed once, on Polygon, with the session', async () => {
+    route = () => json(200, meAnswer());
+    await ensureDeployed(SESSION, meAnswer({ smartAccount: null }));
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/deploy`]);
+    expect(headersOf(calls[0]).get('authorization')).toBe(`Bearer ${SESSION}`);
+    expect(bodyOf(calls[0])).toEqual({ chain: 'POLYGON' });
+  });
+
+  it('a 409 (a deploy already running) is waited out, at most 10 s, then the account is read again', async () => {
+    vi.useFakeTimers();
+    route = ({ url }) =>
+      url.endsWith('/me/deploy')
+        ? json(
+            409,
+            { error: { code: 'conflict', message: 'running' } },
+            { 'Retry-After': '60' },
+          )
+        : json(200, meAnswer());
+    const done = ensureDeployed(SESSION, meAnswer({ smartAccount: null }));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/deploy`]);
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/me/deploy`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+    ]);
+  });
+
+  it('deploys again while the running one hadn’t finished, and gives up after 3 waits', async () => {
+    vi.useFakeTimers();
+    route = ({ url }) =>
+      url.endsWith('/me/deploy')
+        ? json(409, { error: { code: 'conflict', message: 'running' } })
+        : json(200, meAnswer({ smartAccount: null }));
+    const done = ensureDeployed(SESSION, meAnswer({ smartAccount: null })).catch(
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    const error = (await done) as AccountNotDeployedError;
+    expect(error).toBeInstanceOf(AccountNotDeployedError);
+    expect(error.name).toBe('AccountNotDeployedError');
+    expect(lines().filter((line) => line.endsWith('/me/deploy'))).toHaveLength(4);
+    expect(lines().filter((line) => line.endsWith('/me'))).toHaveLength(3);
+  });
+
+  it('a failure is AccountNotDeployedError by name only, with no cause', async () => {
+    route = () =>
+      json(503, { error: { code: 'unavailable', message: `try again ${SESSION}` } });
+    const error = (await ensureDeployed(SESSION, meAnswer({ smartAccount: null })).catch(
+      (e: unknown) => e,
+    )) as AccountNotDeployedError;
+    expect(error).toBeInstanceOf(AccountNotDeployedError);
+    expect(error.reason).toBe('AccountsError');
+    expect(error.cause).toBeUndefined();
+    expect(JSON.stringify(error) + String(error) + error.stack).not.toContain(SESSION);
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/deploy`]);
+  });
+});
+
+describe('signUpWithProvenCode', () => {
+  const PASSKEY = [
+    {
+      credentialId: 'cred-1',
+      clientDataJson: 'cdj',
+      attestationObject: 'ao',
+      transports: ['AUTHENTICATOR_TRANSPORT_INTERNAL'],
+    },
+    'challenge-1',
+  ] as [unknown, string];
+  const CREATED = {
+    account: meAnswer({
+      email: 'new@x.co',
+      subOrganizationId: 'sub-new',
+      smartAccount: null,
+    }),
+    session: sessionJwt('sub-new'),
+  };
+
+  it('sends the kept proof, the passkey and Polygon to POST /api/v2/accounts, then forgets the proof', async () => {
+    const proof = await proveCodeWithNoAccount('new@x.co', 'code-a');
+    route = () => json(201, CREATED);
+
+    const signedUp = await signUpWithProvenCode({
+      email: 'new@x.co',
+      codeId: 'code-a',
+      passkey: PASSKEY,
+    });
+
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/accounts`]);
+    const body = bodyOf(calls[0]);
+    expect(body).toMatchObject({
+      email: 'new@x.co',
+      proof: { codeId: 'code-a', verificationToken: proof.verificationToken },
+      sessionPublicKey: proof.sessionKey.publicKey,
+      clientSignature: proof.clientSignature,
+      passkey: {
+        challenge: 'challenge-1',
+        attestation: {
+          credentialId: 'cred-1',
+          clientDataJson: 'cdj',
+          attestationObject: 'ao',
+          transports: ['AUTHENTICATOR_TRANSPORT_INTERNAL'],
+        },
+      },
+      smartAccount: { chain: 'POLYGON' },
+    });
+    expect(body.signupSignature.publicKey).toBe(proof.sessionKey.publicKey);
+    expect(signedUp).toEqual({
+      account: CREATED.account,
+      key: proof.sessionKey,
+      session: CREATED.session,
+    });
+    expect(provenCode('code-a')).toBeNull();
+  });
+
+  it('a 409 (made by an earlier try or another tab) signs in with the same proof, then reads the account', async () => {
+    const proof = await proveCodeWithNoAccount('new@x.co', 'code-b');
+    route = ({ url }) => {
+      if (url.endsWith('/v2/accounts')) {
+        return json(409, {
+          error: { code: 'conflict', message: 'account exists: sign in' },
+        });
+      }
+      if (url.endsWith('/v2/login/email')) {
+        return json(200, {
+          subOrganizationId: 'sub-new',
+          walletAddress: ADDRESS(1),
+          did: null,
+          session: CREATED.session,
+          emailVerified: true,
+          otherCredentials: true,
+          hasPasskey: true,
+          credentialIds: ['cred-1'],
+        });
+      }
+      return json(200, CREATED.account);
+    };
+
+    const signedUp = await signUpWithProvenCode({
+      email: 'new@x.co',
+      codeId: 'code-b',
+      passkey: PASSKEY,
+    });
+
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+    ]);
+    expect(bodyOf(calls[1])).toEqual({
+      email: 'new@x.co',
+      codeId: 'code-b',
+      verificationToken: proof.verificationToken,
+      sessionPublicKey: proof.sessionKey.publicKey,
+      clientSignature: proof.clientSignature,
+    });
+    expect(signedUp).toEqual({
+      account: CREATED.account,
+      key: proof.sessionKey,
+      session: CREATED.session,
+    });
+    expect(provenCode('code-b')).toBeNull();
+  });
+
+  it('a 401 (the code is no good any more) forgets the proof and is SignUpCodeRejectedError', async () => {
+    await proveCodeWithNoAccount('new@x.co', 'code-c');
+    route = () =>
+      json(401, {
+        error: { code: 'unauthenticated', message: 'invalid or expired code' },
+      });
+    await expect(
+      signUpWithProvenCode({ email: 'new@x.co', codeId: 'code-c', passkey: PASSKEY }),
+    ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+    expect(provenCode('code-c')).toBeNull();
+  });
+
+  it('keeps the proof for a retry when accounts couldn’t be reached', async () => {
+    await proveCodeWithNoAccount('new@x.co', 'code-d');
+    route = () => {
+      throw new TypeError('offline');
+    };
+    await expect(
+      signUpWithProvenCode({ email: 'new@x.co', codeId: 'code-d', passkey: PASSKEY }),
+    ).rejects.toMatchObject({ name: 'NetworkError' });
+    expect(provenCode('code-d')).not.toBeNull();
+  });
+
+  it('with no proof kept for the code, asks for a new code before sending anything', async () => {
+    await expect(
+      signUpWithProvenCode({
+        email: 'new@x.co',
+        codeId: 'never-proven',
+        passkey: PASSKEY,
+      }),
+    ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('addPasskey', () => {
+  it('POSTs the stamped CREATE_AUTHENTICATORS_V2 to /api/v2/me/passkeys, with no removal', async () => {
+    route = () => json(200, meAnswer({ hasPasskey: true, credentialIds: ['cred-1'] }));
+    const signed = {
+      url: `${TURNKEY}/public/v1/submit/create_authenticators`,
+      body: '{"type":"ACTIVITY_TYPE_CREATE_AUTHENTICATORS_V2"}',
+      stamp: { stampHeaderName: 'X-Stamp', stampHeaderValue: 'stamp' },
+    };
+    await addPasskey(SESSION, signed);
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/passkeys`]);
+    expect(headersOf(calls[0]).get('authorization')).toBe(`Bearer ${SESSION}`);
+    expect(bodyOf(calls[0])).toEqual({ signedCreateAuthenticatorsRequest: signed });
+    expect(Object.keys(bodyOf(calls[0]))).not.toContain('signedAuthenticatorRemoval');
+  });
+});
+
+describe('recordSignIn', () => {
+  it('POSTs the device key and language to /api/v2/me/sign-ins with the session, surviving the page closing', async () => {
+    route = () => new Response(null, { status: 204 });
+    await recordSignIn(SESSION, { deviceKey: 'k'.repeat(32), language: 'es' });
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/sign-ins`]);
+    expect(headersOf(calls[0]).get('authorization')).toBe(`Bearer ${SESSION}`);
+    expect(bodyOf(calls[0])).toEqual({ deviceKey: 'k'.repeat(32), language: 'es' });
+    expect(calls[0].init.keepalive).toBe(true);
+  });
+});
+
+describe('startPasskeySession', () => {
+  // A PublicKeyCredential as far as both stampers read it.
+  const assertion = () => ({
+    type: 'public-key',
+    id: 'Y3JlZC0x',
+    rawId: new TextEncoder().encode('cred-1').buffer,
+    response: {
+      clientDataJSON: new Uint8Array([1, 2, 3]).buffer,
+      authenticatorData: new Uint8Array([4, 5, 6]).buffer,
+      signature: new Uint8Array([7, 8, 9, 250, 251]).buffer,
+      userHandle: null,
+    },
+    getClientExtensionResults: () => ({}),
+  });
+  let get: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    get = vi.fn(async () => assertion());
+    Object.defineProperty(navigator, 'credentials', {
+      value: { get },
+      configurable: true,
+    });
+  });
+
+  const stampLoginAnswer = (session = SESSION) =>
+    json(200, { activity: { result: { stampLoginResult: { session } } } });
+
+  it('opens the passkey prompt before anything is awaited, then STAMP_LOGINs against the parent org with a new key', async () => {
+    route = () => stampLoginAnswer();
+    const { picked, session } = startPasskeySession();
+    // Synchronously: Safari opens the prompt only while the click is handled.
+    expect(get).toHaveBeenCalledTimes(1);
+    await picked;
+    const { key, session: jwt } = await session;
+
+    expect(jwt).toBe(SESSION);
+    expect(lines()).toEqual([`POST ${TURNKEY}/public/v1/submit/stamp_login`]);
+    const body = bodyOf(calls[0]);
+    expect(body).toMatchObject({
+      type: 'ACTIVITY_TYPE_STAMP_LOGIN',
+      organizationId: 'parent-org',
+      parameters: {
+        publicKey: key.publicKey,
+        expirationSeconds: '1800',
+        invalidateExisting: false,
+      },
+    });
+    expect(key.privateKey).toMatch(/^[0-9a-f]{64}$/);
+    const { publicKey } = get.mock.calls[0][0];
+    expect(publicKey.rpId).toBe('dimo.org');
+    expect(publicKey.allowCredentials).toEqual([]);
+    expect(publicKey.timeout).toBe(60_000);
+    expect(get.mock.calls[0][0].mediation).toBeUndefined();
+  });
+
+  it('signs the request exactly as @turnkey/webauthn-stamper would', async () => {
+    route = () => stampLoginAnswer();
+    const { session } = startPasskeySession();
+    await session;
+    const ours = calls[0];
+    const theirs = await new WebauthnStamper({ rpId: 'dimo.org' }).stamp(
+      String(ours.init.body),
+    );
+    const challenge = (call: number) =>
+      Array.from(new Uint8Array(get.mock.calls[call][0].publicKey.challenge));
+    expect(challenge(0)).toEqual(challenge(1));
+    expect(headersOf(ours).get(theirs.stampHeaderName)).toBe(theirs.stampHeaderValue);
+  });
+
+  it('pins the prompt to the account’s passkeys when it knows them', async () => {
+    route = () => stampLoginAnswer();
+    await startPasskeySession({ allowCredentials: ['Y3JlZC0x'] }).session;
+    const [allowed] = get.mock.calls[0][0].publicKey.allowCredentials;
+    expect(allowed.type).toBe('public-key');
+    expect(Array.from(allowed.id)).toEqual(
+      Array.from(new TextEncoder().encode('cred-1')),
+    );
+  });
+
+  it('offers the passkeys in the field’s autofill list while the signal lets it wait', async () => {
+    route = () => stampLoginAnswer();
+    const signal = new AbortController().signal;
+    await startPasskeySession({ conditional: true, signal }).session;
+    const [options] = get.mock.calls[0];
+    expect(options.mediation).toBe('conditional');
+    expect(options.signal).toBe(signal);
+    expect(options.publicKey.timeout).toBeUndefined();
+  });
+
+  it('a closed prompt rejects both, with the browser’s DOMException, and sends nothing', async () => {
+    get.mockRejectedValue(new DOMException('closed', 'NotAllowedError'));
+    const { picked, session } = startPasskeySession();
+    await expect(picked).rejects.toMatchObject({ name: 'NotAllowedError' });
+    await expect(session).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(calls).toEqual([]);
+  });
+
+  it('a Turnkey 4xx (a passkey no DIMO account has) is UnknownPasskeyError; a 5xx is not', async () => {
+    route = () => json(404, { message: 'no user found for this credential' });
+    await expect(startPasskeySession().session).rejects.toMatchObject({
+      name: 'UnknownPasskeyError',
+    });
+    route = () => json(503, { message: 'unavailable' });
+    await expect(startPasskeySession().session).rejects.toMatchObject({
+      name: 'TurnkeyError',
+      status: 503,
+    });
+  });
+});
+
+describe('passkeyAccount', () => {
+  it('reads the account the passkey session is for', async () => {
+    route = () => json(200, meAnswer());
+    await expect(passkeyAccount(SESSION)).resolves.toMatchObject({ email: 'jun@x.co' });
+    expect(lines()).toEqual([`GET ${ACCOUNTS}/api/v2/me`]);
+  });
+
+  it.each([[{ subOrganizationId: 'sub-other' }], [{ email: 'bob@x.co' }]])(
+    'another account than %o is PasskeyOtherAccountError',
+    async (expected) => {
+      route = () => json(200, meAnswer());
+      await expect(passkeyAccount(SESSION, expected)).rejects.toMatchObject({
+        name: 'PasskeyOtherAccountError',
+      });
+    },
+  );
+
+  it('the same email in another case is the same account', async () => {
+    route = () => json(200, meAnswer());
+    await expect(passkeyAccount(SESSION, { email: ' JUN@x.co' })).resolves.toBeTruthy();
+  });
+
+  it('a 404 from /me (a Turnkey user accounts doesn’t have) is UnknownPasskeyError', async () => {
+    route = () => json(404, { error: { code: 'not_found', message: 'no account' } });
+    await expect(passkeyAccount(SESSION)).rejects.toMatchObject({
+      name: 'UnknownPasskeyError',
+    });
+  });
+});
