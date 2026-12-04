@@ -93,23 +93,24 @@ let passkeyRefresh: Promise<void> | null = null;
  * one) is the current stamper, and a reset drops it. A passkey sign-in's
  * session that has lapsed is reopened with one passkey prompt at the next use.
  *
- * Coupled to KernelSigner internals (transactions src/KernelSigner.ts, the same
- * in 0.4.1 and 0.5.0, one line lower in 0.6.0); check these lines on every SDK
- * bump:
- * - getActiveClient (:202-231) is what every action calls, as
+ * Coupled to KernelSigner internals. The lines below are the vendored 0.8.1's
+ * dist/KernelSigner.js (vendor/dimo-network-transactions-0.8.1.tgz, installed
+ * as node_modules/@dimo-network/transactions); check them on every SDK bump:
+ * - getActiveClient (:135-160) is what every action calls, as
  *   `this.getActiveClient()`, before the send and again for the receipt, so
- *   this override sees both: executeTransaction :1287 and :1305,
- *   setVehiclePermissions :591 and :605, setVehiclePermissionsBulk :621 and
- *   :627, setAccountPermissions :698 and :712;
- * - openSessionWithApiStamper (:437-463) sets walletAddress (the person's
- *   wallet, never the car-custody one, from 0.6.0) and subOrganizationId
- *   (:451-452) and then `apiSessionClient.expires` (:459), as now + 75% of
- *   sessionTimeoutSeconds (:439); smartContractAddress comes from
- *   _createKernelAccount (:493);
- * - resetClient (:159-181) clears those fields and every client;
- * - hasActiveSession (:187-200) reads `apiSessionClient.expires` and, with
+ *   this override sees both: executeTransaction :926 and :942,
+ *   setVehiclePermissions :392 and :405, setVehiclePermissionsBulk :416 and
+ *   :420, setAccountPermissions :473 and :486;
+ * - openSessionWithApiStamper (:269-287) sets walletAddress (the person's
+ *   wallet, never the car-custody one: personWallet, :278) and
+ *   subOrganizationId (:280-281) and then `apiSessionClient.expires` (:283),
+ *   as now + 75% of sessionTimeoutSeconds (:271); smartContractAddress comes
+ *   from _createKernelAccount (:309);
+ * - resetClient (:98-118) clears those fields and every client;
+ * - hasActiveSession (:122-134) reads `apiSessionClient.expires` and, with
  *   useWalletSession, `passkeySessionClient.expires` and `passkeyClient.valid`
- *   (:116-127), which the login's passkey sessions never set.
+ *   (set up in the constructor, :65-75), which the login's passkey sessions
+ *   never set.
  */
 class SessionKernelSigner extends KernelSigner {
   /** `passkeySub` marks a session a passkey sign-in opened. */
