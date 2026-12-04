@@ -334,6 +334,59 @@ describe('signUpWithProvenCode', () => {
     ]);
   });
 
+  // accounts has the account, and refuses the proof at /login/email (401): an
+  // earlier try made the account but couldn't open its session, and the
+  // proof no longer signs in.
+  const conflictThen = (status: number) => {
+    route = ({ url }) =>
+      url.endsWith('/v2/accounts')
+        ? json(409, { error: { code: 'conflict', message: 'account exists: sign in' } })
+        : json(status, {
+            error: { code: 'unauthenticated', message: 'invalid or expired code' },
+          });
+  };
+
+  it('a 409 whose proof /login/email refuses (401) forgets the proof and asks for a new code, so a retry can’t loop', async () => {
+    await proveCodeWithNoAccount('spent@x.co', 'code-h');
+    conflictThen(401);
+    const signUp = () =>
+      signUpWithProvenCode({ email: 'spent@x.co', codeId: 'code-h', passkey: PASSKEY });
+    await expect(signUp()).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
+    expect(provenCode('code-h')).toBeNull();
+
+    // The retry sends nothing: the next code signs in to the account.
+    calls = [];
+    await expect(signUp()).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+    expect(calls).toEqual([]);
+  });
+
+  it('a refused proof says nothing about the account: a 404 on the next code still asks for a code, not support', async () => {
+    await proveCodeWithNoAccount('refused@x.co', 'code-i');
+    conflictThen(401);
+    await expect(
+      signUpWithProvenCode({ email: 'refused@x.co', codeId: 'code-i', passkey: PASSKEY }),
+    ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+
+    await proveCodeWithNoAccount('refused@x.co', 'code-j');
+    conflictThenNoAccount();
+    await expect(
+      signUpWithProvenCode({ email: 'refused@x.co', codeId: 'code-j', passkey: PASSKEY }),
+    ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+  });
+
+  it('a 409 then an outage at /login/email keeps the proof for a retry', async () => {
+    await proveCodeWithNoAccount('outage@x.co', 'code-k');
+    conflictThen(503);
+    await expect(
+      signUpWithProvenCode({ email: 'outage@x.co', codeId: 'code-k', passkey: PASSKEY }),
+    ).rejects.toMatchObject({ name: 'V2CodeError', kind: 'unavailable' });
+    expect(provenCode('code-k')).not.toBeNull();
+  });
+
   it('a 401 (the code is no good any more) forgets the proof and is SignUpCodeRejectedError', async () => {
     await proveCodeWithNoAccount('new@x.co', 'code-c');
     route = () =>

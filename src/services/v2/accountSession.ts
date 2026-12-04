@@ -39,6 +39,7 @@ import {
   loginWithProvenCode,
   NoAccountForEmailError,
   provenCode,
+  V2CodeError,
 } from './codeSignIn';
 import { PasskeyPromptStamper, type PasskeyPromptOptions } from './passkeyPrompt';
 
@@ -201,7 +202,8 @@ const signupPasskey = ([attestation, challenge]: PasskeyCreationResult) => ({
   },
 });
 
-// Emails (any case) whose sign-up met a 409 its proof couldn't sign in to.
+// Emails (any case) whose sign-up met a 409 that /login/email then answered
+// 404 for: no account the code reaches.
 const unreachedEmails = new Set<string>();
 const emailKey = (email: string) => normalizeEmail(email).toLowerCase();
 
@@ -220,6 +222,12 @@ const emailKey = (email: string) => normalizeEmail(email).toLowerCase();
  *   exists, signs in. The same again for the email is an account no code
  *   reaches (a row with no sub-organization, or an orphan one):
  *   SignUpNeedsSupportError, which is final.
+ * - A 409 whose proof /login/email refuses (401): an earlier try made the
+ *   account but not its session, and the proof no longer signs in. A retry
+ *   would meet the same 409 and 401, so the proof is forgotten and it is
+ *   SignUpCodeRejectedError: the next code signs in to the account. It says
+ *   nothing about whether a code reaches the account, so it never leads to
+ *   SignUpNeedsSupportError.
  * - 401, or no proof kept: SignUpCodeRejectedError, and the proof is gone.
  * - Anything else rejects with the SDK's error, the proof kept for a retry.
  * The proof is forgotten once accounts has the account.
@@ -252,6 +260,10 @@ export const signUpWithProvenCode = async ({
       try {
         ({ session } = await loginWithProvenCode(email, codeId, proof));
       } catch (loginError) {
+        if (loginError instanceof V2CodeError && loginError.kind === 'invalid') {
+          forgetProvenCode(codeId);
+          throw new SignUpCodeRejectedError();
+        }
         if (!(loginError instanceof NoAccountForEmailError)) throw loginError;
         forgetProvenCode(codeId);
         if (unreachedEmails.has(emailKey(email))) throw new SignUpNeedsSupportError();
