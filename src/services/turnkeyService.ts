@@ -205,6 +205,22 @@ export const getKernelSigner = (): KernelSigner => {
   return kernelSigner;
 };
 
+/**
+ * Opens the wallet signer's session with an API key this page holds: a code's,
+ * or a passkey's (`passkeySub`, the account a passkey signed in), whose lapse
+ * the passkey renews with one prompt.
+ */
+export const openApiKeySession = (
+  subOrganizationId: string,
+  stamper: ApiKeyStamper,
+  passkeySub: string | null = null,
+): Promise<void> =>
+  (kernelSigner as SessionKernelSigner).openSessionWithApiStamper(
+    subOrganizationId,
+    stamper,
+    passkeySub,
+  );
+
 export const getKernelSignerClient = async () => {
   return await withTimeout(
     kernelSigner.getActiveClient(),

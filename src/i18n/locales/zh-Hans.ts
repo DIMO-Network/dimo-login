@@ -139,6 +139,7 @@ const zhHans: LocaleResources = {
   'signin.error.passkey': '无法使用你的通行密钥。请重试，或输入邮箱地址。',
   'signin.error.passkey_other_account':
     '该通行密钥属于另一个账号。请使用验证码，或使用 {{email}} 的通行密钥。',
+  'signin.error.not_ready': '你的账号尚未准备好。请重试。',
   'signin.error.email_unverified':
     '该账号的邮箱地址尚未验证。请在Google或Apple中完成验证，或改用其他方式登录。',
 
@@ -183,9 +184,6 @@ const zhHans: LocaleResources = {
   'otp.error.verify': '该验证码无效。请检查后重试。',
   'otp.error.passkey_unknown': '无法识别该通行密钥。请使用我们发送的验证码。',
   'otp.error.passkey': '无法使用你的通行密钥。请重试，或使用我们发送的验证码。',
-  'signup.code_title': '查看你的邮箱',
-  'signup.code_body': '我们已向{{email}}发送了6位验证码。输入验证码即可创建账号。',
-  'signup.error.code': '该验证码无效。请检查后重试，或重新发送验证码。',
   'signup.relay.title': 'Apple正在隐藏你的邮箱',
   'signup.relay.body':
     '你正在使用{{email}}登录，这是Apple为隐藏你的真实邮箱而生成的地址。此操作将创建一个新的DIMO账号，与你用自己邮箱注册的账号相互独立。车辆和共享设置仍保留在原账号中。',

@@ -6,8 +6,11 @@
  * status, user data, and login/logout functions across the entire application.
  *
  * Context: the signed-in user and JWT, and the sign-in steps the screens call
- * (beginning and completing a passkey or email-code login, creating an
- * account), plus validateSession for screens that sign.
+ * (a passkey or email-code login, creating an account), plus validateSession
+ * for screens that sign. Every account call is to accounts v2: a code signs in
+ * (or, for an email with no account, leads to sign-up), a passkey signs in with
+ * Turnkey's STAMP_LOGIN against DIMO's parent organization, and the account is
+ * read, deployed if need be, and told of the sign-in with the session opened.
  *
  * Usage:
  * Wrap the application or a part of it with the AuthProvider to make the authentication
@@ -36,17 +39,29 @@ import {
 } from '../services/accountStore';
 import { clearSessionData } from '../services/storageService';
 import { signInStepsWithSigner, type SignInSteps } from '../services/walletLoader';
+// Types only: both modules load later, with the code screen and the wallet.
+import type { KeySession, SignedUp } from '../services/v2/accountSession';
+import type { v2CodeSession } from '../services/v2/codeSignIn';
 import { useSignUpFlow, type SignUp, type SignUpDraft } from '../hooks/useSignUpFlow';
 import { usePasskeyOfferGate } from '../hooks/usePasskeyOfferGate';
 import type { AccountRequest } from '../utils/loginPrompt';
-import { base64UrlToBytes } from '../utils/base64url';
 import { sendSignInNotice } from '../services/signInNotice';
 
-/** The passkey "Sign in with a passkey" found, for the account it belongs to. */
-export type PasskeyHint = { credentialId: string; subOrganizationId: string };
+/** The account a passkey sign-in must be, when the screen knows it. */
+export type ExpectedAccount = { subOrganizationId?: string; email?: string };
 
 interface AuthContextProps {
+  /** Signs in the account being signed in (`user`) with its passkey: one prompt. */
   completePasskeyLogin: () => Promise<void>;
+  /**
+   * Finishes a passkey sign-in whose prompt has opened (startPasskeySession):
+   * reads the account, refusing one that isn't `expected`, deploys it if need
+   * be and signs in. Resolves with the account.
+   */
+  signInWithPasskeySession: (
+    session: Promise<KeySession>,
+    expected?: ExpectedAccount,
+  ) => Promise<UserObject>;
   user: UserObject;
   setUser: React.Dispatch<React.SetStateAction<UserObject>>;
   jwt: string;
@@ -75,12 +90,6 @@ interface AuthContextProps {
    * Runs that once; later calls do nothing.
    */
   continueAfterSignIn: () => void;
-  /**
-   * Pins the next passkey sign-in, for that account only, to the passkey that
-   * "Sign in with a passkey" found, so its prompt goes straight to that
-   * passkey. Used once; dropped by resetUser and switchAccount.
-   */
-  setPasskeyHint: (hint: PasskeyHint | null) => void;
   /**
    * The passkey failed and the person asked for a code instead
    * (PASSKEY_LOGIN_FAIL): that code sign-in offers a new passkey even within
@@ -115,13 +124,6 @@ const defaultUser: UserObject = {
   emailVerified: false,
 };
 
-type FinalizeAuthenticationArgs = {
-  /** The sign-in steps the caller already waited for, signer included. */
-  steps: SignInSteps;
-  stamper: TStamper;
-  turnkeySessionData: TurnkeySessionData;
-};
-
 interface OTPAuthArgs {
   /** The accounts v2 codeId (requestV2Code). */
   otpId: string;
@@ -146,7 +148,15 @@ export const AuthProvider = ({
   const [jwt, setJwt] = useState<string>('');
   const { clientId, redirectUri, utm, prompt, loginHint } = useDevCredentials();
   const { setUiState, setError, entryState } = useUIManager();
-  const { draft: signUpDraft, clearDraft, signUp } = useSignUpFlow({ setUser });
+  const {
+    draft: signUpDraft,
+    clearDraft,
+    signUp,
+  } = useSignUpFlow({
+    setUser,
+    // Declared below; called only once the account exists.
+    completeSignUp: (created) => completeSignUp(created),
+  });
 
   // The app's prompt and loginHint are about the sign-in that opens this page.
   // Once someone has signed in here (a cached session used at the start
@@ -157,11 +167,13 @@ export const AuthProvider = ({
   const accountRequest: AccountRequest = signedInHere ? {} : { prompt, loginHint };
 
   const passkeyOffer = usePasskeyOfferGate(setUiState);
-  const passkeyHintRef = useRef<PasskeyHint | null>(null);
-  const setPasskeyHint = (hint: PasskeyHint | null) => {
-    passkeyHintRef.current = hint;
-  };
   const passkeyRecovery = useRef(false);
+  // A code's session, kept until its sign-in is done: trying again after a
+  // failure past the code (the deploy, the wallet) needs no new code.
+  const codeLogin = useRef<{
+    codeId: string;
+    login: Awaited<ReturnType<typeof v2CodeSession>>;
+  } | null>(null);
   const markPasskeyRecovery = () => {
     passkeyRecovery.current = true;
   };
@@ -170,8 +182,8 @@ export const AuthProvider = ({
     setUser(defaultUser);
     clearDraft();
     passkeyOffer.drop();
-    passkeyHintRef.current = null;
     passkeyRecovery.current = false;
+    codeLogin.current = null;
   };
 
   const [emailFormIntent, setEmailFormIntent] = useState(false);
@@ -183,11 +195,15 @@ export const AuthProvider = ({
   };
   const clearEmailFormIntent = () => setEmailFormIntent(false);
 
-  /** Proves the stamper's key works and mints this app's token. */
+  /**
+   * Proves the stamper's key works and mints this app's token. `passkeySub`:
+   * the key is a passkey session's, which the passkey renews once it lapses.
+   */
   const authenticate = async (
     account: UserObject,
     steps: SignInSteps,
     stamper: TStamper,
+    passkeySub?: string,
   ) => {
     // The page has one signer, and it keeps the last account's sessions: a live
     // passkey session even skips the next prompt and signs as that account. So
@@ -196,18 +212,24 @@ export const AuthProvider = ({
     if (!account.subOrganizationId) {
       throw new Error('User has not been initialized yet');
     }
-    return steps.authenticateUser(
-      clientId,
-      redirectUri,
-      account.subOrganizationId,
-      stamper,
-    );
+    return passkeySub
+      ? steps.authenticateUser(
+          clientId,
+          redirectUri,
+          account.subOrganizationId,
+          stamper,
+          {
+            passkeySub,
+          },
+        )
+      : steps.authenticateUser(clientId, redirectUri, account.subOrganizationId, stamper);
   };
 
   /**
    * Signs this app in as the account once authenticate has succeeded, then
    * goes where the sign-in was going, or, with `offerPasskey`, shows the
-   * passkey offer first, which goes there once it's answered.
+   * passkey offer first, which goes there once it's answered. `noticeSession`:
+   * the Turnkey session the sign-in opened, for the new-sign-in notice.
    */
   const completeLogin = (
     account: UserObject,
@@ -221,7 +243,8 @@ export const AuthProvider = ({
     {
       offerPasskey = false,
       offerPhone = false,
-    }: { offerPasskey?: boolean; offerPhone?: boolean } = {},
+      noticeSession,
+    }: { offerPasskey?: boolean; offerPhone?: boolean; noticeSession?: string } = {},
   ) => {
     const updatedUserObject: UserObject = {
       ...account,
@@ -232,9 +255,9 @@ export const AuthProvider = ({
     const { credentialIds, ...storedUser } = updatedUserObject;
 
     // Read before createSession remembers the account: a first sign-in on this
-    // browser tells the accounts API, which decides whether to email the
-    // account. A silent resume never does: it is of a remembered account (the
-    // chooser lists only those, and keeps a wallet session only for them).
+    // browser tells accounts v2, which decides whether to email the account. A
+    // silent resume never does: it is of a remembered account (the chooser
+    // lists only those, and keeps a wallet session only for them).
     const firstHere = !getRememberedAccounts(null).some(
       (remembered) => remembered.email === account.email.trim().toLowerCase(),
     );
@@ -253,8 +276,7 @@ export const AuthProvider = ({
         expiresAt: walletSessionEnd(turnkeySessionData, turnkeySessionExpiration),
       },
     });
-    // A v2 share request from an app DID signs in with no token (signInSteps).
-    if (firstHere && accessToken) sendSignInNotice(accessToken);
+    if (firstHere && noticeSession) sendSignInNotice(noticeSession);
 
     const proceed = () =>
       handlePostAuthUIState({
@@ -271,49 +293,106 @@ export const AuthProvider = ({
     else proceed();
   };
 
-  const loginToDIMO = async ({
-    steps,
-    stamper,
-    turnkeySessionData,
-  }: FinalizeAuthenticationArgs) => {
-    const result = await authenticate(user, steps, stamper);
-    completeLogin(user, result, turnkeySessionData);
+  /**
+   * Signs in with a session whose key this page holds and a passkey renews: a
+   * passkey sign-in's, or a sign-up's (the account has the passkey it just
+   * made). The account is deployed first if it isn't. The key stays in
+   * memory: what is stored is the passkey marker, so a reload asks for the
+   * passkey, as before.
+   */
+  const signInWithKey = async (
+    steps: SignInSteps,
+    account: Parameters<SignInSteps['ensureDeployed']>[1] & {
+      email: string;
+      subOrganizationId: string;
+      walletAddress: string;
+      emailVerified: boolean;
+      credentialIds?: string[];
+      hasPhone?: boolean;
+    },
+    { key, session }: KeySession,
+  ): Promise<UserObject> => {
+    await steps.ensureDeployed(session, account);
+    const signedIn: UserObject = {
+      email: account.email,
+      subOrganizationId: account.subOrganizationId,
+      // A passkey signed in, or the sign-up just made one.
+      hasPasskey: true,
+      walletAddress: account.walletAddress as `0x${string}`,
+      smartContractAddress: null,
+      emailVerified: account.emailVerified,
+      ...(account.credentialIds && { credentialIds: account.credentialIds }),
+      ...(account.hasPhone !== undefined && { hasPhone: account.hasPhone }),
+    };
+    setUser(signedIn);
+    const result = await authenticate(
+      signedIn,
+      steps,
+      steps.getKeyPairStamper(key),
+      signedIn.subOrganizationId,
+    );
+    completeLogin(
+      signedIn,
+      result,
+      { sessionType: 'passkey' },
+      { noticeSession: session },
+    );
+    return signedIn;
+  };
+
+  const signInWithPasskeySession = async (
+    started: Promise<KeySession>,
+    expected: ExpectedAccount = {},
+  ): Promise<UserObject> => {
+    const keySession = await started;
+    const steps = await signInStepsWithSigner();
+    const account = await steps.passkeyAccount(keySession.session, expected);
+    return signInWithKey(steps, account, keySession);
   };
 
   const completePasskeyLogin = async () => {
     const steps = await signInStepsWithSigner();
-    // The page's one passkey stamper is pinned only for this sign-in, and only
-    // to this account's hinted passkey: a pin never outlives the call, so it
-    // can't steer another account's prompt. The hint is used up either way.
-    const hint = passkeyHintRef.current;
-    passkeyHintRef.current = null;
-    const { passkeyStamper } = steps;
-    passkeyStamper.allowCredentials =
-      hint && hint.subOrganizationId === user.subOrganizationId
-        ? [{ id: base64UrlToBytes(hint.credentialId), type: 'public-key' }]
-        : [];
-    try {
-      await loginToDIMO({
-        steps,
-        stamper: passkeyStamper,
-        turnkeySessionData: { sessionType: 'passkey' },
-      });
-    } finally {
-      passkeyStamper.allowCredentials = [];
-    }
+    const { subOrganizationId, email, credentialIds } = user;
+    // Pinned to the account's passkeys when they're known; otherwise the
+    // browser offers them all and the account is checked after.
+    const { session } = steps.startPasskeySession({
+      allowCredentials: credentialIds ?? [],
+    });
+    await signInWithPasskeySession(session, { subOrganizationId, email });
+  };
+
+  /** A new account's first session (signUp.finish): deployed, then signed in. */
+  const completeSignUp = async ({ account, ...keySession }: SignedUp) => {
+    const steps = await signInStepsWithSigner();
+    await signInWithKey(steps, account, keySession);
   };
 
   /**
-   * Signs in with a code, for every account, moved to v2 or not: the code is
-   * an accounts v2 code (Turnkey's current flow), sealed on this device, and
-   * the session it opens is this page's own key (an 'otp_session').
+   * Signs in with a code: the code is an accounts v2 code (Turnkey's current
+   * flow), sealed on this device, and the session it opens is this page's own
+   * key (an 'otp_session'). The account is read with it (GET /v2/me) and
+   * deployed first if it isn't. A proven code for an email with no account
+   * goes on to sign-up, which uses the same proof.
    */
   const completeOTPLogin = async (args: OTPAuthArgs) => {
     const steps = await signInStepsWithSigner();
     // codeSignIn loads only here.
-    const { v2CodeSession } = await import('../services/v2/codeSignIn');
-    const { account, stamper, session } = await v2CodeSession(user, args, steps);
+    const { v2CodeSession, NoAccountForEmailError } =
+      await import('../services/v2/codeSignIn');
+    let login = codeLogin.current?.codeId === args.otpId ? codeLogin.current.login : null;
+    if (!login) {
+      try {
+        login = await v2CodeSession(user, args, steps);
+      } catch (error) {
+        if (!(error instanceof NoAccountForEmailError)) throw error;
+        signUp.begin(user.email, args.otpId);
+        return;
+      }
+      codeLogin.current = { codeId: args.otpId, login };
+    }
+    const { account, stamper, session } = login;
     setUser(account);
+    await steps.ensureDeployed(session.session, await steps.readAccount(session.session));
     const result = await authenticate(account, steps, stamper);
     // Only here: never after a passkey sign-in or a silent resume. The passkey
     // offer first; the phone's waits for another code sign-in.
@@ -321,7 +400,12 @@ export const AuthProvider = ({
       ignoreSnooze: passkeyRecovery.current,
     });
     const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(account));
-    completeLogin(account, result, session, { offerPasskey, offerPhone });
+    codeLogin.current = null;
+    completeLogin(account, result, session, {
+      offerPasskey,
+      offerPhone,
+      noticeSession: session.session,
+    });
   };
 
   const checkSession = async () => {
@@ -450,6 +534,7 @@ export const AuthProvider = ({
     <AuthContext.Provider
       value={{
         completePasskeyLogin,
+        signInWithPasskeySession,
         user,
         setUser,
         jwt,
@@ -463,7 +548,6 @@ export const AuthProvider = ({
         emailFormIntent,
         clearEmailFormIntent,
         continueAfterSignIn: passkeyOffer.continueAfterSignIn,
-        setPasskeyHint,
         markPasskeyRecovery,
         accountRequest,
         signUpDraft,

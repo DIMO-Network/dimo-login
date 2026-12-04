@@ -10,7 +10,7 @@ import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
-import { isEmbed } from '../../utils/isEmbed';
+import { passkeySignInOffered } from '../../utils/passkeySignIn';
 
 type Channel = 'email' | 'sms';
 
@@ -33,11 +33,9 @@ type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
 export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const t = useT();
   const { user, completeOTPLogin, resetUser } = useAuthContext();
-  // Every account gets its code from accounts v2 (codeSignIn), which Turnkey's
-  // current flow serves; otpId holds the v2 codeId. An account that moved to
-  // v2 (it has a DID) arrives with no sub-org yet: the email screen found no
-  // v1 account, so it had no passkey step and its phone isn't known.
-  const moved = !user.subOrganizationId;
+  // Every code is accounts v2's (codeSignIn), which Turnkey's current flow
+  // serves; otpId holds the v2 codeId. There is no lookup before it: a code for
+  // an email with no account leads to sign-up (completeOTPLogin).
   // The account the code goes to (requestV2Code below); the email typed on the
   // sign-in screen only until an account is set.
   const email = user?.email || emailProp || '';
@@ -49,12 +47,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   const [resent, setResent] = useState(false);
-  // Where the code goes. Text needs a phone on the account: not offered to a
-  // v1 account the lookup says has none. Where the phone isn't known (a moved
-  // account, or one renewing its session) it's offered, and the screen says
-  // "if": accounts v2 answers the same whether or not a text went out.
+  // Where the code goes. Text needs a phone on the account: not offered to an
+  // account known to have none. Where the phone isn't known (an email just
+  // typed) it's offered, and the screen says "if": accounts v2 answers the
+  // same whether or not a text went out.
   const [channel, setChannel] = useState<Channel>('email');
-  const phoneUnknown = moved || user.hasPhone === undefined;
+  const phoneUnknown = user.hasPhone === undefined;
   const canText = phoneUnknown || user.hasPhone === true;
   // When each channel's last code went out, and a clock for the countdown.
   const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
@@ -72,10 +70,9 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const withWait = (label: string, seconds: number) =>
     seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
 
-  // A moved account has no email lookup, so the passkey names the account, as
-  // "Sign in with a passkey" does; only one for this email signs in. Not
-  // embedded: the embedding page may not allow the passkey prompt.
-  const passkeyOffered = moved && !!window.PublicKeyCredential && !isEmbed();
+  // A passkey instead of the code: it finds its account, as "Sign in with a
+  // passkey" does, and only one for this email signs in.
+  const passkeyOffered = passkeySignInOffered();
   const passkey = usePasskeySignIn({ active: passkeyOffered, email });
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });
@@ -135,6 +132,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       setError(null);
       await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
+      // The code worked but the account couldn't be deployed: Verify tries
+      // again with the same session, no new code needed.
+      if (err instanceof Error && err.name === 'AccountNotDeployedError') {
+        setError({ message: message('signin.error.not_ready') });
+        return;
+      }
       setError({
         message: message('otp.error.verify'),
         detail: err instanceof Error ? err.message : undefined,
@@ -227,7 +230,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
           )}
         </Button>
       )}
-      {passkeyOffered && !passkey.unavailable && (
+      {passkeyOffered && (
         <Button
           variant="ghost"
           size="sm"

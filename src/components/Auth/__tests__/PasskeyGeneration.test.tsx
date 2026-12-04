@@ -19,21 +19,13 @@ const mockUi = {
 vi.mock('../../../context/UIManagerContext', () => ({
   useUIManager: () => mockUi,
 }));
-vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+vi.mock('@sentry/react', () => ({ captureMessage: vi.fn() }));
 
-import { captureException } from '@sentry/react';
+import { captureMessage } from '@sentry/react';
 import { message } from '../../../i18n';
 import { PasskeyGeneration } from '../PasskeyGeneration';
 
-const KEY = { publicKeyUncompressed: 'PUB', privateKey: 'PRIV' };
-const CODE_DRAFT: SignUpDraft = {
-  kind: 'code',
-  email: 'a@b.co',
-  otpId: 'otp-1',
-  key: KEY,
-  sentAt: 0,
-  otpCode: '123456',
-};
+const CODE_DRAFT: SignUpDraft = { email: 'a@b.co', codeId: 'code-1' };
 
 const renderScreen = (draft: SignUpDraft | null) => {
   mockDraft = draft;
@@ -56,7 +48,7 @@ it('renders nothing without a sign-up in progress', () => {
 });
 
 it('finishes sign-up when the passkey button is pressed', async () => {
-  // Sign-up moves on by itself, a rejected code included: the screen adds nothing.
+  // Sign-up moves on by itself, a code no longer taken included: the screen adds nothing.
   finish.mockResolvedValue(undefined);
   renderScreen(CODE_DRAFT);
   fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
@@ -66,13 +58,38 @@ it('finishes sign-up when the passkey button is pressed', async () => {
   expect(mockUi.setError).toHaveBeenCalledWith(null);
 });
 
-it('says the account could not be created when anything else fails, and reports it', async () => {
-  const failure = new Error('network');
+it('says the account could not be created when anything else fails, and reports it by name only', async () => {
+  // As the SDK's AccountsError has them, with a message that mustn't be reported.
+  const failure = Object.assign(new Error('secret-ish detail'), {
+    name: 'AccountsError',
+    code: 'unavailable',
+    status: 503,
+  });
   finish.mockRejectedValue(failure);
-  renderScreen({ kind: 'proof', email: 'a@b.co', proofToken: 'tok' });
+  renderScreen(CODE_DRAFT);
   fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
   await waitFor(() =>
     expect(mockUi.setError).toHaveBeenLastCalledWith(message('create.error')),
   );
-  expect(captureException).toHaveBeenCalledWith(failure);
+  expect(captureMessage).toHaveBeenCalledWith('Sign-up failed', {
+    level: 'error',
+    extra: { error: 'AccountsError', code: 'unavailable', status: 503 },
+  });
+  expect(JSON.stringify(vi.mocked(captureMessage).mock.calls)).not.toContain(
+    'secret-ish',
+  );
+});
+
+it('says the account isn’t ready yet when only its deploy failed; trying again deploys it', async () => {
+  finish.mockRejectedValue(
+    Object.assign(new Error('x'), {
+      name: 'AccountNotDeployedError',
+      reason: 'AccountsError',
+    }),
+  );
+  renderScreen(CODE_DRAFT);
+  fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
+  await waitFor(() =>
+    expect(mockUi.setError).toHaveBeenLastCalledWith(message('signin.error.not_ready')),
+  );
 });

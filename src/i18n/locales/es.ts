@@ -170,6 +170,7 @@ const es: PluralLocaleResources = {
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o escribe tu correo.',
   'signin.error.passkey_other_account':
     'Esa clave de acceso es de otra cuenta. Usa el código o una clave de acceso de {{email}}.',
+  'signin.error.not_ready': 'Tu cuenta aún no está lista. Inténtalo de nuevo.',
   'signin.error.email_unverified':
     'El correo de esa cuenta no está verificado. Verifícalo con el proveedor o inicia sesión de otra forma.',
 
@@ -223,10 +224,6 @@ const es: PluralLocaleResources = {
     'No reconocemos esa clave de acceso. Usa el código que te enviamos.',
   'otp.error.passkey':
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o usa el código que te enviamos.',
-  'signup.code_title': 'Revisa tu correo',
-  'signup.code_body':
-    'Enviamos un código de 6 dígitos a {{email}}. Ingrésalo para crear tu cuenta.',
-  'signup.error.code': 'Ese código no funcionó. Revísalo o pide uno nuevo.',
   'signup.relay.title': 'Apple está ocultando tu correo',
   'signup.relay.body':
     'Estás iniciando sesión con {{email}}, una dirección que Apple creó para ocultar la tuya. Esto crea una cuenta de DIMO nueva, separada de cualquier cuenta que tengas con tu propio correo. Los vehículos y lo que compartes se quedan en la cuenta donde están.',

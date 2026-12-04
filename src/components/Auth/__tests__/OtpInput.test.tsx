@@ -15,9 +15,9 @@ const mockComplete = vi.fn();
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
 const mockRequestV2Code = vi.fn();
-const mockSetUser = vi.fn();
-const mockSetPasskeyHint = vi.fn();
-// A v1 account has its sub-org; one that moved to v2 arrives without (per test).
+const mockPasskeySignIn = vi.fn();
+// An account renewing its session has its sub-org; a typed email arrives
+// without one (per test).
 const mockAuth = {
   user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' } as {
     email: string;
@@ -26,8 +26,7 @@ const mockAuth = {
   },
   completeOTPLogin: mockComplete,
   resetUser: mockResetUser,
-  setUser: mockSetUser,
-  setPasskeyHint: mockSetPasskeyHint,
+  signInWithPasskeySession: mockPasskeySignIn,
 };
 vi.mock('../../../context/AuthContext', () => ({
   useAuthContext: () => mockAuth,
@@ -43,11 +42,10 @@ vi.mock('../../../context/UIManagerContext', () => ({
     setLoadingState: vi.fn(),
   }),
 }));
-vi.mock('../../../services/passkeyLookup', () => ({
-  fetchPasskeyChallenge: vi.fn(),
-  getPasskeyAssertion: vi.fn(),
-  findAccountByPasskey: vi.fn(),
-  conditionalMediationAvailable: vi.fn(),
+// The passkey's sign-in steps (the wallet chunk): its prompt, then the session.
+const mockStartPasskey = vi.fn();
+vi.mock('../../../services/walletLoader', () => ({
+  loadSignInSteps: async () => ({ startPasskeySession: mockStartPasskey }),
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
@@ -56,11 +54,6 @@ import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
 import { V2CodeError } from '../../../services/v2/codeSignIn';
-import {
-  fetchPasskeyChallenge,
-  findAccountByPasskey,
-  getPasskeyAssertion,
-} from '../../../services/passkeyLookup';
 
 const boxes = () => screen.getAllByRole('textbox') as HTMLInputElement[];
 
@@ -84,7 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The code screen for jun's account (not moved: it has its sub-org), its first code sent. */
+/** The code screen for jun's account (with its sub-org), its first code sent. */
 const renderSent = async (email = '') => {
   render(<OtpInput email={email} />);
   // The first code is sent after a short debounce.
@@ -174,6 +167,27 @@ it('leaves the boxes valid when the code could not be sent', async () => {
   boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
 });
 
+it('says the account isn’t ready when only its deploy failed, and Verify tries again', async () => {
+  mockComplete.mockRejectedValueOnce(
+    Object.assign(new Error('x'), {
+      name: 'AccountNotDeployedError',
+      reason: 'AccountsError',
+    }),
+  );
+  await renderSent();
+  fireEvent.change(boxes()[0], { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Your account isn’t ready yet. Try again.');
+  expect(alert).not.toHaveTextContent('That code didn’t work');
+  boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+  });
+  expect(mockComplete).toHaveBeenCalledTimes(2);
+});
+
 it('lets someone who typed the wrong email leave the code screen', async () => {
   await renderSent();
   fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
@@ -181,7 +195,7 @@ it('lets someone who typed the wrong email leave the code screen', async () => {
   expect(mockSetUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
 });
 
-describe('every account’s code is a v2 code (Turnkey retires the v1 one)', () => {
+describe('every code is a v2 code (Turnkey retires the v1 one)', () => {
   /** requestV2Code as it is, over the stubbed fetch. */
   const realRequests = async () => {
     const actual = await vi.importActual<
@@ -202,7 +216,7 @@ describe('every account’s code is a v2 code (Turnkey retires the v1 one)', () 
     });
   };
 
-  it('an account that hasn’t moved gets its email code from accounts v2, never from /auth/otp', async () => {
+  it('an account gets its email code from accounts v2, never from /auth/otp', async () => {
     await realRequests();
     await renderSent();
     await verify();
@@ -246,7 +260,7 @@ describe('every account’s code is a v2 code (Turnkey retires the v1 one)', () 
     );
   });
 
-  it('a resend waits the 30 s accounts v2 asks for, on an account that hasn’t moved too', async () => {
+  it('a resend waits the 30 s accounts v2 asks for', async () => {
     await renderSent();
     const resend = screen.getByRole('button', { name: /Send a new code/ });
     expect(resend).toHaveAttribute('aria-disabled', 'true');
@@ -260,7 +274,7 @@ describe('every account’s code is a v2 code (Turnkey retires the v1 one)', () 
   });
 });
 
-describe('an account that moved to v2', () => {
+describe('a typed email (no account known yet)', () => {
   const renderV2 = async () => {
     mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
     render(<OtpInput email="" />);
@@ -271,7 +285,7 @@ describe('an account that moved to v2', () => {
   const typeCode = (code = '123456') =>
     fireEvent.change(boxes()[0], { target: { value: code } });
 
-  it('with no sub-org yet, sends with requestV2Code and signs in with v2', async () => {
+  it('with no sub-org, sends with requestV2Code and signs in with v2', async () => {
     await renderV2();
     expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
     typeCode();
@@ -291,7 +305,7 @@ describe('an account that moved to v2', () => {
     ['locked', false],
     ['unavailable', false],
   ] as const)(
-    'a %s answer shows the same message as v1 (rejected boxes: %s)',
+    'a %s answer says the code didn’t work (rejected boxes: %s)',
     async (kind, rejected) => {
       mockComplete.mockRejectedValue(new V2CodeError(kind, 'nope'));
       await renderV2();
@@ -350,7 +364,7 @@ describe('text-message codes', () => {
     });
   };
 
-  it('v1: the text option shows only when the account has a phone, and asks for an sms code', async () => {
+  it('an account known to have no phone isn’t offered text; one with a phone is, for an sms code', async () => {
     await renderWith({ hasPhone: false });
     expect(textOption()).not.toBeInTheDocument();
     cleanupRender();
@@ -365,7 +379,7 @@ describe('text-message codes', () => {
     ).toBeInTheDocument();
   });
 
-  it('v2: the text option always shows; it asks accounts v2 for an sms code, and says so only if there is a phone', async () => {
+  it('a typed email is offered text; it asks accounts v2 for an sms code, and says so only if there is a phone', async () => {
     await renderWith({ subOrganizationId: '' });
     await act(async () => {
       fireEvent.click(textOption()!);
@@ -378,7 +392,7 @@ describe('text-message codes', () => {
     ).toBeInTheDocument();
   });
 
-  it('an account whose phone isn’t known (a moved one renewing its session) is offered text, with the “if”', async () => {
+  it('an account whose phone isn’t known is offered text, with the “if”', async () => {
     await renderWith({});
     await act(async () => {
       fireEvent.click(textOption()!);
@@ -451,96 +465,67 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
   });
 });
 
-describe('"Use a passkey instead" for a moved account', () => {
-  const ASSERTION = {
-    id: 'cred-1',
-    response: { clientDataJSON: 'cd', authenticatorData: 'ad', signature: 'sig' },
-  };
-  const accountFor = (email: string) => ({
-    email,
-    subOrganizationId: 'sub-found',
-    hasPasskey: true,
-    emailVerified: true,
-    smartContractAddress: null,
-    walletAddress: null,
-  });
+describe('"Use a passkey instead"', () => {
+  const named = (name: string) => Object.assign(new Error(name), { name });
   const passkeyLink = () =>
     screen.queryByRole('button', { name: 'Use a passkey instead' });
-  const renderMoved = async () => {
+  const renderTyped = async () => {
     mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
     render(<OtpInput email="" />);
     await act(async () => {
       vi.advanceTimersByTime(1000);
     });
   };
+  const SESSION = Promise.resolve({
+    key: { privateKey: 'k', publicKey: 'p' },
+    session: 'jwt',
+  });
 
   beforeEach(() => {
+    process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
       value: function PublicKeyCredential() {},
     });
-    vi.mocked(fetchPasskeyChallenge).mockResolvedValue({
-      challenge: 'AQID',
-      expiresAt: new Date(Date.now() + 120_000).toISOString(),
-    });
-    vi.mocked(getPasskeyAssertion).mockResolvedValue(ASSERTION);
-    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('jun@example.com'));
+    mockStartPasskey.mockReturnValue({ picked: Promise.resolve(), session: SESSION });
+    mockPasskeySignIn.mockResolvedValue({ email: 'jun@example.com' });
   });
   afterEach(() => {
     Reflect.deleteProperty(window, 'PublicKeyCredential');
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
   });
 
-  it('shows for a moved account', async () => {
-    await renderMoved();
+  it.each([
+    ['a typed email', renderTyped],
+    ['an account renewing its session', renderSent],
+  ])('shows for %s', async (_, renderIt) => {
+    await renderIt();
     expect(passkeyLink()).toBeInTheDocument();
   });
 
-  it('is not offered to a v1 account, which has its passkey step', async () => {
-    await renderSent();
+  it('isn’t offered without passkey sign-in set up (no parent organization)', async () => {
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+    await renderTyped();
     expect(passkeyLink()).not.toBeInTheDocument();
   });
 
-  it('goes, quietly, when accounts offers no passkey sign-in (a 404)', async () => {
-    vi.mocked(fetchPasskeyChallenge).mockRejectedValue(
-      Object.assign(new Error('Passkey sign-in is not offered'), {
-        name: 'PasskeySignInUnavailableError',
-      }),
-    );
-    await renderMoved();
-    await waitFor(() => expect(passkeyLink()).not.toBeInTheDocument());
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(captureException).not.toHaveBeenCalled();
-    // The code still works.
-    fireEvent.change(boxes()[0], { target: { value: '123456' } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    });
-    expect(mockComplete).toHaveBeenCalled();
-  });
-
-  it('a passkey for the same email goes on to the passkey sign-in, pinned to it', async () => {
-    // The account's email as accounts keeps it may differ in case from the typed one.
-    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('Jun@Example.com'));
-    await renderMoved();
+  it('signs in with a passkey for this email: one prompt, then the session, checked for the email', async () => {
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
+    expect(mockStartPasskey).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(mockSetUiState).toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN),
+      expect(mockPasskeySignIn).toHaveBeenCalledWith(SESSION, {
+        email: 'jun@example.com',
+      }),
     );
-    expect(findAccountByPasskey).toHaveBeenCalledWith('AQID', ASSERTION);
-    expect(mockSetUser).toHaveBeenCalledWith(
-      expect.objectContaining({ subOrganizationId: 'sub-found' }),
-    );
-    expect(mockSetPasskeyHint).toHaveBeenCalledWith({
-      credentialId: 'cred-1',
-      subOrganizationId: 'sub-found',
-    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('a passkey for another account says so and stays on the code screen', async () => {
-    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('bob@x.co'));
-    await renderMoved();
+    mockPasskeySignIn.mockRejectedValue(named('PasskeyOtherAccountError'));
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
@@ -548,8 +533,6 @@ describe('"Use a passkey instead" for a moved account', () => {
     expect(alert).toHaveTextContent(
       'That passkey is for another account. Use the code, or a passkey for jun@example.com.',
     );
-    expect(mockSetUser).not.toHaveBeenCalled();
-    expect(mockSetPasskeyHint).not.toHaveBeenCalled();
     expect(mockSetUiState).not.toHaveBeenCalled();
     // The code still works.
     fireEvent.change(boxes()[0], { target: { value: '123456' } });
@@ -564,32 +547,36 @@ describe('"Use a passkey instead" for a moved account', () => {
   it.each(['NotAllowedError', 'AbortError'])(
     'says nothing when the prompt ends with %s',
     async (name) => {
-      vi.mocked(getPasskeyAssertion).mockRejectedValue(new DOMException('closed', name));
-      await renderMoved();
+      const closed = Promise.reject(new DOMException('closed', name));
+      closed.catch(() => {});
+      mockStartPasskey.mockReturnValue({ picked: closed, session: closed });
+      await renderTyped();
+      // Ready before the click, so the prompt opened inside it.
+      await act(async () => {});
       await act(async () => {
         fireEvent.click(passkeyLink()!);
       });
-      await waitFor(() => expect(getPasskeyAssertion).toHaveBeenCalled());
+      await waitFor(() => expect(mockStartPasskey).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      expect(findAccountByPasskey).not.toHaveBeenCalled();
-      expect(mockSetUiState).not.toHaveBeenCalled();
+      expect(mockPasskeySignIn).not.toHaveBeenCalled();
+      expect(captureException).not.toHaveBeenCalled();
     },
   );
 
   it('while the passkey attempt runs, shows it busy and doesn’t verify a code', async () => {
-    let answer!: (account: ReturnType<typeof accountFor> | null) => void;
-    vi.mocked(findAccountByPasskey).mockReturnValue(
-      new Promise((resolve) => {
-        answer = resolve;
+    let fail!: (error: unknown) => void;
+    mockPasskeySignIn.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
       }),
     );
-    await renderMoved();
+    await renderTyped();
     fireEvent.change(boxes()[0], { target: { value: '123456' } });
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
-    await waitFor(() => expect(findAccountByPasskey).toHaveBeenCalled());
+    await waitFor(() => expect(mockPasskeySignIn).toHaveBeenCalled());
 
     const verify = screen.getByRole('button', { name: 'Verify' });
     expect(verify).toHaveAttribute('aria-disabled', 'true');
@@ -602,8 +589,8 @@ describe('"Use a passkey instead" for a moved account', () => {
     await act(async () => {});
     expect(mockComplete).not.toHaveBeenCalled();
 
-    // Not found: the code is usable again.
-    await act(async () => answer(null));
+    // Not one it knows: the code is usable again.
+    await act(async () => fail(named('UnknownPasskeyError')));
     await screen.findByRole('alert');
     expect(screen.getByRole('button', { name: 'Verify' })).not.toHaveAttribute(
       'aria-disabled',
@@ -613,7 +600,7 @@ describe('"Use a passkey instead" for a moved account', () => {
 
   it('while a code is being verified, the passkey link is inactive', async () => {
     mockComplete.mockReturnValue(new Promise(() => {}));
-    await renderMoved();
+    await renderTyped();
     fireEvent.change(boxes()[0], { target: { value: '123456' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -621,14 +608,14 @@ describe('"Use a passkey instead" for a moved account', () => {
     expect(passkeyLink()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(passkeyLink()!);
     await act(async () => {});
-    expect(getPasskeyAssertion).not.toHaveBeenCalled();
+    expect(mockStartPasskey).not.toHaveBeenCalled();
   });
 
   // The person is on the code screen already: the copy points at the code,
   // never at entering an email.
   it('says the passkey isn’t one it knows, and points at the code', async () => {
-    vi.mocked(findAccountByPasskey).mockResolvedValue(null);
-    await renderMoved();
+    mockPasskeySignIn.mockRejectedValue(named('UnknownPasskeyError'));
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
@@ -637,12 +624,13 @@ describe('"Use a passkey instead" for a moved account', () => {
       'That passkey isn’t one we know. Use the code we sent instead.',
     );
     expect(alert).not.toHaveTextContent(/email/i);
-    expect(mockSetUiState).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
   });
 
-  it('says the passkey couldn’t be used, and points at the code', async () => {
-    vi.mocked(findAccountByPasskey).mockRejectedValue(new Error('Internal error'));
-    await renderMoved();
+  it('says the passkey couldn’t be used, points at the code, and reports it', async () => {
+    const failure = new Error('Internal error');
+    mockPasskeySignIn.mockRejectedValue(failure);
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
@@ -651,5 +639,6 @@ describe('"Use a passkey instead" for a moved account', () => {
       'Couldn’t use your passkey. Try again, or use the code we sent.',
     );
     expect(alert).not.toHaveTextContent(/email/i);
+    expect(captureException).toHaveBeenCalledWith(failure);
   });
 });

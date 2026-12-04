@@ -164,6 +164,7 @@ const en = {
   'signin.error.passkey': 'Couldn’t use your passkey. Try again or enter your email.',
   'signin.error.passkey_other_account':
     'That passkey is for another account. Use the code, or a passkey for {{email}}.',
+  'signin.error.not_ready': 'Your account isn’t ready yet. Try again.',
   'signin.error.email_unverified':
     'That account’s email isn’t verified. Verify it with the provider, or sign in another way.',
 
@@ -212,10 +213,6 @@ const en = {
   'otp.error.passkey_unknown':
     'That passkey isn’t one we know. Use the code we sent instead.',
   'otp.error.passkey': 'Couldn’t use your passkey. Try again, or use the code we sent.',
-  'signup.code_title': 'Check your email',
-  'signup.code_body':
-    'We sent a 6-digit code to {{email}}. Enter it to create your account.',
-  'signup.error.code': 'That code didn’t work. Check it or send a new one.',
   'signup.relay.title': 'Apple is hiding your email',
   'signup.relay.body':
     'You’re signing in with {{email}}, an address Apple made to hide yours. This creates a new DIMO account, separate from any account you have under your own email. Vehicles and shares stay with the account they’re in.',

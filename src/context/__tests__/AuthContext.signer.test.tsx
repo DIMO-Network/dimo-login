@@ -2,9 +2,11 @@
 /**
  * The page has one wallet signer, and the transactions SDK's KernelSigner keeps
  * the last account's sessions. These tests run the real sign-in steps
- * (signInSteps.authenticateUser) against a stand-in signer that keeps state the
- * way KernelSigner 0.4.1 does, so a sign-in that reuses another account's
- * session shows up as the wrong wallet or a rejected challenge.
+ * (signInSteps: authenticateUser, the code sign-in and accountSession) against
+ * a stand-in signer that keeps state the way KernelSigner 0.4.1 does, so a
+ * sign-in that reuses another account's session shows up as the wrong wallet
+ * or a rejected challenge. accounts v2 and Turnkey are a fake network; the
+ * browser's passkey is the account being signed in's.
  */
 import type { Mock } from 'vitest';
 import React from 'react';
@@ -155,6 +157,7 @@ vi.mock('../../services/turnkeyService', async () => {
   }) => new ApiKeyStamper({ apiPublicKey: publicKey, apiPrivateKey: privateKey });
   return {
     getKernelSigner: () => wallet.signer,
+    openApiKeySession: (sub: string) => wallet.signer.openSessionWithApiStamper(sub),
     getSmartContractAddress: () => wallet.signer.kernelAddress,
     getWalletAddress: () => wallet.signer.walletAddress,
     initializePasskey: async (sub: string) => {
@@ -207,39 +210,92 @@ const Probe = () => {
 
 const storedUser = () => JSON.parse(localStorage.getItem('user_data_0xc') ?? 'null');
 
+const ADDRESS = '0x0000000000000000000000000000000000000001';
+/** GET /v2/me for an account: deployed, as every account here is. */
+const meAnswer = (sub: string, email: string) =>
+  new Response(
+    JSON.stringify({
+      did: null,
+      email,
+      emailVerified: true,
+      subOrganizationId: sub,
+      walletAddress: ADDRESS,
+      smartAccount: { address: ADDRESS, chain: 'POLYGON' },
+      hasPasskey: true,
+      credentialIds: [],
+      hasPhone: true,
+    }),
+    { status: 200 },
+  );
+/** Each account's email, by sub-organization, as accounts and Turnkey know them. */
+const known = new Map<string, string>();
+/** The person at the browser: whose passkey the prompt gives. */
+let person = '';
+
+/**
+ * accounts v2 and Turnkey: the code check and login (for Bob, unless `login`
+ * says otherwise), GET /v2/me for whoever's session it is, and STAMP_LOGIN
+ * for the passkey the browser gave.
+ */
+const v2CodeAnswers = (login: Record<string, unknown> = {}) =>
+  vi.fn(async (url: string, init: RequestInit = {}) => {
+    if (url.endsWith('/v2/email-codes/verify')) {
+      return new Response(
+        JSON.stringify({
+          verificationToken: `${btoa('{}')}.${btoa(JSON.stringify({ id: 'tok-1', public_key: 'k' }))}.sig`,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith('/v2/me')) {
+      const sub = new Headers(init.headers).get('authorization')!.split(':')[1];
+      return meAnswer(sub, known.get(sub) ?? `${sub}@x.co`);
+    }
+    if (url.endsWith('/submit/stamp_login')) {
+      const { credentialId } = JSON.parse(
+        new Headers(init.headers).get('X-Stamp-Webauthn')!,
+      );
+      return new Response(
+        JSON.stringify({
+          activity: {
+            result: { stampLoginResult: { session: `passkey:${credentialId}` } },
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    const answer = {
+      subOrganizationId: 'sub-bob',
+      walletAddress: '0xb0b',
+      did: 'did:dimo:bob',
+      session: 'session-jwt',
+      emailVerified: true,
+      ...login,
+    };
+    // The code session's JWT names its account, for GET /v2/me.
+    return new Response(
+      JSON.stringify({
+        ...answer,
+        session: `${answer.session}:${answer.subOrganizationId}`,
+      }),
+      { status: 200 },
+    );
+  });
+
+/** Signs in with the browser's passkey, which is the account's own. */
 const signInByPasskey = async (user: UserObject) => {
+  known.set(user.subOrganizationId, user.email);
+  person = user.subOrganizationId;
   act(() => auth.setUser(user));
   await act(() => auth.completePasskeyLogin());
 };
-
-/** accounts v2's code check and login for Bob; `login` adds to the login's answer. */
-const v2CodeAnswers = (login: Record<string, unknown> = {}) =>
-  vi.fn(async (url: string) =>
-    url.endsWith('/v2/email-codes/verify')
-      ? new Response(
-          JSON.stringify({
-            verificationToken: `${btoa('{}')}.${btoa(JSON.stringify({ id: 'tok-1', public_key: 'k' }))}.sig`,
-          }),
-          { status: 200 },
-        )
-      : new Response(
-          JSON.stringify({
-            subOrganizationId: 'sub-bob',
-            walletAddress: '0xb0b',
-            did: 'did:dimo:bob',
-            session: 'session-jwt',
-            emailVerified: true,
-            ...login,
-          }),
-          { status: 200 },
-        ),
-  );
 
 /**
  * Signs the account in with a code, as every code sign-in goes: accounts v2
  * answers for its sub-org with the passkeys it has on record for it.
  */
 const signInByCode = async (user: UserObject) => {
+  known.set(user.subOrganizationId, user.email);
   vi.stubGlobal(
     'fetch',
     v2CodeAnswers({
@@ -260,11 +316,36 @@ const signInByCode = async (user: UserObject) => {
 };
 
 // signInByCode stubs fetch with accounts v2's answers.
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+  Reflect.deleteProperty(navigator, 'credentials');
+});
 
 beforeEach(() => {
   localStorage.clear();
   wallet.signer = new wallet.FakeKernelSigner();
+  known.clear();
+  person = '';
+  process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';
+  vi.stubGlobal('fetch', v2CodeAnswers());
+  // The browser's passkey prompt: the person's own passkey, its ID their sub-org.
+  Object.defineProperty(navigator, 'credentials', {
+    configurable: true,
+    value: {
+      get: async () => {
+        wallet.signer.passkeyPrompts.push(person);
+        return {
+          id: person,
+          response: {
+            clientDataJSON: new Uint8Array([1]).buffer,
+            authenticatorData: new Uint8Array([2]).buffer,
+            signature: new Uint8Array([3]).buffer,
+          },
+        };
+      },
+    },
+  });
   (useDevCredentials as Mock).mockReturnValue({
     clientId: '0xc',
     redirectUri: 'https://app.example/cb',
@@ -356,6 +437,17 @@ describe('the stored wallet session after a passkey sign-in', () => {
     expect(expiresAt).toBeGreaterThan(Date.now());
     expect(stored()).toEqual({ sessionType: 'passkey', expiresAt });
     expect(wallet.signer.passkeySessionClient.expires).toBe(0);
+    // STAMP_LOGIN against the parent organization, then the account it found.
+    const lines = vi
+      .mocked(fetch)
+      .mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`);
+    expect(lines).toEqual([
+      'POST https://api.turnkey.com/public/v1/submit/stamp_login',
+      'GET https://accounts.dev.dimo.org/api/v2/me',
+    ]);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toMatchObject({
+      organizationId: 'parent-org',
+    });
   });
 
   it('is rewritten the same way when a reload’s validateSession prompts again', async () => {
@@ -378,7 +470,7 @@ describe('the stored wallet session after a passkey sign-in', () => {
   });
 });
 
-describe('an account that moved to v2 signs in with a v2 code', () => {
+describe('a code sign-in, on accounts v2', () => {
   const storedSession = () =>
     JSON.parse(localStorage.getItem('turnkey_session_sub-bob') ?? 'null');
   // Turnkey's session token for the new session, ending in 30 minutes.
@@ -389,6 +481,8 @@ describe('an account that moved to v2 signs in with a v2 code', () => {
   /** accounts v2 for Bob, as the contract has it; `login` adds to its login answer. */
   const answersFor = (login: Record<string, unknown> = {}) =>
     vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/v2/me')) return meAnswer('sub-bob', 'bob@x.co');
+      if (url.endsWith('/v2/me/sign-ins')) return new Response(null, { status: 204 });
       const body = JSON.parse(String(init.body));
       if (url.endsWith('/v2/email-codes/verify')) {
         // A token bound to the key the code was sealed for.
@@ -449,10 +543,14 @@ describe('an account that moved to v2 signs in with a v2 code', () => {
 
   it('never sends the code: it seals it, then signs the login with this page’s new key', async () => {
     await signInMoved();
-    const calls = v2.mock.calls.map(([url, init]) => ({
-      url,
-      body: JSON.parse(String(init.body)),
-    }));
+    const calls = v2.mock.calls
+      .filter(
+        ([, init]) => init.method === 'POST' && !String(init.body).includes('deviceKey'),
+      )
+      .map(([url, init]) => ({
+        url,
+        body: JSON.parse(String(init.body)),
+      }));
     expect(calls.map(({ url }) => url.replace(/^.*\/v2\//, '/v2/'))).toEqual([
       '/v2/email-codes/verify',
       '/v2/login/email',
@@ -493,7 +591,7 @@ describe('an account that moved to v2 signs in with a v2 code', () => {
   });
 });
 
-describe('an account that hasn’t moved', () => {
+describe('an account’s code sign-in', () => {
   const calls = () =>
     (vi.mocked(fetch).mock.calls as [string, RequestInit][]).map(([url, init]) => ({
       url: url.replace(/^.*\/api\//, '/'),
@@ -501,22 +599,23 @@ describe('an account that hasn’t moved', () => {
     }));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('signs in with a v2 code: sealed, verified and signed, never through /auth/otp', async () => {
+  it('signs in with a v2 code: sealed, verified and signed, then the account read; never through /auth/otp', async () => {
     await signInByCode(ALICE);
 
     expect(calls().map(({ url }) => url)).toEqual([
       '/v2/email-codes/verify',
       '/v2/login/email',
+      '/v2/me',
     ]);
     calls().forEach(({ body }) => expect(body).not.toContain('123456'));
     expect(
       JSON.parse(localStorage.getItem('turnkey_session_sub-alice') ?? 'null'),
-    ).toMatchObject({ sessionType: 'otp_session', session: 'session-jwt' });
+    ).toMatchObject({ sessionType: 'otp_session', session: 'session-jwt:sub-alice' });
     expect(wallet.signer.activeAccount()).toBe('sub-alice');
     expect(auth.jwt).toBe(wallet.tokenFor(wallet.addressesOf('sub-alice').kernelAddress));
   });
 
-  it('is offered a phone when it has none, as a moved account is', async () => {
+  it('is offered a phone when it has none', async () => {
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
     vi.mocked(accountPhone).mockResolvedValue(null);
     await signInByCode(ALICE);
@@ -527,7 +626,7 @@ describe('an account that hasn’t moved', () => {
   });
 });
 
-describe('the offers after a moved account’s code sign-in', () => {
+describe('the offers after a code sign-in of an email typed in', () => {
   /** accounts v2's code login for Bob, with what it says of his passkeys. */
   const answers = (passkeys: Record<string, unknown>) =>
     vi.stubGlobal('fetch', v2CodeAnswers(passkeys));
@@ -626,18 +725,18 @@ describe('a code sign-in after a failed passkey (PASSKEY_LOGIN_FAIL → “Email
     vi.unstubAllGlobals();
   });
 
-  it('a v1 account is offered a new passkey despite “Not now”', async () => {
+  it('an account renewing its session is offered a new passkey despite “Not now”', async () => {
     act(() => auth.markPasskeyRecovery());
     await signInByCode(ALICE_RECORDED);
     expect(offered()).toBe(true);
   });
 
-  it('a moved account is offered a new passkey despite “Not now”', async () => {
+  it('a remembered passkey account is offered a new passkey despite “Not now”', async () => {
     vi.stubGlobal(
       'fetch',
       v2CodeAnswers({ hasPasskey: true, credentialIds: ['cred-1'] }),
     );
-    // The passkey step had its sub-org; v1 refused the code, so it went to v2.
+    // The passkey step had its sub-org; its prompt failed, so a code instead.
     act(() => auth.setUser(BOB));
     act(() => auth.markPasskeyRecovery());
     await act(() =>

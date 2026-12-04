@@ -1,5 +1,5 @@
 import React, { type FC, useState } from 'react';
-import { captureException } from '@sentry/react';
+import { captureMessage } from '@sentry/react';
 import { CheckIcon, KeyIcon } from '@heroicons/react/24/outline';
 
 import { useAuthContext } from '../../context/AuthContext';
@@ -10,6 +10,22 @@ import { useSignUp } from '../../hooks/useSignUp';
 import { message, useT } from '../../i18n';
 import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 
+/**
+ * What Sentry gets of a failed sign-up: the error's name and accounts' code and
+ * status, never the error itself, since the sign-up carries the code's proof.
+ */
+const reportSignUpFailure = (err: unknown) => {
+  const { name, code, status } = (err ?? {}) as Record<string, unknown>;
+  captureMessage('Sign-up failed', {
+    level: 'error',
+    extra: {
+      error: typeof name === 'string' ? name : typeof err,
+      ...(typeof code === 'string' && { code }),
+      ...(typeof status === 'number' && { status }),
+    },
+  });
+};
+
 const BENEFITS = [
   'create.benefit_biometric',
   'create.benefit_nothing_to_remember',
@@ -18,8 +34,8 @@ const BENEFITS = [
 
 /**
  * A new account: create its passkey, which is how it signs in from now on.
- * The email was proved on the way here (a code, or a Google/Apple token), and
- * finishing sign-up is useSignUp's job: this screen only asks for it.
+ * The email was proved on the way here (its code), and finishing sign-up is
+ * useSignUp's job: this screen only asks for it.
  */
 export const PasskeyGeneration: FC = () => {
   const t = useT();
@@ -38,12 +54,17 @@ export const PasskeyGeneration: FC = () => {
       setError(null);
       setCreating(true);
       setBusy(true);
-      // Sign-up moves on by itself: to sign-in, or back to the code screen
-      // with an error when the code was rejected.
+      // Sign-up moves on by itself: signed in, or back to the code screen for
+      // a new code when accounts no longer takes this one.
       await finish();
     } catch (err) {
-      captureException(err);
-      setError(message('create.error'));
+      reportSignUpFailure(err);
+      // The account exists but isn't deployed yet: trying again deploys it.
+      setError(
+        err instanceof Error && err.name === 'AccountNotDeployedError'
+          ? message('signin.error.not_ready')
+          : message('create.error'),
+      );
     } finally {
       setCreating(false);
       setBusy(false);

@@ -143,6 +143,7 @@ const zhHant: LocaleResources = {
   'signin.error.passkey': '無法使用你的密碼金鑰。請再試一次，或輸入你的電子郵件地址。',
   'signin.error.passkey_other_account':
     '這個密碼金鑰屬於另一個帳號。請使用驗證碼，或使用 {{email}} 的密碼金鑰。',
+  'signin.error.not_ready': '你的帳號尚未準備好。請再試一次。',
   'signin.error.email_unverified':
     '此帳號的電子郵件地址尚未驗證。請在Google或Apple完成驗證，或改用其他方式登入。',
 
@@ -187,9 +188,6 @@ const zhHant: LocaleResources = {
   'otp.error.verify': '此驗證碼無法使用。請確認後再試一次。',
   'otp.error.passkey_unknown': '無法辨識這個密碼金鑰。請使用我們傳送的驗證碼。',
   'otp.error.passkey': '無法使用你的密碼金鑰。請再試一次，或使用我們傳送的驗證碼。',
-  'signup.code_title': '請查看你的電子郵件',
-  'signup.code_body': '我們已將6位數驗證碼傳送至{{email}}。輸入驗證碼即可建立帳號。',
-  'signup.error.code': '此驗證碼無法使用。請確認後再試一次，或重新傳送驗證碼。',
   'signup.relay.title': 'Apple正在隱藏你的電子郵件',
   'signup.relay.body':
     '你正在使用{{email}}登入，這是Apple為了隱藏你的真實電子郵件而產生的地址。這會建立一個新的DIMO帳號，與你用自己電子郵件建立的帳號各自獨立。車輛和共享設定會留在原本的帳號中。',
