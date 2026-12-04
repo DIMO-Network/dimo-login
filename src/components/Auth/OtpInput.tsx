@@ -47,13 +47,13 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   const [resent, setResent] = useState(false);
-  // Where the code goes. Text needs a phone on the account: not offered to an
-  // account known to have none. Where the phone isn't known (an email just
-  // typed) it's offered, and the screen says "if": accounts v2 answers the
-  // same whether or not a text went out.
+  // Where the code goes. Text needs a phone on the account: offered only to
+  // an account known to have one (/me's hasPhone). Not where the phone isn't
+  // known (an email just typed): accounts v2 answers the same whether or not
+  // a text went out, so one the account has no phone for would never arrive.
   const [channel, setChannel] = useState<Channel>('email');
   const phoneUnknown = user.hasPhone === undefined;
-  const canText = phoneUnknown || user.hasPhone === true;
+  const canText = user.hasPhone === true;
   // When each channel's last code went out, and a clock for the countdown.
   const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
   const [now, setNow] = useState(() => Date.now());

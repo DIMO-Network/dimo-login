@@ -1,13 +1,6 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import {
-  act,
-  cleanup as cleanupRender,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 // Every request the screen makes; a v1 `/auth/otp` call would show here.
 const fetchMock = vi.fn();
@@ -366,10 +359,19 @@ describe('text-message codes', () => {
     });
   };
 
-  it('an account known to have no phone isn’t offered text; one with a phone is, for an sms code', async () => {
-    await renderWith({ hasPhone: false });
+  // A text the account has no phone for never arrives, and accounts v2
+  // answers the same whether or not one went out.
+  it.each([
+    ['unknown, for a typed email', { subOrganizationId: '' }],
+    ['unknown, for an account', {}],
+    ['known to be none', { hasPhone: false }],
+  ])('isn’t offered when the phone is %s', async (_, user) => {
+    await renderWith(user);
     expect(textOption()).not.toBeInTheDocument();
-    cleanupRender();
+    expect(screen.getByText('Enter the code we emailed you')).toBeInTheDocument();
+  });
+
+  it('an account known to have a phone is offered text, for an sms code', async () => {
     await renderWith({ hasPhone: true });
     await act(async () => {
       fireEvent.click(textOption()!);
@@ -378,32 +380,6 @@ describe('text-message codes', () => {
     expect(screen.getByText('Enter the code we texted you')).toBeInTheDocument();
     expect(
       screen.getByText(/We texted a 6-digit code to the phone number on your account/),
-    ).toBeInTheDocument();
-  });
-
-  it('a typed email is offered text; it asks accounts v2 for an sms code, and says so only if there is a phone', async () => {
-    await renderWith({ subOrganizationId: '' });
-    await act(async () => {
-      fireEvent.click(textOption()!);
-    });
-    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
-    expect(
-      screen.getByText(
-        /If your account has a phone number, we texted a 6-digit code to it/,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('an account whose phone isn’t known is offered text, with the “if”', async () => {
-    await renderWith({});
-    await act(async () => {
-      fireEvent.click(textOption()!);
-    });
-    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
-    expect(
-      screen.getByText(
-        /If your account has a phone number, we texted a 6-digit code to it/,
-      ),
     ).toBeInTheDocument();
   });
 
@@ -453,7 +429,15 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
   });
 
   it('text right away works; back to email within 30 s of the email code waits', async () => {
-    await renderV2();
+    mockAuth.user = {
+      email: 'jun@example.com',
+      subOrganizationId: 'sub-jun',
+      hasPhone: true,
+    };
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
     });
