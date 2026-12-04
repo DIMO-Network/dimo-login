@@ -59,6 +59,8 @@ export default defineConfig(({ command, mode }) => {
       // Removing the feature flags (always on now) takes it to 175.6 KiB, and
       // every code sign-in on v2 (no v1 code path) to 175.3 KiB. Dropping the
       // passkey options quietly when accounts offers none (a 404): 175.4 KiB.
+      // Every account call on accounts v2 (no lookup, no v1 client; passkey
+      // sign-in, sign-up and the notice through the wallet chunk): 173.9 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
