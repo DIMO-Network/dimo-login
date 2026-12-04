@@ -27,6 +27,7 @@ import {
   type StampedRequest,
   TurnkeyError,
 } from '@dimo-network/transactions/accounts';
+import { addBreadcrumb } from '@sentry/react';
 import { generateP256KeyPair } from '@turnkey/crypto';
 
 import type { PasskeyCreationResult } from '../../models/resultTypes';
@@ -282,10 +283,13 @@ export const startPasskeySession = (
 };
 
 /**
- * The account a passkey session signed in (GET /v2/me). One that isn't
- * `expected` (its sub-organization, or its email in any case) is
- * PasskeyOtherAccountError; a session for a Turnkey user accounts has no
- * account for (404) is UnknownPasskeyError.
+ * The account a passkey session signed in (GET /v2/me), read right after its
+ * STAMP_LOGIN. One that isn't `expected` (its sub-organization, or its email
+ * in any case) is PasskeyOtherAccountError. accounts answers a session it has
+ * no account for with 401 (/me never answers 404): for a session Turnkey has
+ * just opened, that is a passkey no DIMO account has, so UnknownPasskeyError.
+ * It is left as a Sentry breadcrumb, not reported, so that a parent-org
+ * session accounts refuses for everyone still shows up next to later reports.
  */
 export const passkeyAccount = async (
   session: string,
@@ -295,7 +299,15 @@ export const passkeyAccount = async (
   try {
     account = await readAccount(session);
   } catch (error) {
-    if (isStatus(error, 404)) throw new UnknownPasskeyError();
+    if (isStatus(error, 401)) {
+      addBreadcrumb({
+        category: 'auth',
+        level: 'warning',
+        message: 'accounts refused a new passkey session',
+        data: { status: 401 },
+      });
+      throw new UnknownPasskeyError();
+    }
     throw error;
   }
   const sameEmail = (a: string, b: string) =>

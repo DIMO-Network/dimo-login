@@ -25,6 +25,10 @@ import {
   tokenFor,
 } from './codeFixtures';
 
+// Hoisted above the imports by vitest.
+const sentry = vi.hoisted(() => ({ addBreadcrumb: vi.fn(), captureException: vi.fn() }));
+vi.mock('@sentry/react', () => sentry);
+
 const ACCOUNTS = 'https://accounts.dev.dimo.org';
 const TURNKEY = 'https://api.turnkey.com';
 const SESSION = sessionJwt('sub-1');
@@ -467,10 +471,33 @@ describe('passkeyAccount', () => {
     await expect(passkeyAccount(SESSION, { email: ' JUN@x.co' })).resolves.toBeTruthy();
   });
 
-  it('a 404 from /me (a Turnkey user accounts doesn’t have) is UnknownPasskeyError', async () => {
-    route = () => json(404, { error: { code: 'not_found', message: 'no account' } });
+  it('a 401 from /me (no account has the passkey’s Turnkey user) is UnknownPasskeyError, left as a breadcrumb', async () => {
+    route = () =>
+      json(401, {
+        error: { code: 'unauthenticated', message: `no account for ${SESSION}` },
+      });
     await expect(passkeyAccount(SESSION)).rejects.toMatchObject({
       name: 'UnknownPasskeyError',
     });
+    expect(lines()).toEqual([`GET ${ACCOUNTS}/api/v2/me`]);
+    // A parent-org session problem still shows up next to any later report.
+    expect(sentry.addBreadcrumb).toHaveBeenCalledTimes(1);
+    expect(sentry.addBreadcrumb).toHaveBeenCalledWith({
+      category: 'auth',
+      level: 'warning',
+      message: 'accounts refused a new passkey session',
+      data: { status: 401 },
+    });
+    expect(sentry.captureException).not.toHaveBeenCalled();
+    expect(JSON.stringify(sentry.addBreadcrumb.mock.calls)).not.toContain(SESSION);
+  });
+
+  it('any other failure of /me is as the SDK throws it, with no breadcrumb', async () => {
+    route = () => json(503, { error: { code: 'unavailable', message: 'try again' } });
+    await expect(passkeyAccount(SESSION)).rejects.toMatchObject({
+      name: 'AccountsError',
+      status: 503,
+    });
+    expect(sentry.addBreadcrumb).not.toHaveBeenCalled();
   });
 });
