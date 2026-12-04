@@ -23,15 +23,15 @@ vi.mock('../../../context/DevCredentialsContext', () => ({
 }));
 const mockUi = { setBusy: vi.fn() };
 vi.mock('../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
-const steps = { prepareEnrollment: vi.fn(), enrollPasskey: vi.fn() };
+// addPasskey: accounts v2's POST /v2/me/passkeys (accountSession).
+const steps = { prepareEnrollment: vi.fn(), enrollPasskey: vi.fn(), addPasskey: vi.fn() };
+const addAuthenticator = steps.addPasskey;
 vi.mock('../../../services/walletLoader', () => ({
   loadSignInSteps: () => Promise.resolve(steps),
 }));
-vi.mock('../../../services/accountsService', () => ({ addAuthenticator: vi.fn() }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
 import { captureException } from '@sentry/react';
-import { addAuthenticator } from '../../../services/accountsService';
 import {
   getRememberedAccounts,
   isPasskeyOfferSnoozed,
@@ -39,16 +39,17 @@ import {
 } from '../../../services/accountStore';
 import { PasskeyOffer } from '../PasskeyOffer';
 
-const PREPARED = { userId: 'user-1' };
+const PREPARED = { userId: 'user-1', session: 'session-jwt' };
 const SIGNED = {
   url: 'u',
   body: 'b',
   stamp: { stampHeaderName: 'X-Stamp', stampHeaderValue: 's' },
 };
 const SESSION = {
-  sessionType: 'api_key',
-  embeddedKey: 'key',
-  credentialBundle: 'bundle',
+  sessionType: 'otp_session',
+  privateKey: 'priv',
+  publicKey: 'pub',
+  session: 'session-jwt',
   expiresAt: Date.now() + 600_000,
 } as const;
 const addButton = () => screen.getByRole('button', { name: 'Add a passkey' });
@@ -74,7 +75,7 @@ beforeEach(() => {
   );
   steps.prepareEnrollment.mockResolvedValue(PREPARED);
   steps.enrollPasskey.mockResolvedValue(SIGNED);
-  vi.mocked(addAuthenticator).mockResolvedValue(undefined);
+  addAuthenticator.mockResolvedValue(undefined);
 });
 
 it('offers a passkey for the account, once it is ready to make one', async () => {
@@ -106,7 +107,8 @@ it('adds the passkey, records that the account has one, then goes on', async () 
   fireEvent.click(addButton());
   expect(steps.enrollPasskey).toHaveBeenCalledWith(PREPARED, 'jun@example.com');
   expect(await screen.findByText('Passkey added.')).toBeInTheDocument();
-  expect(addAuthenticator).toHaveBeenCalledWith('jun@example.com', SIGNED);
+  // With the code session's JWT, which accounts v2 checks.
+  expect(addAuthenticator).toHaveBeenCalledWith('session-jwt', SIGNED);
 
   const update = mockAuth.setUser.mock.calls[0][0];
   expect(update(USER)).toEqual({ ...USER, hasPasskey: true });
@@ -190,9 +192,7 @@ it('marks only the account it added for', async () => {
 });
 
 it('says it couldn’t add one when the accounts API doesn’t answer in time', async () => {
-  vi.mocked(addAuthenticator).mockRejectedValue(
-    new DOMException('aborted', 'AbortError'),
-  );
+  addAuthenticator.mockRejectedValue(new DOMException('aborted', 'AbortError'));
   await ready();
   fireEvent.click(addButton());
   expect(
@@ -235,7 +235,7 @@ it('goes back to the offer when the passkey prompt is closed', async () => {
 });
 
 it('says it couldn’t add one when accounts refuses it, and lets the sign-in go on', async () => {
-  vi.mocked(addAuthenticator).mockRejectedValue(new Error('Could not add the passkey'));
+  addAuthenticator.mockRejectedValue(new Error('Could not add the passkey'));
   await ready();
   fireEvent.click(addButton());
   expect(

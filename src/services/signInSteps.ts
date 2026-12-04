@@ -40,6 +40,7 @@ export {
   prepareEnrollment,
   type PreparedEnrollment,
 } from './passkeyEnrollment';
+export { addPasskey } from './v2/accountSession';
 
 async function initializeKernelClient(
   subOrganizationId: string,

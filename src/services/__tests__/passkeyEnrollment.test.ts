@@ -25,12 +25,13 @@ vi.mock('../turnkeyService', () => ({
 import { enrollPasskey, prepareEnrollment } from '../passkeyEnrollment';
 import { createPasskey, getSessionKeyStamper } from '../turnkeyService';
 
-/** A live email-code session, as of when it is made. */
+/** A live v2 email-code session (its own key and JWT), as of when it is made. */
 const session = (expiresIn = 60_000) =>
   ({
-    sessionType: 'api_key',
-    embeddedKey: 'key',
-    credentialBundle: 'bundle',
+    sessionType: 'otp_session',
+    privateKey: 'v2-priv',
+    publicKey: 'v2-pub',
+    session: 'session-jwt',
     expiresAt: Date.now() + expiresIn,
   }) as const;
 
@@ -42,7 +43,7 @@ afterEach(() => {
 });
 
 describe('prepareEnrollment', () => {
-  it('asks Turnkey who the account’s own email-code session is', async () => {
+  it('asks Turnkey who the account’s own email-code session is, and keeps its JWT for accounts', async () => {
     vi.mocked(getSessionKeyStamper).mockReturnValue({ stamp: 'api' } as never);
     turnkey.whoami.mockResolvedValue({ organizationId: 'sub-jun', userId: 'user-1' });
 
@@ -58,29 +59,8 @@ describe('prepareEnrollment', () => {
       userId: 'user-1',
       subOrganizationId: 'sub-jun',
       excludeCredentialIds: ['cred-other-device'],
-    });
-  });
-
-  it('uses a v2 code’s session, its own key, the same way', async () => {
-    vi.mocked(getSessionKeyStamper).mockReturnValue({ stamp: 'v2-key' } as never);
-    turnkey.whoami.mockResolvedValue({ organizationId: 'sub-jun', userId: 'user-1' });
-    const v2 = {
-      sessionType: 'otp_session',
-      privateKey: 'v2-priv',
-      publicKey: 'v2-pub',
       session: 'session-jwt',
-      expiresAt: Date.now() + 60_000,
-    } as const;
-
-    await prepareEnrollment(v2, 'sub-jun', []);
-
-    expect(getSessionKeyStamper).toHaveBeenCalledWith(v2);
-    expect(turnkey.clientConfig).toEqual([
-      {
-        config: { baseUrl: 'https://api.turnkey.example' },
-        stamper: { stamp: 'v2-key' },
-      },
-    ]);
+    });
   });
 
   it.each([
@@ -91,13 +71,13 @@ describe('prepareEnrollment', () => {
     ],
     ['an expired key', () => session(-1)],
     [
-      'an expired v2 key',
+      // An older login's v1 bundle: no JWT for accounts v2.
+      'a v1 code’s session',
       () => ({
-        sessionType: 'otp_session',
-        privateKey: 'v2-priv',
-        publicKey: 'v2-pub',
-        session: 'session-jwt',
-        expiresAt: Date.now() - 1,
+        sessionType: 'api_key',
+        embeddedKey: 'key',
+        credentialBundle: 'bundle',
+        expiresAt: Date.now() + 60_000,
       }),
     ],
   ])('refuses with %s', async (_, made) => {

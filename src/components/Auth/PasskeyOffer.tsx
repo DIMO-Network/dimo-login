@@ -6,7 +6,6 @@ import { useAuthContext } from '../../context/AuthContext';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { useT } from '../../i18n';
-import { addAuthenticator } from '../../services/accountsService';
 import {
   getWalletSession,
   markHasPasskey,
@@ -85,9 +84,10 @@ export const PasskeyOffer: FC = () => {
     setStatus('adding');
     setBusy(true);
     // Called inside the click, before anything is awaited (see prepareEnrollment).
+    // accounts v2 forwards and records it (POST /v2/me/passkeys, the code session's JWT).
     prepared.steps
       .enrollPasskey(prepared.enrollment, email)
-      .then((signed) => addAuthenticator(email, signed))
+      .then((signed) => prepared.steps.addPasskey(prepared.enrollment.session, signed))
       .then(
         () => {
           recordAdded();
