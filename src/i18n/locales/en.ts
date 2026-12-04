@@ -228,6 +228,8 @@ const en = {
   'create.cta': 'Create passkey',
   'create.creating': 'Creating your account. This can take a minute.',
   'create.error': 'Couldn’t create your account. Try again.',
+  'create.error_support':
+    'We can’t sign you in or create an account with this email. Please contact DIMO support.',
   'passkey_offer.title': 'Sign in faster next time',
   'passkey_offer.body':
     'Add a passkey for {{email}} on this device. Next time, sign in with your fingerprint, face or device PIN instead of a code.',

@@ -45,6 +45,9 @@ export const PasskeyGeneration: FC = () => {
   // Kept on this screen rather than the shared loader, which would unmount it
   // mid-creation.
   const [creating, setCreating] = useState(false);
+  // No code can reach the email's account: only support can help, so there
+  // is nothing left to try here.
+  const [needsSupport, setNeedsSupport] = useState(false);
 
   if (!signUpDraft) return null;
   const { email } = signUpDraft;
@@ -59,6 +62,10 @@ export const PasskeyGeneration: FC = () => {
       await finish();
     } catch (err) {
       reportSignUpFailure(err);
+      if (err instanceof Error && err.name === 'SignUpNeedsSupportError') {
+        setNeedsSupport(true);
+        return;
+      }
       // The account exists but isn't deployed yet: trying again deploys it.
       setError(
         err instanceof Error && err.name === 'AccountNotDeployedError'
@@ -71,7 +78,7 @@ export const PasskeyGeneration: FC = () => {
     }
   };
 
-  const actions = (
+  const actions = needsSupport ? undefined : (
     <ActionBar hint={creating ? t('create.creating') : undefined}>
       <Button
         fullWidth
@@ -93,7 +100,11 @@ export const PasskeyGeneration: FC = () => {
       >
         {t('create.body')}
       </DoneHeader>
-      {error && <ErrorMessage message={error} />}
+      {needsSupport ? (
+        <ErrorMessage message={message('create.error_support')} />
+      ) : (
+        error && <ErrorMessage message={error} />
+      )}
       <ul className="flex flex-col gap-2.5 rounded-card bg-card px-4 py-3.5">
         {BENEFITS.map((key) => (
           <li key={key} className="flex items-start gap-2.5 text-body-sm text-fg">

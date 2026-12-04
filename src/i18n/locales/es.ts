@@ -242,6 +242,8 @@ const es: PluralLocaleResources = {
   'create.cta': 'Crear clave de acceso',
   'create.creating': 'Creando tu cuenta. Puede tardar un minuto.',
   'create.error': 'No se pudo crear tu cuenta. Inténtalo de nuevo.',
+  'create.error_support':
+    'No podemos iniciar tu sesión ni crear una cuenta con este correo. Comunícate con el soporte de DIMO.',
   'passkey_offer.title': 'Inicia sesión más rápido la próxima vez',
   'passkey_offer.body':
     'Agrega una clave de acceso para {{email}} en este dispositivo. La próxima vez, inicia sesión con tu huella digital, tu rostro o el PIN del dispositivo en lugar de un código.',

@@ -239,7 +239,19 @@ let accountsByEmail: Map<string, Account>;
 let sessions: Map<string, Account>;
 let requests: Request[];
 let codeCount: number;
-let signUpAnswer: 'created' | 'created-undeployed' | 'unavailable';
+/**
+ * The account each code was sent for: accounts ties a code to the account the
+ * email had when it was sent, and /login/email answers 404 for a code sent
+ * while it had none.
+ */
+let codeAccounts: Map<string, Account | undefined>;
+/**
+ * POST /v2/accounts: `made-elsewhere` makes the account just before (another
+ * tab or app) and answers 409; `conflict` answers 409 for an account no code
+ * reaches (a row with no sub-org, or an orphan sub-org) and makes nothing.
+ */
+let signUpAnswer:
+  'created' | 'created-undeployed' | 'unavailable' | 'made-elsewhere' | 'conflict';
 let signInsAnswer: number;
 /** Whether the device can keep a passkey, which the passkey offer needs. */
 let platformAuthenticator: boolean;
@@ -272,13 +284,14 @@ const answer = (request: Request): Response => {
   const body = request.body ? JSON.parse(request.body) : {};
   if (url === `${ACCOUNTS}/api/v2/email-codes`) {
     codeCount += 1;
+    codeAccounts.set(`code-${codeCount}`, accountsByEmail.get(body.email));
     return json(200, { codeId: `code-${codeCount}`, encryptionTarget: 'target' });
   }
   if (url === `${ACCOUNTS}/api/v2/email-codes/verify`) {
     return json(200, { verificationToken: tokenFor(sealedFor(body.encryptedOtpBundle)) });
   }
   if (url === `${ACCOUNTS}/api/v2/login/email`) {
-    const account = accountsByEmail.get(body.email);
+    const account = codeAccounts.get(body.codeId);
     if (!account) {
       return json(404, {
         error: { code: 'not_found', message: 'no account for this email' },
@@ -298,6 +311,20 @@ const answer = (request: Request): Response => {
   if (url === `${ACCOUNTS}/api/v2/accounts` && method === 'POST') {
     if (signUpAnswer === 'unavailable') {
       return json(503, { error: { code: 'unavailable', message: 'try again shortly' } });
+    }
+    if (signUpAnswer === 'made-elsewhere') {
+      accountsByEmail.set(body.email, {
+        email: body.email,
+        sub: `sub-${body.email.split('@')[0]}`,
+        smartAccount: true,
+        hasPasskey: false,
+        credentialIds: [],
+      });
+    }
+    if (signUpAnswer === 'made-elsewhere' || signUpAnswer === 'conflict') {
+      return json(409, {
+        error: { code: 'conflict', message: 'account exists: sign in' },
+      });
     }
     const account: Account = {
       email: body.email,
@@ -398,6 +425,7 @@ beforeEach(() => {
   sessions = new Map();
   requests = [];
   codeCount = 0;
+  codeAccounts = new Map();
   signUpAnswer = 'created-undeployed';
   signInsAnswer = 204;
   platformAuthenticator = false;
@@ -645,6 +673,92 @@ describe('a new email', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create a new account' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create passkey' }));
     await signedInAs('sub-abc');
+  });
+});
+
+describe('a sign-up that finds the account exists (409)', () => {
+  /** The code screen's next code, once it has sent `count` codes in all. */
+  const enterNextCode = async (count: number) => {
+    await waitFor(
+      () =>
+        expect(
+          lines().filter((line) => line === `POST ${ACCOUNTS}/api/v2/email-codes`),
+        ).toHaveLength(count),
+      { timeout: 3_000 },
+    );
+    const [first] = screen.getAllByRole('textbox') as HTMLInputElement[];
+    fireEvent.paste(first, { clipboardData: { getData: () => '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+  };
+
+  it('made elsewhere after the code was sent: the proof is forgotten, and the next code signs in', async () => {
+    signUpAnswer = 'made-elsewhere';
+    renderLogin();
+    enterEmail('new@x.co');
+    await enterCode();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create passkey' }));
+    // Back on the code screen, which sends a new code.
+    await enterNextCode(2);
+    await signedInAs('sub-new');
+
+    expect(lines().slice(0, 9)).toEqual([
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      // 404: no account yet.
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      // 409: another tab has just made it.
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      // 404: this code was sent before the account existed.
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+    ]);
+    expect(JSON.parse(requests[7].body)).toMatchObject({ codeId: 'code-2' });
+    expect(provenCode('code-1')).toBeNull();
+    expectOnlyV2();
+  });
+
+  it('no code reaches the account: the second time, it says to contact support and stops', async () => {
+    signUpAnswer = 'conflict';
+    renderLogin();
+    enterEmail('stuck@x.co');
+    await enterCode();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create passkey' }));
+    await enterNextCode(2);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create passkey' }));
+
+    await screen.findByText(
+      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+      undefined,
+      { timeout: 5_000 },
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Create passkey' }),
+    ).not.toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
+    expect(provenCode('code-1')).toBeNull();
+    expect(provenCode('code-2')).toBeNull();
+    expect(mocks.sentry).toContainEqual([
+      'message',
+      'Sign-up failed',
+      { level: 'error', extra: { error: 'SignUpNeedsSupportError' } },
+    ]);
   });
 });
 

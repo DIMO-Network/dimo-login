@@ -219,6 +219,8 @@ const ja: LocaleResources = {
   'create.cta': 'パスキーを作成',
   'create.creating': 'アカウントを作成しています。少し時間がかかることがあります。',
   'create.error': 'アカウントを作成できませんでした。もう一度お試しください。',
+  'create.error_support':
+    'このメールアドレスではサインインもアカウントの作成もできません。DIMOサポートにお問い合わせください。',
   'passkey_offer.title': '次回はもっと簡単にサインイン',
   'passkey_offer.body':
     'このデバイスに {{email}} のパスキーを追加しましょう。次回からは、コードの代わりに指紋、顔認証、または端末のPINでサインインできます。',

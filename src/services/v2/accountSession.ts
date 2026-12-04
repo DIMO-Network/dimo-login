@@ -34,7 +34,12 @@ import type { PasskeyCreationResult } from '../../models/resultTypes';
 import { normalizeEmail } from '../../utils/emailUtils';
 import { fetchWithTimeout } from '../../utils/withTimeout';
 import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
-import { forgetProvenCode, loginWithProvenCode, provenCode } from './codeSignIn';
+import {
+  forgetProvenCode,
+  loginWithProvenCode,
+  NoAccountForEmailError,
+  provenCode,
+} from './codeSignIn';
 import { PasskeyPromptStamper, type PasskeyPromptOptions } from './passkeyPrompt';
 
 export { conditionalMediationAvailable } from './passkeyPrompt';
@@ -76,6 +81,18 @@ export class SignUpCodeRejectedError extends Error {
   constructor() {
     super('The code is no longer good for a sign-up');
     this.name = 'SignUpCodeRejectedError';
+  }
+}
+
+/**
+ * The email has an account that neither sign-up nor any of its codes can
+ * reach (409 at sign-up, then 404 at /login/email, twice): only support can
+ * help, so the sign-up stops here.
+ */
+export class SignUpNeedsSupportError extends Error {
+  constructor() {
+    super('No code can reach the account this email has');
+    this.name = 'SignUpNeedsSupportError';
   }
 }
 
@@ -170,12 +187,25 @@ const signupPasskey = ([attestation, challenge]: PasskeyCreationResult) => ({
   },
 });
 
+// Emails (any case) whose sign-up met a 409 its proof couldn't sign in to.
+const unreachedEmails = new Set<string>();
+const emailKey = (email: string) => normalizeEmail(email).toLowerCase();
+
 /**
  * Creates the account (POST /v2/accounts) from the code proven for the email
  * (codeSignIn keeps the proof, by codeId), with the passkey as a root
  * authenticator, deployed on Polygon. The proof's key is the first session's.
- * - 409 (the account exists: an earlier try whose answer was lost, or another
- *   tab): the same proof signs in instead (/v2/login/email).
+ * - 409 (the account exists): the same proof signs in instead
+ *   (/v2/login/email). That works when an earlier try of this sign-up made
+ *   the account but not its session: accounts then records the account on
+ *   the code.
+ * - A 409 the proof can't sign in to (/login/email answers 404): accounts ties
+ *   a code to the account the email had when it was sent, so an account made
+ *   since (another tab or app) isn't this code's. The proof is forgotten and
+ *   it is SignUpCodeRejectedError: the next code, sent now that the account
+ *   exists, signs in. The same again for the email is an account no code
+ *   reaches (a row with no sub-organization, or an orphan one):
+ *   SignUpNeedsSupportError, which is final.
  * - 401, or no proof kept: SignUpCodeRejectedError, and the proof is gone.
  * - Anything else rejects with the SDK's error, the proof kept for a retry.
  * The proof is forgotten once accounts has the account.
@@ -204,7 +234,16 @@ export const signUpWithProvenCode = async ({
     return { account, key: proof.sessionKey, session };
   } catch (error) {
     if (isStatus(error, 409)) {
-      const { session } = await loginWithProvenCode(email, codeId, proof);
+      let session: string;
+      try {
+        ({ session } = await loginWithProvenCode(email, codeId, proof));
+      } catch (loginError) {
+        if (!(loginError instanceof NoAccountForEmailError)) throw loginError;
+        forgetProvenCode(codeId);
+        if (unreachedEmails.has(emailKey(email))) throw new SignUpNeedsSupportError();
+        unreachedEmails.add(emailKey(email));
+        throw new SignUpCodeRejectedError();
+      }
       forgetProvenCode(codeId);
       return { account: await readAccount(session), key: proof.sessionKey, session };
     }

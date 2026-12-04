@@ -203,6 +203,7 @@ const zhHant: LocaleResources = {
   'create.cta': '建立密碼金鑰',
   'create.creating': '正在建立你的帳號。這可能需要一點時間。',
   'create.error': '無法建立你的帳號。請再試一次。',
+  'create.error_support': '無法使用此電子郵件登入或建立帳號。請聯絡DIMO客服。',
   'passkey_offer.title': '下次登入更快速',
   'passkey_offer.body':
     '在此裝置上為{{email}}新增密碼金鑰。下次就能用指紋、臉部或裝置PIN碼登入，不必輸入驗證碼。',

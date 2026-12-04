@@ -213,9 +213,10 @@ export const forgetProvenCode = (codeId: string): void => {
 };
 
 /**
- * Opens the session on a kept proof: once sign-up says the account exists
- * (made by an earlier try whose answer was lost, or by another tab), the same
- * proof signs in.
+ * Opens the session on a kept proof: once sign-up says the account exists,
+ * the same proof signs in when an earlier try of this sign-up made it. An
+ * account made another way since the code was sent (another tab or app) isn't
+ * this code's: NoAccountForEmailError, and a new code signs in.
  */
 export const loginWithProvenCode = (
   email: string,

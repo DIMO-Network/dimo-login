@@ -199,6 +199,7 @@ const zhHans: LocaleResources = {
   'create.cta': '创建通行密钥',
   'create.creating': '正在创建你的账号。这可能需要一分钟。',
   'create.error': '无法创建你的账号。请重试。',
+  'create.error_support': '无法使用此邮箱登录或创建账号。请联系DIMO客服。',
   'passkey_offer.title': '下次登录更快捷',
   'passkey_offer.body':
     '在此设备上为{{email}}添加通行密钥。下次可以用指纹、面容或设备PIN登录，无需输入验证码。',

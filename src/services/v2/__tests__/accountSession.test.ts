@@ -11,6 +11,7 @@ import {
   passkeyAccount,
   readAccount,
   recordSignIn,
+  SignUpNeedsSupportError,
   signUpWithProvenCode,
   startPasskeySession,
 } from '../accountSession';
@@ -229,7 +230,7 @@ describe('signUpWithProvenCode', () => {
     expect(provenCode('code-a')).toBeNull();
   });
 
-  it('a 409 (made by an earlier try or another tab) signs in with the same proof, then reads the account', async () => {
+  it('a 409 (an earlier try made the account but not its session) signs in with the same proof, then reads the account', async () => {
     const proof = await proveCodeWithNoAccount('new@x.co', 'code-b');
     route = ({ url }) => {
       if (url.endsWith('/v2/accounts')) {
@@ -276,6 +277,59 @@ describe('signUpWithProvenCode', () => {
       session: CREATED.session,
     });
     expect(provenCode('code-b')).toBeNull();
+  });
+
+  // accounts has the account, but this code was sent before it existed (or no
+  // code reaches it): /login/email answers 404 for the proof.
+  const conflictThenNoAccount = () => {
+    route = ({ url }) =>
+      url.endsWith('/v2/accounts')
+        ? json(409, { error: { code: 'conflict', message: 'account exists: sign in' } })
+        : json(404, {
+            error: { code: 'not_found', message: 'no account for this email' },
+          });
+  };
+
+  it('a 409 the proof can’t sign in to (an account made elsewhere after the code was sent) forgets the proof and asks for a new code', async () => {
+    await proveCodeWithNoAccount('elsewhere@x.co', 'code-e');
+    conflictThenNoAccount();
+    await expect(
+      signUpWithProvenCode({
+        email: 'elsewhere@x.co',
+        codeId: 'code-e',
+        passkey: PASSKEY,
+      }),
+    ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
+    expect(provenCode('code-e')).toBeNull();
+  });
+
+  it('the same email meeting that again, on its next code, is SignUpNeedsSupportError: final', async () => {
+    await proveCodeWithNoAccount('stuck@x.co', 'code-f');
+    conflictThenNoAccount();
+    await expect(
+      signUpWithProvenCode({ email: 'stuck@x.co', codeId: 'code-f', passkey: PASSKEY }),
+    ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+
+    // The next code, the email typed in another case.
+    await proveCodeWithNoAccount('Stuck@X.co', 'code-g');
+    conflictThenNoAccount();
+    const error = await signUpWithProvenCode({
+      email: 'Stuck@X.co',
+      codeId: 'code-g',
+      passkey: PASSKEY,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SignUpNeedsSupportError);
+    expect((error as Error).name).toBe('SignUpNeedsSupportError');
+    expect((error as Error).cause).toBeUndefined();
+    expect(provenCode('code-g')).toBeNull();
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
   });
 
   it('a 401 (the code is no good any more) forgets the proof and is SignUpCodeRejectedError', async () => {
