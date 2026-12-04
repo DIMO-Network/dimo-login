@@ -315,8 +315,20 @@ const signInByCode = async (user: UserObject) => {
   );
 };
 
+/** The v2 config the phone offer needs (prod has no dauth or directory). */
+const withV2Config = () => {
+  process.env.REACT_APP_DAUTH_URL = 'https://dauth.example';
+  process.env.REACT_APP_DID_DIRECTORY_URL = 'https://directory.example';
+  process.env.REACT_APP_POLYGON_RPC_URL = 'https://rpc.example';
+  process.env.REACT_APP_DIMO_ACCOUNTS_URL = 'https://accounts.example/api';
+};
+
 // signInByCode stubs fetch with accounts v2's answers.
 afterEach(() => {
+  delete process.env.REACT_APP_DAUTH_URL;
+  delete process.env.REACT_APP_DID_DIRECTORY_URL;
+  delete process.env.REACT_APP_POLYGON_RPC_URL;
+  delete process.env.REACT_APP_DIMO_ACCOUNTS_URL;
   vi.unstubAllGlobals();
   delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
   Reflect.deleteProperty(navigator, 'credentials');
@@ -615,14 +627,25 @@ describe('an account’s code sign-in', () => {
     expect(auth.jwt).toBe(wallet.tokenFor(wallet.addressesOf('sub-alice').kernelAddress));
   });
 
-  it('is offered a phone when it has none', async () => {
+  const uiStates = () =>
+    (
+      vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
+    ).mock.calls.map(([state]) => state);
+
+  it('is offered a phone when it has none, with the v2 config set', async () => {
+    withV2Config();
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
     vi.mocked(accountPhone).mockResolvedValue(null);
     await signInByCode(ALICE);
-    const states = (
-      vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
-    ).mock.calls.map(([state]) => state);
-    expect(states.at(-1)).toBe(UiStates.PHONE_ADD);
+    expect(uiStates().at(-1)).toBe(UiStates.PHONE_ADD);
+  });
+
+  it('is never offered a phone without the v2 config (prod): PHONE_ADD never shows', async () => {
+    vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
+    vi.mocked(accountPhone).mockResolvedValue(null);
+    await signInByCode(ALICE);
+    expect(uiStates()).not.toContain(UiStates.PHONE_ADD);
+    expect(accountPhone).not.toHaveBeenCalled();
   });
 });
 
@@ -691,6 +714,7 @@ describe('the offers after a code sign-in of an email typed in', () => {
   });
 
   it('without a passkey offer, still offers a phone', async () => {
+    withV2Config();
     answers({});
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PHONE_ADD);
