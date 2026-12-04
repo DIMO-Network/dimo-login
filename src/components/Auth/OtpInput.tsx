@@ -10,7 +10,7 @@ import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
-import { passkeySignInOffered } from '../../utils/passkeySignIn';
+import { canSignInWithPasskey } from '../../utils/passkeySignIn';
 
 type Channel = 'email' | 'sms';
 
@@ -71,8 +71,10 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
 
   // A passkey instead of the code: it finds its account, as "Sign in with a
-  // passkey" does, and only one for this email signs in.
-  const passkeyOffered = passkeySignInOffered();
+  // passkey" does, and only one for this email signs in. Embedded too: the
+  // browser may not remember the account there, and the iframe's `allow`
+  // attribute decides whether the prompt works, as for PASSKEY_LOGIN.
+  const passkeyOffered = canSignInWithPasskey();
   const passkey = usePasskeySignIn({ active: passkeyOffered, email });
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });

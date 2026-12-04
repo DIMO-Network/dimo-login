@@ -48,6 +48,8 @@ vi.mock('../../../services/walletLoader', () => ({
   loadSignInSteps: async () => ({ startPasskeySession: mockStartPasskey }),
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+const mockIsEmbed = vi.fn(() => false);
+vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockIsEmbed() }));
 
 import { captureException } from '@sentry/react';
 import { OtpInput } from '../OtpInput';
@@ -501,6 +503,17 @@ describe('"Use a passkey instead"', () => {
   ])('shows for %s', async (_, renderIt) => {
     await renderIt();
     expect(passkeyLink()).toBeInTheDocument();
+  });
+
+  it('shows in an app’s iframe too: the account may not be remembered there, and the iframe’s allow attribute decides if it works', async () => {
+    mockIsEmbed.mockReturnValue(true);
+    await renderTyped();
+    expect(passkeyLink()).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    expect(mockStartPasskey).toHaveBeenCalledTimes(1);
+    mockIsEmbed.mockReturnValue(false);
   });
 
   it('isn’t offered without passkey sign-in set up (no parent organization)', async () => {
