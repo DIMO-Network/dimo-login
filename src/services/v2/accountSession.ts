@@ -27,7 +27,7 @@ import {
   type StampedRequest,
   TurnkeyError,
 } from '@dimo-network/transactions/accounts';
-import { addBreadcrumb } from '@sentry/react';
+import { addBreadcrumb, captureException } from '@sentry/react';
 import { generateP256KeyPair } from '@turnkey/crypto';
 
 import type { PasskeyCreationResult } from '../../models/resultTypes';
@@ -103,6 +103,20 @@ export class UnknownPasskeyError extends Error {
     this.name = 'UnknownPasskeyError';
   }
 }
+
+/**
+ * Passkey sign-in without DIMO's Turnkey parent organization ID
+ * (REACT_APP_TURNKEY_PARENT_ORG_ID): a build's config error, not a passkey
+ * that no account has. Already reported to Sentry when it is thrown.
+ */
+export class PasskeyNotConfiguredError extends Error {
+  constructor() {
+    super('Passkey sign-in is not configured: REACT_APP_TURNKEY_PARENT_ORG_ID is not set');
+    this.name = 'PasskeyNotConfiguredError';
+  }
+}
+
+let notConfiguredReported = false;
 
 /** The passkey signed in another account than the one being signed in. */
 export class PasskeyOtherAccountError extends Error {
@@ -286,11 +300,24 @@ export const recordSignIn = (session: string, request: MeSignInRequest): Promise
  * the passkey's user. The prompt opens before this returns; `picked` settles
  * when it does (the prompt's DOMException when it is closed), `session` once
  * Turnkey has answered. A passkey Turnkey doesn't know (a 4xx) is
- * UnknownPasskeyError; anything else is as the SDK throws it.
+ * UnknownPasskeyError; anything else is as the SDK throws it. Without the
+ * parent organization's ID it throws PasskeyNotConfiguredError, before the prompt.
  */
 export const startPasskeySession = (
   options: PasskeyPromptOptions = {},
 ): { picked: Promise<void>; session: Promise<KeySession> } => {
+  // Before the prompt: with no parent organization STAMP_LOGIN would go out
+  // with an empty organization ID after the person had picked a passkey, and
+  // Turnkey's 4xx would read as an unknown passkey.
+  if (!process.env.REACT_APP_TURNKEY_PARENT_ORG_ID) {
+    const error = new PasskeyNotConfiguredError();
+    // Once per page load, here, so callers needn't (and don't) report it again.
+    if (!notConfiguredReported) {
+      notConfiguredReported = true;
+      captureException(error);
+    }
+    throw error;
+  }
   const { privateKey, publicKey } = generateP256KeyPair();
   const prompt = new PasskeyPromptStamper(options);
   let stamped!: Promise<unknown>;

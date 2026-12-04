@@ -83,7 +83,7 @@ export const usePasskeySignIn = ({
       } else if (named(err, 'PasskeyOtherAccountError') && email) {
         setError(message('signin.error.passkey_other_account', { email }));
       } else {
-        captureException(err);
+        if (!named(err, 'PasskeyNotConfiguredError')) captureException(err);
         setError(
           named(err, 'AccountNotDeployedError')
             ? message('signin.error.not_ready')
@@ -118,7 +118,8 @@ export const usePasskeySignIn = ({
     } catch (err) {
       const closed = prompting && isPromptClosed(err);
       if (closed && ready) return;
-      if (!closed) captureException(err);
+      // PasskeyNotConfiguredError was reported where it was thrown.
+      if (!closed && !named(err, 'PasskeyNotConfiguredError')) captureException(err);
       setError(failedPasskey());
     } finally {
       attempt.current = false;

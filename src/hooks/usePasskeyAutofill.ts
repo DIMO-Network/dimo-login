@@ -115,9 +115,11 @@ export const usePasskeyAutofill = ({
           const signedIn = await latest.current(session);
           looking = false;
           if (!signedIn) wait();
-        } catch {
+        } catch (err) {
           // Its own abort (stopped, or a newer wait took over) says nothing.
           if (own.signal.aborted) return;
+          // A build without passkey sign-in never recovers: stop asking.
+          if (err instanceof Error && err.name === 'PasskeyNotConfiguredError') return;
           // The browser ended the wait, or the steps didn't load: again soon.
           askedAt = undefined;
           looking = false;

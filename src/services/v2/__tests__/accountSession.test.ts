@@ -13,7 +13,9 @@ import {
   recordSignIn,
   SignUpNeedsSupportError,
   signUpWithProvenCode,
+  PasskeyNotConfiguredError,
   startPasskeySession,
+  UnknownPasskeyError,
 } from '../accountSession';
 import { NoAccountForEmailError, provenCode, v2CodeSession } from '../codeSignIn';
 import {
@@ -419,6 +421,18 @@ describe('startPasskeySession', () => {
 
   const stampLoginAnswer = (session = SESSION) =>
     json(200, { activity: { result: { stampLoginResult: { session } } } });
+
+  it('without the parent organization: a config error before any prompt or request, reported once, never an unknown passkey', () => {
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+    sentry.captureException.mockClear();
+    const attempt = () => startPasskeySession();
+    expect(attempt).toThrow(PasskeyNotConfiguredError);
+    expect(attempt).toThrow(/REACT_APP_TURNKEY_PARENT_ORG_ID/);
+    expect(attempt).not.toThrow(UnknownPasskeyError);
+    expect(get).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+  });
 
   it('opens the passkey prompt before anything is awaited, then STAMP_LOGINs against the parent org with a new key', async () => {
     route = () => stampLoginAnswer();

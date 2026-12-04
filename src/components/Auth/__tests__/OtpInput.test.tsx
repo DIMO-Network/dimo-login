@@ -536,6 +536,19 @@ describe('"Use a passkey instead"', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('a missing-config error from the prompt isn’t reported again, and isn’t an unknown passkey', async () => {
+    mockStartPasskey.mockImplementation(() => {
+      throw named('PasskeyNotConfiguredError');
+    });
+    await renderTyped();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    expect(captureException).not.toHaveBeenCalled();
+    expect(screen.queryByText(/No DIMO account has this passkey/)).not.toBeInTheDocument();
+    expect(mockPasskeySignIn).not.toHaveBeenCalled();
+  });
+
   it('a passkey for another account says so and stays on the code screen', async () => {
     mockPasskeySignIn.mockRejectedValue(named('PasskeyOtherAccountError'));
     await renderTyped();
