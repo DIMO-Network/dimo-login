@@ -198,10 +198,14 @@ describe('a code sign-in failure', () => {
     await screen.findByRole('alert');
   };
 
-  it('a wrong or expired code is the person’s to fix: not reported', async () => {
-    await verifyFailing(
+  it.each([
+    [
+      'a wrong or expired code',
       new V2CodeError('invalid', 'invalid or expired code', undefined, 401),
-    );
+    ],
+    ['a lock (too many wrong codes)', new V2CodeError('locked', 'slow down', 30, 429)],
+  ])('%s is the person’s doing: not reported', async (_, failure) => {
+    await verifyFailing(failure);
     expect(mockReportOnce).not.toHaveBeenCalled();
   });
 
@@ -211,7 +215,6 @@ describe('a code sign-in failure', () => {
       new V2CodeError('unavailable', 'no account for jun@example.com', undefined, 503),
       503,
     ],
-    ['a lock', new V2CodeError('locked', 'slow down', 30, 429), 429],
     [
       'the deploy',
       Object.assign(new Error('x'), { name: 'AccountNotDeployedError' }),
@@ -224,6 +227,37 @@ describe('a code sign-in failure', () => {
       await verifyFailing(failure);
       expect(mockReportOnce).toHaveBeenCalledTimes(1);
       expect(mockReportOnce).toHaveBeenCalledWith('Code sign-in failed', status);
+    },
+  );
+});
+
+describe('a code that couldn’t be sent', () => {
+  const sendFailing = async (failure: unknown) => {
+    mockRequestV2Code.mockRejectedValue(failure);
+    await renderSent();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t send a code. Try again.',
+    );
+  };
+
+  it('a lock (too many codes) is the person’s doing: not reported', async () => {
+    await sendFailing(new V2CodeError('locked', 'slow down', 30, 429));
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'accounts unavailable',
+      new V2CodeError('unavailable', 'no code for jun@example.com', undefined, 503),
+      503,
+    ],
+    ['the network', new TypeError('Failed to fetch'), undefined],
+  ])(
+    'anything else (%s) is reported, with the HTTP status only',
+    async (_, failure, status) => {
+      await sendFailing(failure);
+      expect(mockReportOnce).toHaveBeenCalledTimes(1);
+      expect(mockReportOnce).toHaveBeenCalledWith('Code send failed', status);
     },
   );
 });

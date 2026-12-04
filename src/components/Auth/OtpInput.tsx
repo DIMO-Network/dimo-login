@@ -37,6 +37,9 @@ const statusOf = (err: unknown): number | undefined => {
   return typeof status === 'number' ? status : undefined;
 };
 
+/** accounts' lock after too many codes or tries (429). */
+const isLock = (err: unknown) => err instanceof V2CodeError && err.kind === 'locked';
+
 export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const t = useT();
   const { user, completeOTPLogin, resetUser } = useAuthContext();
@@ -102,6 +105,9 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     try {
       await sendV2Code(isResend, via);
     } catch (err) {
+      // Too many codes is the person's doing. Anything else may stop every
+      // code going out: Sentry hears of it, with the status only.
+      if (!isLock(err)) reportOnce('Code send failed', statusOf(err));
       setError({
         message: message('otp.error.send'),
         detail: err instanceof Error ? err.message : undefined,
@@ -141,10 +147,11 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       setError(null);
       await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
-      // A wrong or expired code is the person's to fix. Anything else may fail
-      // every code sign-in: Sentry hears of it, with the status only, as the
-      // error can quote the email or accounts' answer.
-      if (!(err instanceof V2CodeError && err.kind === 'invalid')) {
+      // A wrong or expired code, or a lock after too many, is the person's
+      // doing. Anything else may fail every code sign-in: Sentry hears of it,
+      // with the status only, as the error can quote the email or accounts'
+      // answer.
+      if (!(err instanceof V2CodeError && err.kind === 'invalid') && !isLock(err)) {
         reportOnce('Code sign-in failed', statusOf(err));
       }
       // The code worked but the account couldn't be deployed: Verify tries
