@@ -6,7 +6,6 @@ import type { UserObject } from '../../models/user';
 import { snoozePasskeyOffer } from '../accountStore';
 import { shouldOfferPasskey } from '../passkeyOffer';
 
-const FLAG = 'REACT_APP_PASSKEY_OFFER';
 const ACCOUNT: UserObject = {
   email: 'jun@example.com',
   subOrganizationId: 'sub-jun',
@@ -22,7 +21,6 @@ let platformAuthenticator: () => Promise<boolean>;
 beforeEach(() => {
   localStorage.clear();
   mockEmbedded = false;
-  process.env[FLAG] = 'true';
   platformAuthenticator = async () => true;
   Object.defineProperty(window, 'PublicKeyCredential', {
     configurable: true,
@@ -32,7 +30,6 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  delete process.env[FLAG];
   Reflect.deleteProperty(window, 'PublicKeyCredential');
 });
 
@@ -46,15 +43,6 @@ describe('shouldOfferPasskey', () => {
       shouldOfferPasskey({ ...ACCOUNT, hasPasskey: false, credentialIds: [] }),
     ).resolves.toBe(true);
   });
-
-  it.each([undefined, 'false', '1', 'TRUE'])(
-    'never offers with the flag %s',
-    async (flag) => {
-      if (flag === undefined) delete process.env[FLAG];
-      else process.env[FLAG] = flag;
-      await expect(shouldOfferPasskey(ACCOUNT)).resolves.toBe(false);
-    },
-  );
 
   it('never offers embedded', async () => {
     mockEmbedded = true;
@@ -75,6 +63,40 @@ describe('shouldOfferPasskey', () => {
   it('never offers once snoozed for the account', async () => {
     snoozePasskeyOffer('sub-jun');
     await expect(shouldOfferPasskey(ACCOUNT)).resolves.toBe(false);
+  });
+
+  it('after a failed passkey, offers even within 30 days of “Not now”', async () => {
+    snoozePasskeyOffer('sub-jun');
+    await expect(shouldOfferPasskey(ACCOUNT, { ignoreSnooze: true })).resolves.toBe(true);
+  });
+
+  it.each([
+    ['embedded', () => (mockEmbedded = true)],
+    ['no platform authenticator', () => (platformAuthenticator = async () => false)],
+  ])('after a failed passkey, still never offers with %s', async (_, setup) => {
+    setup();
+    await expect(shouldOfferPasskey(ACCOUNT, { ignoreSnooze: true })).resolves.toBe(
+      false,
+    );
+  });
+
+  it('after a failed passkey, still never offers to an account whose passkeys aren’t recorded', async () => {
+    await expect(
+      shouldOfferPasskey({ ...ACCOUNT, credentialIds: [] }, { ignoreSnooze: true }),
+    ).resolves.toBe(false);
+  });
+
+  it('after a failed passkey, still never offers when storage is blocked', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    try {
+      await expect(shouldOfferPasskey(ACCOUNT, { ignoreSnooze: true })).resolves.toBe(
+        false,
+      );
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('never offers when storage is blocked, as “Not now” couldn’t be kept', async () => {

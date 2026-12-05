@@ -1,6 +1,12 @@
+import { jwtDecode } from 'jwt-decode';
+
 import type { UserObject } from '../models/user';
 // Type-only: turnkeyService pulls in the wallet stack, which first-screen code must not load.
-import type { TurnkeySessionDataWithExpiry } from './turnkeyService';
+import type {
+  KeySessionData,
+  TurnkeySessionData,
+  TurnkeySessionDataWithExpiry,
+} from './turnkeyService';
 import {
   TurnkeySessionKey,
   clearLoggedEmail,
@@ -74,8 +80,7 @@ const sameEmail = (value: unknown, email: string) =>
  */
 // Loose on purpose: an account that signed in with Google or Apple never ran
 // the sign-in email regex, and must not vanish from the chooser for it.
-const isUsableEmail = (email: string) =>
-  /^[^\s@]+@[^\s@]+$/.test(email);
+const isUsableEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test(email);
 
 const readStoredAccounts = (): RememberedAccount[] => {
   const value = readJson(ACCOUNTS_KEY);
@@ -107,11 +112,38 @@ const isSession = (value: unknown): value is TurnkeySessionDataWithExpiry =>
   !Array.isArray(value) &&
   typeof (value as { sessionType?: unknown }).sessionType === 'string';
 
+/** A stored session that holds a private key: a code's (v1 'api_key' or v2 'otp_session'). */
+export const isKeySession = (
+  session: TurnkeySessionDataWithExpiry | null | undefined,
+): session is KeySessionData & { expiresAt: number } =>
+  session?.sessionType === 'api_key' || session?.sessionType === 'otp_session';
+
+/**
+ * When the session a sign-in just opened stops being usable: when the wallet
+ * signer counts it ending (`signerEnd`), or, for a v2 code session, when its
+ * Turnkey session token ends, if that's sooner. A token that can't be read
+ * leaves the signer's count.
+ */
+export const walletSessionEnd = (
+  session: TurnkeySessionData,
+  signerEnd: number,
+): number => {
+  if (session.sessionType !== 'otp_session') return signerEnd;
+  // sessionToken.ts reads the same for the wallet chunk; inline here, it costs
+  // the first screen less.
+  try {
+    const { exp } = jwtDecode(session.session);
+    return typeof exp === 'number' ? Math.min(signerEnd, exp * 1000) : signerEnd;
+  } catch {
+    return signerEnd;
+  }
+};
+
 /**
  * Removes the wallet sessions nothing will use, since each holds a private key:
  * an account no longer listed (trimmed off, forgotten, or lost to two tabs
- * writing the list at once) and an email-code key past its expiry. A passkey
- * session holds no secret and is kept.
+ * writing the list at once) and a code's key (v1 or v2) past its expiry. A
+ * passkey session holds no secret and is kept.
  */
 const sweepWalletSessions = (stored: RememberedAccount[]): void => {
   // The subs of exactly what was just stored, not of the validated read.
@@ -122,7 +154,7 @@ const sweepWalletSessions = (stored: RememberedAccount[]): void => {
     if (!key.startsWith(prefix)) continue;
     const session = readJson(key);
     const expiredKey =
-      isSession(session) && session.sessionType === 'api_key' && session.expiresAt < now;
+      isSession(session) && isKeySession(session) && session.expiresAt < now;
     if (expiredKey || !listed.has(key.slice(prefix.length))) removeKey(key);
   }
 };
@@ -272,6 +304,22 @@ export const isPasskeyOfferSnoozed = (
   now = Date.now(),
 ): boolean => {
   const snoozedAt = readJson(passkeyOfferKey(subOrganizationId));
+  return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
+};
+
+// "Not now" on the phone offer, per account: when it was said (ms).
+const phoneOfferKey = (subOrganizationId: string) =>
+  `dimo_phone_offer_${subOrganizationId}`;
+
+/** Don't offer this account a phone number on this browser for 30 days. */
+export const snoozePhoneOffer = (subOrganizationId: string, now = Date.now()): void =>
+  writeJson(phoneOfferKey(subOrganizationId), now);
+
+export const isPhoneOfferSnoozed = (
+  subOrganizationId: string,
+  now = Date.now(),
+): boolean => {
+  const snoozedAt = readJson(phoneOfferKey(subOrganizationId));
   return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
 };
 

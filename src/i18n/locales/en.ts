@@ -162,6 +162,9 @@ const en = {
   'signin.error.passkey_unknown':
     'We couldn’t find an account for that passkey. Enter your email to sign in.',
   'signin.error.passkey': 'Couldn’t use your passkey. Try again or enter your email.',
+  'signin.error.passkey_other_account':
+    'That passkey is for another account. Use the code, or a passkey for {{email}}.',
+  'signin.error.not_ready': 'Your account isn’t ready yet. Try again.',
   'signin.error.email_unverified':
     'That account’s email isn’t verified. Verify it with the provider, or sign in another way.',
 
@@ -176,6 +179,27 @@ const en = {
   'otp.title': 'Enter the code we emailed you',
   'otp.body':
     'We sent a 6-digit code to {{email}}. It expires in 5 minutes; check your spam folder if you don’t see it.',
+  'otp.title_sms': 'Enter the code we texted you',
+  'otp.body_sms': 'We texted a 6-digit code to the phone number on your account.',
+  'otp.text_instead': 'Text me a code instead',
+  'otp.email_instead': 'Email me a code instead',
+  'otp.use_passkey': 'Use a passkey instead',
+  'phone.title': 'Add a phone number',
+  'phone.why': 'Sign in with a code by text message.',
+  'phone.number_label': 'Phone number',
+  'phone.number_hint': 'Include your country code, like +1 555 123 4567.',
+  'phone.send': 'Text me a code',
+  'phone.code_sent': 'We texted a 6-digit code to {{phone}}.',
+  'phone.verify': 'Verify',
+  'phone.change_number': 'Use another number',
+  'phone.saved':
+    'Your phone number is saved. You can sign in with a code by text message.',
+  'phone.continue': 'Continue',
+  'phone.not_now': 'Not now',
+  'phone.error': 'Couldn’t add your phone number. Try again.',
+  'phone.error_code': 'That code didn’t work. Check it and try again.',
+  'phone.error_number': 'We couldn’t text this number. Check it and try again.',
+  'otp.in_seconds': 'in {{seconds}} s',
   'otp.label': 'Verification code',
   'otp.digit_label': 'Digit {{index}} of 6',
   'otp.verify': 'Verify',
@@ -184,10 +208,10 @@ const en = {
   'otp.resent': 'A new code is on its way.',
   'otp.error.send': 'Couldn’t send a code. Try again.',
   'otp.error.verify': 'That code didn’t work. Check it and try again.',
-  'signup.code_title': 'Check your email',
-  'signup.code_body':
-    'We sent a 6-digit code to {{email}}. Enter it to create your account.',
-  'signup.error.code': 'That code didn’t work. Check it or send a new one.',
+  'otp.error.try_again': 'Couldn’t sign you in just now. Try again.',
+  'otp.error.passkey_unknown':
+    'That passkey isn’t one we know. Use the code we sent instead.',
+  'otp.error.passkey': 'Couldn’t use your passkey. Try again, or use the code we sent.',
   'signup.relay.title': 'Apple is hiding your email',
   'signup.relay.body':
     'You’re signing in with {{email}}, an address Apple made to hide yours. This creates a new DIMO account, separate from any account you have under your own email. Vehicles and shares stay with the account they’re in.',
@@ -203,6 +227,8 @@ const en = {
   'create.cta': 'Create passkey',
   'create.creating': 'Creating your account. This can take a minute.',
   'create.error': 'Couldn’t create your account. Try again.',
+  'create.error_support':
+    'We can’t sign you in or create an account with this email. Please contact DIMO support.',
   'passkey_offer.title': 'Sign in faster next time',
   'passkey_offer.body':
     'Add a passkey for {{email}} on this device. Next time, sign in with your fingerprint, face or device PIN instead of a code.',
@@ -337,6 +363,31 @@ const en = {
   'manage.busy.update': 'Updating…',
   'manage.error.title': 'Couldn’t change sharing',
   'manage.error.body': 'Nothing changed. Check your connection and try again.',
+  // Cars on the org host
+  'cars.grantee': 'Access goes to',
+  'cars.abilities': 'What it can read',
+  'cars.ability.location_precise': 'Precise location',
+  'cars.ability.events': 'Vehicle events',
+  'cars.unfinished': 'Not finished',
+  'cars.finish': 'Finish',
+  'cars.finish_label': 'Finish {{vehicle}}',
+  'cars.finish_error': 'Couldn’t finish the vehicle',
+  'cars.adding': 'Adding…',
+  'cars.add_error': 'Couldn’t add a vehicle',
+  'cars.empty': 'No vehicles yet. Add one to share it.',
+  'cars.refused': 'This request asks for {{name}}, which can’t be shared here.',
+  'cars.refused_none': 'This request doesn’t say what to share.',
+  'cars.access_heading': 'Who has access',
+  'cars.access_none': 'No one else has access.',
+  'cars.access_error': 'Couldn’t load who has access',
+  'cars.name': 'Name',
+  'cars.name_required': 'Enter a name',
+  'cars.vin_invalid': 'This isn’t a valid VIN',
+  'cars.no_match': 'No match found',
+  'cars.more': 'Show more',
+  'cars.save_error': 'Couldn’t save the vehicle’s name',
+  'cars.save_error_body':
+    'The vehicle was added without it. Try again, or go back to keep it as it is.',
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

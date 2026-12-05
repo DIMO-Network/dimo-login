@@ -1,78 +1,69 @@
 import { useEffect, useRef, useState } from 'react';
-import { captureException } from '@sentry/react';
 
-import { useDevCredentials } from '../context/DevCredentialsContext';
 import { useUIManager } from '../context/UIManagerContext';
 import { UiStates } from '../enums';
-import { message } from '../i18n';
 import type { PasskeyCreationResult } from '../models/resultTypes';
 import type { UserObject } from '../models/user';
-import {
-  AccountVerifyError,
-  createAccount,
-  fetchUserDetails,
-  registerAccount,
-  verifyAccountEmail,
-} from '../services/accountsService';
+// Types only: the account session module loads with the wallet.
+import type { SignedUp } from '../services/v2/accountSession';
 import { loadSignInSteps } from '../services/walletLoader';
 import { isAppleRelayEmail } from '../utils/emailUtils';
 
-/** A sign-up in progress. `passkey` ([attestation, challenge]) is kept so a retry reuses it. */
-export type SignUpDraft =
-  | {
-      /** Email-code path: a code was sent to the email. */
-      kind: 'code';
-      email: string;
-      otpId: string;
-      key: { publicKeyUncompressed: string; privateKey: string };
-      /** When the latest code was sent (ms), for the resend cooldown. */
-      sentAt: number;
-      otpCode?: string;
-      passkey?: PasskeyCreationResult;
-    }
-  | {
-      /** Google/Apple path: the provider's token is the proof of the email. */
-      kind: 'proof';
-      email: string;
-      proofToken: string;
-      passkey?: PasskeyCreationResult;
-    };
+/**
+ * A sign-up in progress: the email whose code accounts v2 proved and found no
+ * account for, and that code's ID. The proof itself stays in codeSignIn's
+ * memory, never here. `passkey` ([attestation, challenge]) is kept so a retry,
+ * or a new code for the same email, reuses it.
+ */
+export type SignUpDraft = {
+  email: string;
+  codeId: string;
+  passkey?: PasskeyCreationResult;
+};
 
 export interface SignUp {
-  /** Starts a new sign-up, replacing any other: emails a code, or takes a provider token as proof. */
-  start: (email: string, proofToken?: string) => Promise<void>;
-  /** Emails a new code for the sign-up in progress. */
-  resend: () => Promise<void>;
-  /** Keeps the typed code and moves on to the passkey; the server checks it in finish. */
-  submitCode: (otpCode: string) => void;
+  /**
+   * A code proven for an email with no account: on to its passkey, by way of
+   * the notice for an Apple relay address. Replaces any other sign-up; the
+   * passkey made for the same email is kept.
+   */
+  begin: (email: string, codeId: string) => void;
   /** Goes on with a sign-up from an Apple relay address, past its notice, to the passkey. */
   confirmRelay: () => void;
   /**
-   * Makes the passkey (once) and creates or verifies the account, then moves on
-   * to sign-in. A rejected code goes back to the code screen with an error and
-   * resolves; any other failure rejects.
+   * Makes the passkey (once), creates the account with it (once), then signs
+   * in as it. A code accounts no longer takes goes back to the code screen for
+   * a new one and resolves; any other failure rejects, and a retry goes on
+   * from where it failed.
    */
   finish: () => Promise<void>;
 }
 
 /**
- * Owns the whole sign-up sequence: send a code (or take a provider token as
- * proof of the email), make the passkey, then create/verify the account.
- * Called once, by AuthProvider; screens reach it through useSignUp(). The
- * wallet stack is loaded on demand so it stays off the first screen's import
- * path.
+ * Owns the sign-up after the code: the passkey, then the account (accounts v2,
+ * POST /v2/accounts, with the code's proof), then the new account's first
+ * session, which `completeSignUp` signs in with. Called once, by AuthProvider;
+ * screens reach it through useSignUp(). The wallet stack is loaded on demand
+ * so it stays off the first screen's import path.
  */
-export const useSignUpFlow = ({ setUser }: { setUser: (user: UserObject) => void }) => {
-  const { setUiState, setError, uiState } = useUIManager();
-  const { apiKey } = useDevCredentials();
+export const useSignUpFlow = ({
+  setUser,
+  completeSignUp,
+}: {
+  setUser: (user: UserObject) => void;
+  completeSignUp: (created: SignedUp) => Promise<void>;
+}) => {
+  const { setUiState, uiState } = useUIManager();
   const [draft, setDraftState] = useState<SignUpDraft | null>(null);
   // The latest draft, so a call right after another one sees its write, which
   // React state in the same tick would not show. Written only by setDraft.
   const draftRef = useRef<SignUpDraft | null>(null);
-  // Bumped by each start(): work left over from an older sign-up is dropped.
+  // Bumped by each begin(): work left over from an older sign-up is dropped.
   const attemptRef = useRef(0);
   // The running finish(), so a double tap cannot make two passkeys or submit twice.
   const finishingRef = useRef<{ attempt: number; promise: Promise<void> } | null>(null);
+  // The account this attempt created, so a retry signs in rather than signs up again.
+  const createdRef = useRef<SignedUp | null>(null);
   // A sign-up from an Apple relay address waits on its notice until confirmRelay.
   const relayPendingRef = useRef(false);
 
@@ -81,68 +72,30 @@ export const useSignUpFlow = ({ setUser }: { setUser: (user: UserObject) => void
     setDraftState(next);
   };
 
-  const codeDraft = () => {
-    const current = draftRef.current;
-    if (current?.kind !== 'code') {
-      throw new Error('No sign-up is waiting for an email code');
-    }
-    return current;
-  };
-
-  const start = async (email: string, proofToken?: string): Promise<void> => {
-    const attempt = ++attemptRef.current;
-    relayPendingRef.current = false;
-    if (proofToken) {
-      setDraft({ kind: 'proof', email, proofToken });
-      // A brand-new account from a relay address is a second account for
-      // someone who has one under their own email: say so first.
-      if (isAppleRelayEmail(email)) {
-        relayPendingRef.current = true;
-        setUiState(UiStates.SIGNUP_RELAY_NOTICE, { setBack: true });
-        return;
-      }
-      setUiState(UiStates.PASSKEY_GENERATOR, { setBack: true });
+  const begin = (email: string, codeId: string): void => {
+    attemptRef.current += 1;
+    createdRef.current = null;
+    const previous = draftRef.current;
+    // A second passkey for the same email would be left over on the device.
+    const passkey = previous?.email === email ? previous.passkey : undefined;
+    setDraft({ email, codeId, ...(passkey && { passkey }) });
+    // A new account from a relay address is a second account for someone who
+    // has one under their own email: say so first.
+    if (isAppleRelayEmail(email)) {
+      relayPendingRef.current = true;
+      setUiState(UiStates.SIGNUP_RELAY_NOTICE, { setBack: true });
       return;
     }
-    const { generateP256KeyPair } = await loadSignInSteps();
-    const key = generateP256KeyPair();
-    const { otpId } = await registerAccount(email, key.publicKeyUncompressed);
-    if (attempt !== attemptRef.current) return;
-    setDraft({ kind: 'code', email, otpId, key, sentAt: Date.now() });
-    setUiState(UiStates.SIGNUP_VERIFY_EMAIL, { setBack: true });
-  };
-
-  const resend = async (): Promise<void> => {
-    const attempt = attemptRef.current;
-    const { email, key } = codeDraft();
-    const { otpId } = await registerAccount(email, key.publicKeyUncompressed);
-    if (attempt !== attemptRef.current) return;
-    // Into the draft as it is now (a passkey may have been made meanwhile); a
-    // code typed before the new one went out is not for it.
-    setDraft({ ...codeDraft(), otpId, otpCode: undefined, sentAt: Date.now() });
-  };
-
-  const submitCode = (otpCode: string): void => {
-    setDraft({ ...codeDraft(), otpCode });
+    relayPendingRef.current = false;
     setUiState(UiStates.PASSKEY_GENERATOR, { setBack: true });
   };
 
   // The notice leaves the Back history, so Back from the passkey leads out of
-  // sign-up, as it does for any provider sign-up.
+  // sign-up.
   const confirmRelay = (): void => {
-    if (draftRef.current?.kind !== 'proof') return;
+    if (!draftRef.current) return;
     relayPendingRef.current = false;
     setUiState(UiStates.PASSKEY_GENERATOR, { setBack: true, removeCurrent: true });
-  };
-
-  /** The account, if it is verified and has its passkey; null when not, or when it can't be read. */
-  const finishedAccount = async (email: string): Promise<UserObject | null> => {
-    try {
-      const account = await fetchUserDetails(email);
-      return account?.emailVerified && account.hasPasskey ? account : null;
-    } catch {
-      return null;
-    }
   };
 
   const finish = (): Promise<void> => {
@@ -156,18 +109,18 @@ export const useSignUpFlow = ({ setUser }: { setUser: (user: UserObject) => void
     return finishingRef.current.promise;
   };
 
-  const signedUp = (user: UserObject) => {
-    setUser(user);
-    setDraft(null);
-    setUiState(UiStates.PASSKEY_LOGIN);
-  };
-
-  // Back to the code screen with the reason. It joins the Back history, so
-  // Back there still leads out of sign-up.
-  const askForCodeAgain = () => {
-    setDraft({ ...codeDraft(), otpCode: undefined });
-    setError(message('signup.error.code'));
-    setUiState(UiStates.SIGNUP_VERIFY_EMAIL, { setBack: true, removeCurrent: true });
+  // The code is no good any more: a new one, on the code screen, for the same
+  // email. The passkey already made stays in the draft for it.
+  const askForCodeAgain = (email: string) => {
+    setUser({
+      email,
+      subOrganizationId: '',
+      hasPasskey: false,
+      walletAddress: null,
+      smartContractAddress: null,
+      emailVerified: false,
+    });
+    setUiState(UiStates.OTP_INPUT, { setBack: true, removeCurrent: true });
   };
 
   const runFinish = async (attempt: number): Promise<void> => {
@@ -175,74 +128,55 @@ export const useSignUpFlow = ({ setUser }: { setUser: (user: UserObject) => void
     const started = draftRef.current;
     if (!started) throw new Error('No sign-up in progress');
 
-    let passkey = started.passkey;
-    if (!passkey) {
-      const { createPasskey } = await loadSignInSteps();
-      passkey = await createPasskey(started.email);
-    }
+    const steps = await loadSignInSteps();
+    const passkey = started.passkey ?? (await steps.createPasskey(started.email));
     const draft = draftRef.current;
     if (!isCurrent() || !draft) return;
     // Kept in the draft before any network call, so a retry reuses it.
     if (!draft.passkey) setDraft({ ...draft, passkey });
-    const [attestation, challenge] = passkey;
 
-    let user: UserObject | null = null;
-    try {
-      if (draft.kind === 'proof') {
-        user = await createAccount({
+    let created = createdRef.current;
+    if (!created) {
+      try {
+        created = await steps.signUpWithProvenCode({
           email: draft.email,
-          apiKey,
-          attestation,
-          challenge,
-          deployAccount: true,
-          proofToken: draft.proofToken,
+          codeId: draft.codeId,
+          passkey,
         });
-      } else if (draft.otpCode) {
-        await verifyAccountEmail({
-          email: draft.email,
-          otpId: draft.otpId,
-          otpCode: draft.otpCode,
-          key: draft.key.publicKeyUncompressed,
-          attestation,
-          challenge,
-        });
-      } else {
-        // A new code went out after this one was typed: ask for that one.
-        return askForCodeAgain();
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (error instanceof Error && error.name === 'SignUpCodeRejectedError') {
+          return askForCodeAgain(draft.email);
+        }
+        // Reported by the screen that shows it.
+        throw error;
       }
-    } catch (error) {
-      // The server may have finished the sign-up although this call failed (a
-      // timeout, another tab): then a retry is refused ('Email already
-      // verified', 'User already exists') and would loop.
-      const finished = await finishedAccount(draft.email);
       if (!isCurrent()) return;
-      if (finished) {
-        captureException(error);
-        return signedUp(finished);
-      }
-      if (draft.kind === 'code' && error instanceof AccountVerifyError) {
-        return askForCodeAgain();
-      }
-      // Reported by the screen that shows it.
-      throw error;
+      createdRef.current = created;
     }
-
-    // verify-email answers with nothing, so the account is read back.
-    user ??= await fetchUserDetails(draft.email);
+    // Deployed and signed in; a failure here is retried with the same session.
+    await completeSignUp(created);
     if (!isCurrent()) return;
-    if (!user) throw new Error('Account not found after sign-up');
-    signedUp(user);
-  };
-
-  // Ends the sign-up in progress: anything still running for it is dropped.
-  const clearDraft = () => {
-    attemptRef.current += 1;
-    relayPendingRef.current = false;
+    createdRef.current = null;
     setDraft(null);
   };
 
-  // Leaving the notice any other way (Back included) ends that sign-up, so its
-  // provider token isn't kept for a step the person turned away from.
+  // Ends the sign-up in progress: anything still running for it is dropped,
+  // and its proof forgotten.
+  const clearDraft = () => {
+    attemptRef.current += 1;
+    relayPendingRef.current = false;
+    createdRef.current = null;
+    const codeId = draftRef.current?.codeId;
+    if (codeId) {
+      import('../services/v2/codeSignIn')
+        .then(({ forgetProvenCode }) => forgetProvenCode(codeId))
+        .catch(() => {});
+    }
+    setDraft(null);
+  };
+
+  // Leaving the notice any other way (Back included) ends that sign-up.
   useEffect(() => {
     if (relayPendingRef.current && uiState !== UiStates.SIGNUP_RELAY_NOTICE) {
       clearDraft();
@@ -251,6 +185,6 @@ export const useSignUpFlow = ({ setUser }: { setUser: (user: UserObject) => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uiState]);
 
-  const signUp: SignUp = { start, resend, submitCode, confirmRelay, finish };
+  const signUp: SignUp = { begin, confirmRelay, finish };
   return { draft, clearDraft, signUp };
 };

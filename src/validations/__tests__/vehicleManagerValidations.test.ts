@@ -43,3 +43,38 @@ describe('permission strings', () => {
     expect(check('12').isValid).toBe(false);
   });
 });
+
+describe('what a request asks for', () => {
+  const V2 = {
+    REACT_APP_ENVIRONMENT: 'dev',
+    REACT_APP_ORG_HOST_URL: 'https://org-host.example',
+  };
+  const APP = 'did:dimo:appappappappappappappapp';
+  const asks = (params: Record<string, unknown>) =>
+    vehicleManagerValidations.validatePermissionTemplate({
+      entryState: 'VEHICLE_MANAGER',
+      ...params,
+    } as unknown as AllParams).isValid;
+
+  beforeEach(() => Object.assign(process.env, V2));
+  afterEach(() => Object.keys(V2).forEach((key) => delete process.env[key]));
+
+  it('takes v2 abilities in place of permissions from an app DID', () => {
+    expect(asks({ clientId: APP, abilities: 'raw:read' })).toBe(true);
+  });
+
+  it('still needs permissions from a v1 client ID, or outside development', () => {
+    expect(
+      asks({
+        clientId: '0x2222222222222222222222222222222222222222',
+        abilities: 'raw:read',
+      }),
+    ).toBe(false);
+    process.env.REACT_APP_ENVIRONMENT = 'prod';
+    expect(asks({ clientId: APP, abilities: 'raw:read' })).toBe(false);
+  });
+
+  it('needs something from an app DID too', () => {
+    expect(asks({ clientId: APP })).toBe(false);
+  });
+});

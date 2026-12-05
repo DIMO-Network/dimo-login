@@ -81,25 +81,7 @@ describe('responseMode', () => {
 });
 
 describe('entryState=CONNECTED_APPS', () => {
-  const FLAG = 'REACT_APP_CONNECTED_APPS';
-  afterEach(() => {
-    delete process.env[FLAG];
-  });
-
-  it.each([undefined, 'false', '1', 'TRUE'])(
-    'is dropped as unknown with the flag %s',
-    (flag) => {
-      if (flag !== undefined) process.env[FLAG] = flag;
-      const { apply, state } = setup();
-      apply({ entryState: 'CONNECTED_APPS' });
-      expect(state().entryState).toBeUndefined();
-      expect(mockUi.setEntryState).not.toHaveBeenCalled();
-      expect(mockUi.setUiState).not.toHaveBeenCalled();
-    },
-  );
-
-  it('is accepted with the flag on', () => {
-    process.env[FLAG] = 'true';
+  it('is accepted', () => {
     const { apply, state } = setup();
     apply({ entryState: 'CONNECTED_APPS' });
     expect(state().entryState).toBe('CONNECTED_APPS');
@@ -117,16 +99,49 @@ describe('screens only a sign-in leads to', () => {
   it.each(['PASSKEY_OFFER', 'SIGNUP_RELAY_NOTICE'])(
     'drops entryState=%s, as an unknown state',
     (entryState) => {
-      process.env.REACT_APP_PASSKEY_OFFER = 'true';
-      try {
-        const { apply, state } = setup();
-        apply({ entryState });
-        expect(state().entryState).toBeUndefined();
-        expect(mockUi.setUiState).not.toHaveBeenCalled();
-        expect(mockUi.setEntryState).not.toHaveBeenCalled();
-      } finally {
-        delete process.env.REACT_APP_PASSKEY_OFFER;
-      }
+      const { apply, state } = setup();
+      apply({ entryState });
+      expect(state().entryState).toBeUndefined();
+      expect(mockUi.setUiState).not.toHaveBeenCalled();
+      expect(mockUi.setEntryState).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('a v2 share request (grantee, abilities)', () => {
+  it('keeps the grantee DID, trimmed', () => {
+    const { apply, state } = setup();
+    apply({ grantee: ' did:dimo:granteegranteegranteegra ' });
+    expect(state().grantee).toBe('did:dimo:granteegranteegranteegra');
+  });
+
+  it.each([[['did:dimo:a', 'did:dimo:b']], [{}], [1]])(
+    'ignores a grantee that is not one string (%j)',
+    (value) => {
+      const { apply, state } = setup();
+      apply({ grantee: 'did:dimo:a' });
+      apply({ grantee: value });
+      expect(state().grantee).toBe('did:dimo:a');
+    },
+  );
+
+  it('keeps the abilities as one comma-separated list', () => {
+    const { apply, state } = setup();
+    apply({ abilities: 'telemetry:read,raw:read' });
+    expect(state().abilities).toBe('telemetry:read,raw:read');
+  });
+
+  it('joins a repeated abilities param', () => {
+    const { apply, state } = setup();
+    apply({ abilities: ['telemetry:read', 'raw:read'] });
+    expect(state().abilities).toBe('telemetry:read,raw:read');
+  });
+
+  it('ignores abilities that are not strings', () => {
+    const { apply, state } = setup();
+    apply({ abilities: 'raw:read' });
+    apply({ abilities: { raw: true } });
+    apply({ abilities: ['raw:read', 1] });
+    expect(state().abilities).toBe('raw:read');
+  });
 });

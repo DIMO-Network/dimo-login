@@ -16,7 +16,7 @@ import { ActionBar, Button, DoneHeader, Notice, Screen } from '../ui';
 export const PasskeyLoginFail = ({ email }: { email: string }) => {
   const t = useT();
   const { setUiState, setError, error } = useUIManager();
-  const { resetUser, user } = useAuthContext();
+  const { resetUser, user, markPasskeyRecovery } = useAuthContext();
 
   const go = (state: UiStates) => {
     setError(null);
@@ -28,7 +28,15 @@ export const PasskeyLoginFail = ({ email }: { email: string }) => {
       <Button fullWidth onClick={() => go(UiStates.PASSKEY_LOGIN)}>
         {t('passkey.cta')}
       </Button>
-      <Button variant="secondary" fullWidth onClick={() => go(UiStates.OTP_INPUT)}>
+      {/* The code sign-in then offers a new passkey, "Not now" or not. */}
+      <Button
+        variant="secondary"
+        fullWidth
+        onClick={() => {
+          markPasskeyRecovery();
+          go(UiStates.OTP_INPUT);
+        }}
+      >
         {t('passkey.email_code')}
       </Button>
       <Button

@@ -149,6 +149,10 @@ const ja: LocaleResources = {
     'そのパスキーに対応するアカウントが見つかりませんでした。メールアドレスを入力してサインインしてください。',
   'signin.error.passkey':
     'パスキーを使用できませんでした。もう一度お試しいただくか、メールアドレスを入力してください。',
+  'signin.error.passkey_other_account':
+    'そのパスキーは別のアカウントのものです。コードを使うか、{{email}} のパスキーを使ってください。',
+  'signin.error.not_ready':
+    'アカウントの準備がまだできていません。もう一度お試しください。',
   'signin.error.email_unverified':
     'このアカウントのメールアドレスは確認されていません。GoogleまたはAppleで確認するか、別の方法でサインインしてください。',
 
@@ -164,6 +168,27 @@ const ja: LocaleResources = {
   'otp.title': 'メールで届いたコードを入力',
   'otp.body':
     '{{email}}に6桁のコードを送信しました。有効期限は5分です。届かない場合は迷惑メールフォルダもご確認ください。',
+  'otp.title_sms': 'SMSで届いたコードを入力',
+  'otp.body_sms': 'アカウントの電話番号に6桁のコードをSMSで送信しました。',
+  'otp.text_instead': '代わりにSMSでコードを受け取る',
+  'otp.email_instead': '代わりにメールでコードを受け取る',
+  'otp.use_passkey': '代わりにパスキーを使う',
+  'phone.title': '電話番号を追加',
+  'phone.why': 'SMSで届くコードでサインインできます。',
+  'phone.number_label': '電話番号',
+  'phone.number_hint': '国番号を含めて入力してください（例：+81 90 1234 5678）。',
+  'phone.send': 'SMSでコードを受け取る',
+  'phone.code_sent': '{{phone}}に6桁のコードをSMSで送信しました。',
+  'phone.verify': '確認',
+  'phone.change_number': '別の番号を使う',
+  'phone.saved': '電話番号を保存しました。SMSで届くコードでサインインできます。',
+  'phone.continue': '続ける',
+  'phone.not_now': '今はしない',
+  'phone.error': '電話番号を追加できませんでした。もう一度お試しください。',
+  'phone.error_code': 'コードが正しくありません。確認してもう一度お試しください。',
+  'phone.error_number':
+    'この番号にSMSを送信できませんでした。確認してもう一度お試しください。',
+  'otp.in_seconds': '{{seconds}}秒後',
   'otp.label': '確認コード',
   'otp.digit_label': '6桁中{{index}}桁目',
   'otp.verify': '確認',
@@ -172,11 +197,12 @@ const ja: LocaleResources = {
   'otp.resent': '新しいコードを送信しました。',
   'otp.error.send': 'コードを送信できませんでした。もう一度お試しください。',
   'otp.error.verify': 'コードが正しくありません。確認して、もう一度お試しください。',
-  'signup.code_title': 'メールをご確認ください',
-  'signup.code_body':
-    '{{email}} に6桁のコードを送信しました。コードを入力してアカウントを作成してください。',
-  'signup.error.code':
-    'コードが正しくありません。確認するか、新しいコードを送信してください。',
+  'otp.error.try_again':
+    'サインインできませんでした。しばらくしてからもう一度お試しください。',
+  'otp.error.passkey_unknown':
+    'そのパスキーは登録されていません。送信したコードを使ってください。',
+  'otp.error.passkey':
+    'パスキーを使用できませんでした。もう一度お試しいただくか、送信したコードを使ってください。',
   'signup.relay.title': 'Appleがメールアドレスを非公開にしています',
   'signup.relay.body':
     '{{email}} でサインインしようとしています。これはAppleがあなたのアドレスを隠すために作成したアドレスです。ご自身のメールアドレスのアカウントとは別の、新しいDIMOアカウントが作成されます。車両や共有の設定は元のアカウントに残ります。',
@@ -193,6 +219,8 @@ const ja: LocaleResources = {
   'create.cta': 'パスキーを作成',
   'create.creating': 'アカウントを作成しています。少し時間がかかることがあります。',
   'create.error': 'アカウントを作成できませんでした。もう一度お試しください。',
+  'create.error_support':
+    'このメールアドレスではサインインもアカウントの作成もできません。DIMOサポートにお問い合わせください。',
   'passkey_offer.title': '次回はもっと簡単にサインイン',
   'passkey_offer.body':
     'このデバイスに {{email}} のパスキーを追加しましょう。次回からは、コードの代わりに指紋、顔認証、または端末のPINでサインインできます。',
@@ -318,6 +346,31 @@ const ja: LocaleResources = {
   'manage.busy.update': '更新しています…',
   'manage.error.title': '共有内容を変更できませんでした',
   'manage.error.body': '何も変更されていません。接続を確認して、もう一度お試しください。',
+  // org host 上の車両
+  'cars.grantee': 'アクセス先',
+  'cars.abilities': '読み取れる情報',
+  'cars.ability.location_precise': '正確な位置',
+  'cars.ability.events': '車両イベント',
+  'cars.unfinished': '未完了',
+  'cars.finish': '完了する',
+  'cars.finish_label': '{{vehicle}}を完了する',
+  'cars.finish_error': '車両を完了できませんでした',
+  'cars.adding': '追加中…',
+  'cars.add_error': '車両を追加できませんでした',
+  'cars.empty': 'まだ車両がありません。追加すると共有できます。',
+  'cars.refused': 'このリクエストは{{name}}を求めていますが、ここでは共有できません。',
+  'cars.refused_none': 'このリクエストには共有する内容が指定されていません。',
+  'cars.access_heading': 'アクセスできるユーザー',
+  'cars.access_none': 'ほかにアクセスできるユーザーはいません。',
+  'cars.access_error': 'アクセスできるユーザーを読み込めませんでした',
+  'cars.name': '名前',
+  'cars.name_required': '名前を入力してください',
+  'cars.vin_invalid': '有効なVINではありません',
+  'cars.no_match': '一致する車両が見つかりません',
+  'cars.more': 'さらに表示',
+  'cars.save_error': '車両の名前を保存できませんでした',
+  'cars.save_error_body':
+    '車両は名前なしで追加されました。もう一度お試しいただくか、戻ってそのままにしてください。',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',

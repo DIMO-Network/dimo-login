@@ -4,12 +4,15 @@ import { UiStates } from '../enums';
 import type { UserObject } from '../models/user';
 // Only for PasskeyOffer.preload(): the offer is shown only once its screen has
 // loaded, so a missing chunk can't strand a sign-in (see decide).
-import { PasskeyOffer } from '../screens';
+import { PasskeyOffer, PhoneAdd } from '../screens';
+import { isPhoneOfferSnoozed } from '../services/accountStore';
 import { shouldOfferPasskey } from '../services/passkeyOffer';
 import { withTimeout } from '../utils/withTimeout';
 
 /** How long a code sign-in waits to decide on the passkey offer. */
 const OFFER_DECISION_MS = 1_500;
+/** The phone offer reads the person's own Turnkey user first: two requests. */
+const PHONE_DECISION_MS = 3_000;
 
 /**
  * The passkey offer between an email-code sign-in and where that sign-in was
@@ -23,11 +26,14 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
   /**
    * Whether to show the offer. The person is already signed in by then, so
    * the whole decision gets OFFER_DECISION_MS; past that, or on any failure,
-   * the sign-in goes on without it.
+   * the sign-in goes on without it. `ignoreSnooze`: see shouldOfferPasskey.
    */
-  const decide = async (account: UserObject): Promise<boolean> => {
+  const decide = async (
+    account: UserObject,
+    { ignoreSnooze = false }: { ignoreSnooze?: boolean } = {},
+  ): Promise<boolean> => {
     const offer = async () => {
-      if (!(await shouldOfferPasskey(account))) return false;
+      if (!(await shouldOfferPasskey(account, { ignoreSnooze }))) return false;
       await PasskeyOffer.preload();
       return true;
     };
@@ -38,10 +44,36 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
     }
   };
 
-  /** Shows the offer; `proceed` runs when the person moves on from it. */
-  const hold = (proceed: () => void) => {
+  /**
+   * Whether to offer a phone number for text-message codes (PHONE_ADD): not
+   * within 30 days of "Not now", and only when the person's own Turnkey user
+   * has no phone (services/v2/phone, loaded only then). Never without the v2
+   * config (dauth, the directory, ...: v2Config throws), since adding a phone
+   * goes through it and could only fail. Within PHONE_DECISION_MS; otherwise,
+   * or on any failure, not.
+   */
+  const decidePhone = async (account: UserObject): Promise<boolean> => {
+    const { subOrganizationId: sub } = account;
+    if (!sub || isPhoneOfferSnoozed(sub)) return false;
+    const offer = async () => {
+      const { v2Config } = await import('../services/v2/accountsV2');
+      try {
+        v2Config();
+      } catch {
+        return false;
+      }
+      const { accountPhone } = await import('../services/v2/phone');
+      if ((await accountPhone(account)) !== null) return false;
+      await PhoneAdd.preload();
+      return true;
+    };
+    return withTimeout(offer(), PHONE_DECISION_MS, 'phone offer').catch(() => false);
+  };
+
+  /** Shows an offer (the passkey's, or `screen`); `proceed` runs when the person moves on. */
+  const hold = (proceed: () => void, screen = UiStates.PASSKEY_OFFER) => {
     waiting.current = proceed;
-    setUiState(UiStates.PASSKEY_OFFER);
+    setUiState(screen);
   };
 
   /** Goes on to where the sign-in was going. Runs that once; later calls do nothing. */
@@ -56,5 +88,5 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
     waiting.current = null;
   };
 
-  return { decide, hold, continueAfterSignIn, drop };
+  return { decide, decidePhone, hold, continueAfterSignIn, drop };
 };

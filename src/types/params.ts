@@ -98,6 +98,10 @@ export interface VehicleManagerParams {
   region?: string;
   onboarding?: string;
   cloudEvent?: CloudEventAgreement | CloudEventAgreement[];
+  /** A v2 share request: who gets access, a DID; clientId when unset. */
+  grantee?: string;
+  /** A v2 share request: the read abilities, comma-separated. Wins over permissions. */
+  abilities?: string;
 }
 
 export interface AccountManagerParams {

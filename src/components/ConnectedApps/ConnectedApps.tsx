@@ -224,9 +224,9 @@ const ConnectedAppsPage = () => {
 };
 
 /**
- * entryState=CONNECTED_APPS (behind REACT_APP_CONNECTED_APPS). Embedded it is
- * refused (also before sign-in, see connectedAppsValidations): the browser
- * keeps a separate store per embedding site, and this page revokes access.
+ * entryState=CONNECTED_APPS. Embedded it is refused (also before sign-in, see
+ * connectedAppsValidations): the browser keeps a separate store per embedding
+ * site, and this page revokes access.
  */
 export const ConnectedApps = () =>
   isEmbed() ? (
