@@ -5,7 +5,9 @@
  * /auth/otp, on 2027-01-16). The code can go by email, or by text message to
  * the phone on the account (channel 'sms'). There is no lookup first: a
  * proven code for an email with no account is NoAccountForEmailError, and its
- * proof is kept here (provenCode) for the sign-up that follows.
+ * proof is kept here (provenCode) for the sign-up that follows. A code is
+ * verified once: a login that opened no session (an outage) is tried again
+ * with the same proof.
  *
  * Turnkey's current code flow, with this page holding the key: it seals the
  * code to Turnkey's enclave with the sign-in key's public key
@@ -211,10 +213,10 @@ export const loginWithV2Code = async (args: {
 };
 
 /**
- * A code proven for an email with no account: what the login sent, which is
- * what sign-up sends (the transactions SDK's EmailCodeProof): the
- * verification token, the key it is bound to (the new account's first
- * session key) and the login's client signature.
+ * A proven code: what the login sent, which is what sign-up sends (the
+ * transactions SDK's EmailCodeProof): the verification token, the key it is
+ * bound to (the session's key, or the new account's first) and the login's
+ * client signature.
  */
 export type ProvenCode = {
   verificationToken: string;
@@ -222,16 +224,44 @@ export type ProvenCode = {
   clientSignature: ClientSignature;
 };
 
-// The latest proven code only, by codeId, in this module's memory: never in
-// storage, a URL, a message to the app or a report.
-const provenCodes = new Map<string, ProvenCode>();
+// The latest proven code only, by codeId, with the email it was proven for, in
+// this module's memory: never in storage, a URL, a message to the app or a
+// report. Kept while accounts can still take it: for the sign-up of an email
+// with no account, or for another try at /login/email after one that opened
+// no session.
+const provenCodes = new Map<string, { email: string; proof: ProvenCode }>();
+
+const sameEmail = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The proof kept for `codeId`, or null. */
 export const provenCode = (codeId: string): ProvenCode | null =>
-  provenCodes.get(codeId) ?? null;
+  provenCodes.get(codeId)?.proof ?? null;
 
 export const forgetProvenCode = (codeId: string): void => {
   provenCodes.delete(codeId);
+};
+
+const keepProvenCode = (codeId: string, email: string, proof: ProvenCode): void => {
+  provenCodes.clear();
+  provenCodes.set(codeId, { email, proof });
+};
+
+/**
+ * Whether a failed /login/email leaves the proof good for another try. accounts
+ * gives the code back whenever no session opened, so only its refusals end it:
+ * a 401 (a wrong, used or expired proof), the final 409 (only support can sign
+ * the email in), and any other 4xx but the temporary 409 and the 429. A 404
+ * not_found keeps it for the sign-up. An outage (5xx), a 429, a 409 with
+ * Retry-After or a request that never got an answer keep it.
+ */
+const proofStillGood = (error: unknown): boolean => {
+  if (error instanceof NoAccountForEmailError) return true;
+  if (error instanceof AccountNeedsSupportError) return false;
+  if (!(error instanceof V2CodeError)) return true;
+  if (error.kind === 'invalid') return false;
+  const { status } = error;
+  return status === undefined || status >= 500 || status === 409 || status === 429;
 };
 
 /**
@@ -257,66 +287,88 @@ export const loginWithProvenCode = (
 export type V2Code = { otpId: string; otpCode: string; encryptionTarget?: string };
 
 /**
- * The session from a code: a new key for this page, which the code is sealed
- * with and which becomes the session's own key; accounts v2's answer
- * (sub-org, wallet, session token); the account as the login keeps it; and
- * the stamper over the key. For an email with no account it throws
- * NoAccountForEmailError and keeps the proof (provenCode) for the sign-up.
+ * Proves the code: a new key for this page, the code sealed with it, accounts'
+ * verification token for it (bound to the key), and the login signed with it.
  */
-export const v2CodeSession = async (
-  user: UserObject,
+const proveCode = async (
+  email: string,
   { otpId: codeId, otpCode: code, encryptionTarget }: V2Code,
   steps: SignInSteps,
-): Promise<{
-  account: UserObject;
-  stamper: TStamper;
-  session: Extract<TurnkeySessionData, { sessionType: 'otp_session' }>;
-}> => {
-  if (!user.email) throw new Error('User has not been initialized yet');
+): Promise<ProvenCode> => {
   if (!encryptionTarget) {
     throw new V2CodeError('unavailable', 'The code has no target to seal it to');
   }
   const { privateKey, publicKey } = steps.generateP256KeyPair();
-  const key = { privateKey, publicKey };
+  const sessionKey = { privateKey, publicKey };
   // Fixed text from here on: what Turnkey's crypto throws can quote its input.
   const encryptedOtpBundle = await steps
     .sealOtpCode(code, encryptionTarget, publicKey)
     .catch(() => {
       throw new V2CodeError('unavailable', 'The code could not be sealed');
     });
-  const { verificationToken } = await verifyV2Code({
-    email: user.email,
-    codeId,
-    encryptedOtpBundle,
-  });
-  let clientSignature: ClientSignature;
+  const { verificationToken } = await verifyV2Code({ email, codeId, encryptedOtpBundle });
   try {
     const message = loginSignatureMessage(verificationToken, publicKey);
-    clientSignature = {
-      publicKey: tokenPublicKey(verificationToken),
-      scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256',
-      message,
-      signature: await steps.signRaw(key, message),
+    return {
+      verificationToken,
+      sessionKey,
+      clientSignature: {
+        publicKey: tokenPublicKey(verificationToken),
+        scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256',
+        message,
+        signature: await steps.signRaw(sessionKey, message),
+      },
     };
   } catch {
     throw new V2CodeError('unavailable', 'The sign-in could not be signed');
   }
+};
+
+/**
+ * The session from a code: a new key for this page, which the code is sealed
+ * with and which becomes the session's own key; accounts v2's answer
+ * (sub-org, wallet, session token); the account as the login keeps it; and
+ * the stamper over the key. A code is verified once: when /login/email opens
+ * no session but accounts can still take the proof (an outage, say), the
+ * proof is kept (provenCode), and the next call for the same code and email
+ * sends only /login/email again, with it. For an email with no account it
+ * throws NoAccountForEmailError and keeps the proof for the sign-up.
+ */
+export const v2CodeSession = async (
+  user: UserObject,
+  code: V2Code,
+  steps: SignInSteps,
+): Promise<{
+  account: UserObject;
+  stamper: TStamper;
+  session: Extract<TurnkeySessionData, { sessionType: 'otp_session' }>;
+}> => {
+  const { email } = user;
+  if (!email) throw new Error('User has not been initialized yet');
+  const codeId = code.otpId;
+  const kept = provenCodes.get(codeId);
+  const proof =
+    kept && sameEmail(kept.email, email)
+      ? kept.proof
+      : await proveCode(email, code, steps);
+  const { verificationToken, sessionKey: key, clientSignature } = proof;
+  const { privateKey, publicKey } = key;
   let login: V2CodeLogin;
   try {
     login = await loginWithV2Code({
-      email: user.email,
+      email,
       codeId,
       verificationToken,
       sessionPublicKey: publicKey,
       clientSignature,
     });
   } catch (error) {
-    if (error instanceof NoAccountForEmailError) {
-      provenCodes.clear();
-      provenCodes.set(codeId, { verificationToken, sessionKey: key, clientSignature });
-    }
+    if (proofStillGood(error)) keepProvenCode(codeId, email, proof);
+    else forgetProvenCode(codeId);
     throw error;
   }
+  // The session opened: accounts has used the proof.
+  forgetProvenCode(codeId);
   if (typeof login.session !== 'string' || !login.session) {
     throw new V2CodeError('unavailable', 'accounts answered without a session');
   }

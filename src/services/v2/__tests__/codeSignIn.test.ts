@@ -410,6 +410,128 @@ describe('v2CodeSession on Turnkey’s current flow', () => {
   });
 });
 
+describe('a login accounts couldn’t finish', () => {
+  const user = {
+    email: 'a@b.co',
+    subOrganizationId: '',
+    hasPasskey: false,
+    walletAddress: null,
+    smartContractAddress: null,
+    emailVerified: false,
+  };
+  const code = { otpId: 'c-retry', otpCode: '123456', encryptionTarget: 'target' };
+  const urls = () => fetchMock.mock.calls.map(([url]) => String(url));
+  const VERIFY = `${DIMO_ACCOUNTS_BASE_URL}/v2/email-codes/verify`;
+  const LOGIN = `${DIMO_ACCOUNTS_BASE_URL}/v2/login/email`;
+  /** accounts verifies the code, then answers /login/email with `first`, then signs in. */
+  const loginFailsOnce = (first: () => Response | Promise<Response>) => {
+    let logins = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/v2/email-codes/verify')) {
+        return answer(200, { verificationToken: tokenFor(KEY.publicKey) });
+      }
+      logins += 1;
+      if (logins === 1) return first();
+      return answer(200, {
+        subOrganizationId: 'sub-1',
+        walletAddress: '0xabc',
+        did: null,
+        session: SESSION_JWT,
+        emailVerified: true,
+        otherCredentials: false,
+      });
+    });
+  };
+
+  beforeEach(() => {
+    sealOtpCode.mockResolvedValue('sealed-bundle');
+    forgetProvenCode(code.otpId);
+  });
+
+  // accounts gives the code back when no session opened: the same request
+  // can be sent again, while the code itself can't be verified twice.
+  it.each([
+    [
+      'a 503',
+      () => answer(503, { error: { code: 'unavailable', message: 'try again shortly' } }),
+    ],
+    [
+      'a 500',
+      () =>
+        answer(500, { error: { code: 'internal', message: 'Internal server error' } }),
+    ],
+    [
+      'a 429',
+      () =>
+        answer(
+          429,
+          { error: { code: 'rate_limited', message: 'slow down' } },
+          { 'Retry-After': '10' },
+        ),
+    ],
+    [
+      'a 409 with Retry-After',
+      () =>
+        answer(
+          409,
+          { error: { code: 'conflict', message: 'busy' } },
+          { 'Retry-After': '5' },
+        ),
+    ],
+    [
+      'the network',
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])(
+    'after %s, the next try sends only /login/email, with the same proof',
+    async (_, first) => {
+      loginFailsOnce(first);
+      await expect(v2CodeSession(user, code, stepsFor())).rejects.toBeTruthy();
+      const { session } = await v2CodeSession(user, code, stepsFor());
+
+      expect(session.session).toBe(SESSION_JWT);
+      expect(urls()).toEqual([VERIFY, LOGIN, LOGIN]);
+      expect(sealOtpCode).toHaveBeenCalledTimes(1);
+      const [, firstLogin, retry] = fetchMock.mock.calls.map(([, init]) => init.body);
+      expect(retry).toBe(firstLogin);
+      // Signed in: nothing of the proof is kept.
+      expect(provenCode(code.otpId)).toBeNull();
+    },
+  );
+
+  it('a 401 from /login/email forgets the proof: the next try checks the code again', async () => {
+    loginFailsOnce(() =>
+      answer(401, {
+        error: { code: 'unauthenticated', message: 'invalid or expired code' },
+      }),
+    );
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({
+      kind: 'invalid',
+    });
+    expect(provenCode(code.otpId)).toBeNull();
+    await v2CodeSession(user, code, stepsFor());
+    expect(urls()).toEqual([VERIFY, LOGIN, VERIFY, LOGIN]);
+  });
+
+  it('the proof is the email’s own: another email checks its code again', async () => {
+    loginFailsOnce(() => answer(503, { error: { code: 'unavailable', message: 'm' } }));
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toBeTruthy();
+    await v2CodeSession({ ...user, email: 'other@b.co' }, code, stepsFor());
+    expect(urls()).toEqual([VERIFY, LOGIN, VERIFY, LOGIN]);
+  });
+
+  it('a 503 is unavailable with its status: no wrong code', async () => {
+    loginFailsOnce(() => answer(503, { error: { code: 'unavailable', message: 'm' } }));
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({
+      name: 'V2CodeError',
+      kind: 'unavailable',
+      status: 503,
+    });
+  });
+});
+
 describe('v2CodeSession', () => {
   const steps = stepsFor();
   // With passkeys left from an account looked up before: never this one's.
