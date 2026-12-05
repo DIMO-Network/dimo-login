@@ -13,10 +13,9 @@ import type { RememberedAccount } from '../../services/accountStore';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
-import { UiStates } from '../../enums';
-import { loadPasskeyLookup, usePasskeyChallenge } from '../../hooks/usePasskeyChallenge';
-import { passkeyFirstEnabled } from '../../utils/featureFlags';
-import { isEmbed } from '../../utils/isEmbed';
+import { usePasskeyAutofill } from '../../hooks/usePasskeyAutofill';
+import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
+import { passkeySignInOffered } from '../../utils/passkeySignIn';
 import { decodeJwt } from '../../utils/jwtUtils';
 import { sendErrorToParent } from '../../utils/errorUtils';
 import { normalizeEmail, validateEmail } from '../../utils/emailUtils';
@@ -38,9 +37,6 @@ interface EmailInputProps {
  */
 export const CHOOSER_ARM_MS = 500;
 
-const isPromptClosed = (error: unknown) =>
-  error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name);
-
 const OrDivider = ({ label }: { label: string }) => (
   <div className="flex items-center gap-3 text-label font-normal text-muted">
     <span className="h-px flex-1 bg-outline" aria-hidden="true" />
@@ -50,11 +46,12 @@ const OrDivider = ({ label }: { label: string }) => (
 );
 
 /**
- * Sign in: an email, or Google / Apple. Accounts used on this device before
- * are offered first, to choose from (or forget, or step past). Nothing is
- * shared with the app here: the email is asked for after sign-in, with the
- * rest of the app's request (see utils/emailRequest.ts). Cancel goes back to
- * the app signed out: it hears an error and gets no token.
+ * Sign in: an email, Google / Apple (which only give the email), or a passkey.
+ * Accounts used on this device before are offered first, to choose from (or
+ * forget, or step past). Nothing is shared with the app here: the email is
+ * asked for after sign-in, with the rest of the app's request (see
+ * utils/emailRequest.ts). Cancel goes back to the app signed out: it hears an
+ * error and gets no token.
  */
 export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const t = useT();
@@ -68,8 +65,6 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     accountRequest: { loginHint },
     emailFormIntent,
     clearEmailFormIntent,
-    setUser,
-    setPasskeyHint,
   } = useAuthContext();
   const [accounts, setAccounts] = useState<RememberedAccount[]>(() =>
     getRememberedAccounts(clientId),
@@ -87,11 +82,9 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     emailFormIntent || (Boolean(loginHint) && !hintedAccount),
   );
   const armed = useRef(false);
-  // Not embedded: the embedding page may not allow the passkey prompt.
-  const passkeyFirst =
-    passkeyFirstEnabled() && !!window.PublicKeyCredential && !isEmbed();
-  // One "Sign in with a passkey" at a time, a double click included.
-  const passkeyAttempt = useRef(false);
+  const passkeyFirst = passkeySignInOffered();
+  // "Sign in with a passkey" running: one at a time, a double click included.
+  const passkeyPrompt = useRef(false);
   const constructOAuthUrl = useConstructOAuthUrl();
   const goToLoginOrSignUp = useGoToLoginOrSignUp();
 
@@ -106,18 +99,23 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     if (emailFormIntent) clearEmailFormIntent();
   }, [emailFormIntent, clearEmailFormIntent]);
 
-  const handleSuccessfulEmailSubmission = async (email: string, proofToken?: string) => {
+  const handleSuccessfulEmailSubmission = async (email: string) => {
+    // A browser takes one passkey request at a time, and the next screen may
+    // open one: the field's ends first.
+    autofill.abort();
     try {
       // An earlier attempt's error would otherwise follow onto the next screen.
       setError(null);
       setLoadingState(true, message('signin.signing_in'), false);
       onSubmit(email);
-      await goToLoginOrSignUp(email, proofToken);
+      goToLoginOrSignUp(email);
     } catch (err) {
       captureException(err);
       setError(message('signin.error.details'));
     } finally {
       setLoadingState(false);
+      // Still on the form when it failed: the field waits for a passkey again.
+      autofill.restart();
     }
   };
 
@@ -155,49 +153,19 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     setAccounts(getRememberedAccounts(clientId));
   };
 
-  // The accounts API names the account only once it has checked the
-  // passkey's signature; the usual passkey step then signs in, its prompt
-  // pinned to that passkey. With a challenge ready, the prompt opens before
-  // anything is awaited; without one it waits for a fetch, and then a refused
-  // prompt may be the browser's doing (Safari wants the click), so it is told.
-  // Otherwise a closed prompt says nothing.
+  // "Sign in with a passkey": the passkey finds the account (usePasskeySignIn).
+  // The field's passkey request ends first (a browser takes one at a time),
+  // without awaiting anything, so the prompt still opens inside the click.
   const handlePasskeySignIn = async () => {
-    if (passkeyAttempt.current) return;
-    passkeyAttempt.current = true;
+    if (passkeyPrompt.current) return;
+    passkeyPrompt.current = true;
     setError(null);
-    const ready = passkeyChallenge.take();
-    let found = false;
-    // Only the prompt's own refusal can be a person closing it; an aborted
-    // request (a time limit) is a failure like any other.
-    let prompting = false;
+    autofill.abort();
     try {
-      const lookup = ready?.lookup ?? (await loadPasskeyLookup());
-      const challenge =
-        ready?.challenge ?? (await lookup.fetchPasskeyChallenge()).challenge;
-      prompting = true;
-      const assertion = await lookup.getPasskeyAssertion(challenge);
-      prompting = false;
-      setLoadingState(true, message('signin.signing_in'), false);
-      const account = await lookup.findAccountByPasskey(challenge, assertion);
-      if (!account) return setError(message('signin.error.passkey_unknown'));
-      found = true;
-      setUser(account);
-      setPasskeyHint({
-        credentialId: assertion.id,
-        subOrganizationId: account.subOrganizationId,
-      });
-      onSubmit(account.email);
-      setUiState(UiStates.PASSKEY_LOGIN);
-    } catch (err) {
-      const closed = prompting && isPromptClosed(err);
-      if (closed && ready) return;
-      if (!closed) captureException(err);
-      setError(message('signin.error.passkey'));
+      await passkey.signIn();
     } finally {
-      passkeyAttempt.current = false;
-      setLoadingState(false);
-      // Still on the form: ready for another try.
-      if (!found) passkeyChallenge.prefetch();
+      passkeyPrompt.current = false;
+      autofill.restart();
     }
   };
 
@@ -207,21 +175,22 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const handleProviderAuth = (provider: AuthProvider) => {
     const url = constructOAuthUrl(provider);
     if (!url) return setError(message('signin.error.storage'));
+    autofill.abort();
     window.location.href = url;
   };
 
+  // Google and Apple only give the email, which goes on as a typed one does
+  // (its code proves it). One they say isn't verified isn't taken.
   const handleToken = async (token: string) => {
     const decodedJwt = decodeJwt(token);
     if (!decodedJwt?.email) {
       return setError(message('signin.error.no_email'));
     }
-    // The token is the proof of the email, so only a verified one will do
-    // (the server asks for email_verified: true too).
     if (decodedJwt.email_verified !== true) {
       return setError(message('signin.error.email_unverified'));
     }
     setEmail(decodedJwt.email);
-    await handleSuccessfulEmailSubmission(decodedJwt.email, token);
+    await handleSuccessfulEmailSubmission(decodedJwt.email);
   };
 
   const { isExchanging } = useOAuthCodeExchange({
@@ -236,10 +205,21 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   });
 
   const choosing = accounts.length > 0 && !otherAccount;
-  // Kept ready while the email form shows.
-  const passkeyChallenge = usePasskeyChallenge(
-    passkeyFirst && !choosing && !isExchanging,
-  );
+  // While the email form shows: the button's steps are kept loaded, and the
+  // field offers the device's passkeys in its autofill list.
+  const passkeyActive = passkeyFirst && !choosing && !isExchanging;
+  const passkey = usePasskeySignIn({ active: passkeyActive, onSubmit });
+  const autofill = usePasskeyAutofill({
+    active: passkeyActive,
+    onSession: (session) => {
+      setError(null);
+      return passkey.continueWith(session);
+    },
+  });
+  // The passkey's errors show where the screen's others do.
+  useEffect(() => {
+    if (passkey.error) setError(passkey.error);
+  }, [passkey.error, setError]);
 
   if (isExchanging) {
     return <Loader message={message('signin.signing_in')} />;
@@ -301,7 +281,8 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
               label={t('signin.email_label')}
               type="email"
               inputMode="email"
-              autoComplete="email"
+              autoComplete={autofill.enabled ? 'email webauthn' : 'email'}
+              onFocus={autofill.refresh}
               autoCapitalize="none"
               spellCheck={false}
               placeholder={t('signin.email_placeholder')}

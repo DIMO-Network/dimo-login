@@ -61,6 +61,9 @@ export const ALLOWED_MESSAGE_PARAM_KEYS = new Set<string>([
   'region',
   'onboarding',
   'cloudEvent',
+  // A v2 share request from an app DID
+  'grantee',
+  'abilities',
   // Advanced transaction / sign message flows  (SDK action payload)
   'transactionData',
   'messageData',

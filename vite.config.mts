@@ -40,8 +40,30 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      // The first screen's JavaScript: no wallet code, and a size budget.
-      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 173 }),
+      // The first screen's JavaScript: no wallet code, and a size budget. The
+      // wallet chunk reports v2 send errors to Sentry, which puts Sentry's core
+      // in a first-load chunk of its own: the same code, 0.4 KiB more gzipped.
+      // Signing in an account that moved to v2, text-message codes and the
+      // phone offer add 0.7 KiB (the email screen's routing, the v1 SMS send,
+      // the offer's decision and the English copy; the v2 code and the phone
+      // screen load only when used). v2 car details add 0.1 KiB, their English
+      // copy alone (the add-a-vehicle screen loads only when shown). The
+      // insurance import's copy (#320) adds about 1 KiB more: 174.4 KiB. Passkey
+      // sign-in for moved accounts adds 1.2 KiB (the email field's passkey
+      // autofill and its freshness checks, the shared passkey sign-in hook,
+      // Google/Apple's moved-account check and their copy; the lookup module
+      // still loads on demand): 175.6 KiB measured, so the budget is 176. v2
+      // codes on Turnkey's current flow add 0.2 KiB to the 175.7 measured
+      // before them (resuming a stored 'otp_session' and capping its expiry;
+      // the sealing and signing load with the code and phone screens): 175.9 KiB.
+      // Removing the feature flags (always on now) takes it to 175.6 KiB, and
+      // every code sign-in on v2 (no v1 code path) to 175.3 KiB. Dropping the
+      // passkey options quietly when accounts offers none (a 404): 175.4 KiB.
+      // Every account call on accounts v2 (no lookup, no v1 client; passkey
+      // sign-in, sign-up and the notice through the wallet chunk): 173.9 KiB.
+      // The code screen telling an outage from a wrong code (its English
+      // copy): 174.0 KiB.
+      entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
     ],

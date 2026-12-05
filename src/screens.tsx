@@ -96,9 +96,6 @@ const screens = {
   [UiStates.OTP_INPUT]: lazyScreen(() =>
     import('./components/Auth/OtpInput').then((m) => ({ default: m.OtpInput })),
   ),
-  [UiStates.SIGNUP_VERIFY_EMAIL]: lazyScreen(() =>
-    import('./components/Auth/SignUpCode').then((m) => ({ default: m.SignUpCode })),
-  ),
   [UiStates.PASSKEY_LOGIN_FAIL]: lazyScreen(() =>
     import('./components/Auth/PasskeyLoginFail').then((m) => ({
       default: m.PasskeyLoginFail,
@@ -117,6 +114,11 @@ const screens = {
   [UiStates.PASSKEY_OFFER]: lazyScreen(() =>
     import('./components/Auth/PasskeyOffer').then((m) => ({
       default: m.PasskeyOffer,
+    })),
+  ),
+  [UiStates.PHONE_ADD]: lazyScreen(() =>
+    import('./components/Auth/PhoneAdd').then((m) => ({
+      default: m.PhoneAdd,
     })),
   ),
   [UiStates.VEHICLE_MANAGER]: lazyScreen(() =>
@@ -208,11 +210,11 @@ const screens = {
 
 export const PasskeyLogin = screens[UiStates.PASSKEY_LOGIN];
 export const OtpInput = screens[UiStates.OTP_INPUT];
-export const SignUpCode = screens[UiStates.SIGNUP_VERIFY_EMAIL];
 export const PasskeyLoginFail = screens[UiStates.PASSKEY_LOGIN_FAIL];
 export const PasskeyGeneration = screens[UiStates.PASSKEY_GENERATOR];
 export const RelayEmailNotice = screens[UiStates.SIGNUP_RELAY_NOTICE];
 export const PasskeyOffer = screens[UiStates.PASSKEY_OFFER];
+export const PhoneAdd = screens[UiStates.PHONE_ADD];
 export const VehicleManager = screens[UiStates.VEHICLE_MANAGER];
 export const ManageVehicle = screens[UiStates.MANAGE_VEHICLE];
 export const AdvancedTransaction = screens[UiStates.ADVANCED_TRANSACTION];
@@ -237,7 +239,6 @@ export const ConnectedApps = screens[UiStates.CONNECTED_APPS];
 export const SIGN_IN_STATES: UiStates[] = [
   UiStates.PASSKEY_LOGIN,
   UiStates.OTP_INPUT,
-  UiStates.SIGNUP_VERIFY_EMAIL,
   UiStates.PASSKEY_LOGIN_FAIL,
   UiStates.PASSKEY_GENERATOR,
   UiStates.SIGNUP_RELAY_NOTICE,

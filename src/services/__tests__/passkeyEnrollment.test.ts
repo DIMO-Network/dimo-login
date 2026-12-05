@@ -16,20 +16,22 @@ vi.mock('@turnkey/http', () => ({
 vi.mock('../turnkeyService', () => ({
   createPasskey: vi.fn(),
   getApiKeyStamper: vi.fn(),
+  getSessionKeyStamper: vi.fn(),
   getKernelSigner: () => ({
     config: { turnkeyApiBaseUrl: 'https://api.turnkey.example' },
   }),
 }));
 
 import { enrollPasskey, prepareEnrollment } from '../passkeyEnrollment';
-import { createPasskey, getApiKeyStamper } from '../turnkeyService';
+import { createPasskey, getSessionKeyStamper } from '../turnkeyService';
 
-/** A live email-code session, as of when it is made. */
+/** A live v2 email-code session (its own key and JWT), as of when it is made. */
 const session = (expiresIn = 60_000) =>
   ({
-    sessionType: 'api_key',
-    embeddedKey: 'key',
-    credentialBundle: 'bundle',
+    sessionType: 'otp_session',
+    privateKey: 'v2-priv',
+    publicKey: 'v2-pub',
+    session: 'session-jwt',
     expiresAt: Date.now() + expiresIn,
   }) as const;
 
@@ -41,16 +43,14 @@ afterEach(() => {
 });
 
 describe('prepareEnrollment', () => {
-  it('asks Turnkey who the account’s own email-code session is', async () => {
-    vi.mocked(getApiKeyStamper).mockReturnValue({ stamp: 'api' } as never);
+  it('asks Turnkey who the account’s own email-code session is, and keeps its JWT for accounts', async () => {
+    vi.mocked(getSessionKeyStamper).mockReturnValue({ stamp: 'api' } as never);
     turnkey.whoami.mockResolvedValue({ organizationId: 'sub-jun', userId: 'user-1' });
 
-    const prepared = await prepareEnrollment(session(), 'sub-jun', ['cred-other-device']);
+    const live = session();
+    const prepared = await prepareEnrollment(live, 'sub-jun', ['cred-other-device']);
 
-    expect(getApiKeyStamper).toHaveBeenCalledWith({
-      credentialBundle: 'bundle',
-      embeddedKey: 'key',
-    });
+    expect(getSessionKeyStamper).toHaveBeenCalledWith(live);
     expect(turnkey.clientConfig).toEqual([
       { config: { baseUrl: 'https://api.turnkey.example' }, stamper: { stamp: 'api' } },
     ]);
@@ -59,6 +59,7 @@ describe('prepareEnrollment', () => {
       userId: 'user-1',
       subOrganizationId: 'sub-jun',
       excludeCredentialIds: ['cred-other-device'],
+      session: 'session-jwt',
     });
   });
 
@@ -69,6 +70,16 @@ describe('prepareEnrollment', () => {
       () => ({ sessionType: 'passkey', expiresAt: Date.now() + 60_000 }),
     ],
     ['an expired key', () => session(-1)],
+    [
+      // An older login's v1 bundle: no JWT for accounts v2.
+      'a v1 code’s session',
+      () => ({
+        sessionType: 'api_key',
+        embeddedKey: 'key',
+        credentialBundle: 'bundle',
+        expiresAt: Date.now() + 60_000,
+      }),
+    ],
   ])('refuses with %s', async (_, made) => {
     await expect(prepareEnrollment(made() as never, 'sub-jun', [])).rejects.toThrow();
     expect(turnkey.whoami).not.toHaveBeenCalled();

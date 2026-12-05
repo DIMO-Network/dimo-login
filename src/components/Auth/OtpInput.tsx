@@ -1,14 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import debounce from 'lodash/debounce';
-import { EnvelopeIcon } from '@heroicons/react/24/outline';
+import { DevicePhoneMobileIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../context/UIManagerContext';
-import { sendOtp } from '../../services/accountsService';
+import {
+  AccountNeedsSupportError,
+  requestV2Code,
+  V2CodeError,
+} from '../../services/v2/codeSignIn';
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
+import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
+import { canSignInWithPasskey } from '../../utils/passkeySignIn';
+import { reportOnce } from '../../utils/reportOnce';
+
+type Channel = 'email' | 'sms';
+
+/**
+ * accounts v2 sends a second code on the same channel no sooner than this
+ * (V2_EMAIL_CODE_MIN_INTERVAL_SECONDS): one asked for sooner is never sent,
+ * and the code already sent stops being the one the screen checks.
+ */
+const V2_CODE_GAP_MS = 30_000;
+const other = (channel: Channel): Channel => (channel === 'sms' ? 'email' : 'sms');
 
 interface OtpInputProps {
   email: string;
@@ -18,30 +35,84 @@ interface OtpInputProps {
 // code that couldn't be sent leaves them alone.
 type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
 
+/** The HTTP status a failure carries (V2CodeError, the SDK's errors), if any. */
+const statusOf = (err: unknown): number | undefined => {
+  const { status } = (err ?? {}) as { status?: unknown };
+  return typeof status === 'number' ? status : undefined;
+};
+
+/** accounts' lock after too many codes or tries (429). */
+const isLock = (err: unknown) => err instanceof V2CodeError && err.kind === 'locked';
+
 export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const t = useT();
   const { user, completeOTPLogin, resetUser } = useAuthContext();
-  // The account the code goes to (sendOtp below); the email typed on the
+  // Every code is accounts v2's (codeSignIn), which Turnkey's current flow
+  // serves; otpId holds the v2 codeId. There is no lookup before it: a code for
+  // an email with no account leads to sign-up (completeOTPLogin).
+  // The account the code goes to (requestV2Code below); the email typed on the
   // sign-in screen only until an account is set.
   const email = user?.email || emailProp || '';
   const { setError: setScreenError, setUiState } = useUIManager();
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [otpId, setOtpId] = useState('');
+  // A v2 code's target (Turnkey's): the code is sealed to it on this device.
+  const [encryptionTarget, setEncryptionTarget] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
+  // Only DIMO support can sign this email in: nothing is offered again.
+  const [needsSupport, setNeedsSupport] = useState(false);
   const [resent, setResent] = useState(false);
+  // Where the code goes. Text needs a phone on the account: offered only to
+  // an account known to have one (/me's hasPhone). Not where the phone isn't
+  // known (an email just typed): accounts v2 answers the same whether or not
+  // a text went out, so one the account has no phone for would never arrive.
+  const [channel, setChannel] = useState<Channel>('email');
+  const canText = user.hasPhone === true;
+  // When each channel's last code went out, and a clock for the countdown.
+  const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  /** Seconds until a code on `via` can go out again. */
+  const waitSeconds = (via: Channel) => {
+    const at = sentAt[via];
+    if (at === undefined) return 0;
+    return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS - now) / 1000));
+  };
+  const withWait = (label: string, seconds: number) =>
+    seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
 
-  const sendOtpCode = async (isResend = false) => {
+  // A passkey instead of the code: it finds its account, as "Sign in with a
+  // passkey" does, and only one for this email signs in. Embedded too: the
+  // browser may not remember the account there, and the iframe's `allow`
+  // attribute decides whether the prompt works, as for PASSKEY_LOGIN.
+  const passkeyOffered = canSignInWithPasskey();
+  const passkey = usePasskeySignIn({ active: passkeyOffered, email });
+  useEffect(() => {
+    if (passkey.error) setError({ message: passkey.error });
+  }, [passkey.error]);
+
+  const sendV2Code = async (isResend: boolean, via: Channel) => {
+    const { codeId, encryptionTarget: target } = await requestV2Code(user.email, via);
+    const at = Date.now();
+    setSentAt((current) => ({ ...current, [via]: at }));
+    setNow(at);
+    setOtpId(codeId);
+    setEncryptionTarget(target);
+    setResent(isResend);
+  };
+
+  const sendOtpCode = async (isResend = false, via: Channel = channel) => {
     setError(null);
     try {
-      const result = await sendOtp(user.email);
-      if (!result.success) {
-        setError({ message: message('otp.error.send'), detail: result.error });
-        return;
-      }
-      setOtpId(result.data.otpId);
-      setResent(isResend);
+      await sendV2Code(isResend, via);
     } catch (err) {
+      // Too many codes is the person's doing. Anything else may stop every
+      // code going out: Sentry hears of it, with the status only.
+      if (!isLock(err)) reportOnce('Code send failed', statusOf(err));
       setError({
         message: message('otp.error.send'),
         detail: err instanceof Error ? err.message : undefined,
@@ -74,30 +145,57 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const complete = code.length === CODE_LENGTH;
 
   const handleSubmit = async () => {
-    if (!complete || verifying) return;
+    // A passkey attempt and a code never race each other to sign in.
+    if (!complete || verifying || passkey.busy) return;
     try {
       setVerifying(true);
       setError(null);
-      await completeOTPLogin({ otpId, otpCode: code });
+      await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
+      // The code was right, and no code will do (reported where it was thrown).
+      if (err instanceof AccountNeedsSupportError) {
+        setNeedsSupport(true);
+        setError({ message: message('create.error_support') });
+        return;
+      }
+      // Only accounts' 401 says the code is wrong (or expired, or used).
+      const wrongCode = err instanceof V2CodeError && err.kind === 'invalid';
+      // A wrong or expired code, or a lock after too many, is the person's
+      // doing. Anything else may fail every code sign-in: Sentry hears of it,
+      // with the status only, as the error can quote the email or accounts'
+      // answer.
+      if (!wrongCode && !isLock(err)) {
+        reportOnce('Code sign-in failed', statusOf(err));
+      }
+      // The code worked but the account couldn't be deployed: Verify tries
+      // again with the same session, no new code needed.
+      if (err instanceof Error && err.name === 'AccountNotDeployedError') {
+        setError({ message: message('signin.error.not_ready') });
+        return;
+      }
+      // Anything else (an outage, at /login/email or after it) says nothing of
+      // the code: Verify tries the same one again, which accounts still takes.
       setError({
-        message: message('otp.error.verify'),
+        message: message(
+          wrongCode || isLock(err) ? 'otp.error.verify' : 'otp.error.try_again',
+        ),
         detail: err instanceof Error ? err.message : undefined,
-        codeRejected: true,
+        // Only a wrong code marks the boxes; a lock or an outage doesn't.
+        codeRejected: wrongCode,
       });
     } finally {
       setVerifying(false);
     }
   };
 
-  const actions = (
+  const actions = needsSupport ? undefined : (
     <ActionBar>
       <Button
         fullWidth
         onClick={handleSubmit}
         loading={verifying}
         loadingLabel={t('otp.verifying')}
-        disabled={!complete}
+        disabled={!complete || passkey.busy}
       >
         {t('otp.verify')}
       </Button>
@@ -106,13 +204,23 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
 
   return (
     <Screen actions={actions}>
-      <DoneHeader
-        tone="ink"
-        icon={<EnvelopeIcon className="size-[26px]" />}
-        title={t('otp.title')}
-      >
-        {t('otp.body', { email })}
-      </DoneHeader>
+      {channel === 'sms' ? (
+        <DoneHeader
+          tone="ink"
+          icon={<DevicePhoneMobileIcon className="size-[26px]" />}
+          title={t('otp.title_sms')}
+        >
+          {t('otp.body_sms')}
+        </DoneHeader>
+      ) : (
+        <DoneHeader
+          tone="ink"
+          icon={<EnvelopeIcon className="size-[26px]" />}
+          title={t('otp.title')}
+        >
+          {t('otp.body', { email })}
+        </DoneHeader>
+      )}
 
       {error && (
         <ErrorBox title={translateText(error.message, t)}>
@@ -124,22 +232,62 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         </ErrorBox>
       )}
 
-      <CodeBoxes
-        digits={digits}
-        onDigitsChange={changeDigits}
-        invalid={!!error?.codeRejected}
-        onSubmit={handleSubmit}
-      />
+      {!needsSupport && (
+        <>
+          <CodeBoxes
+            digits={digits}
+            onDigitsChange={changeDigits}
+            invalid={!!error?.codeRejected}
+            onSubmit={handleSubmit}
+          />
 
-      {resent && <Notice tone="positive">{t('otp.resent')}</Notice>}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        onClick={() => sendOtpCode(true)}
-      >
-        {t('otp.resend')}
-      </Button>
+          {resent && <Notice tone="positive">{t('otp.resent')}</Notice>}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-start"
+            disabled={waitSeconds(channel) > 0}
+            onClick={() => sendOtpCode(true)}
+          >
+            {withWait(t('otp.resend'), waitSeconds(channel))}
+          </Button>
+          {(canText || channel === 'sms') && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              disabled={waitSeconds(other(channel)) > 0}
+              onClick={() => {
+                const next = other(channel);
+                setChannel(next);
+                setDigits(Array(CODE_LENGTH).fill(''));
+                void sendOtpCode(false, next);
+              }}
+            >
+              {withWait(
+                channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead'),
+                waitSeconds(other(channel)),
+              )}
+            </Button>
+          )}
+          {passkeyOffered && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              loading={passkey.busy}
+              loadingLabel={t('signin.signing_in')}
+              disabled={verifying}
+              onClick={() => {
+                setError(null);
+                void passkey.signIn();
+              }}
+            >
+              {t('otp.use_passkey')}
+            </Button>
+          )}
+        </>
+      )}
       <Button
         variant="ghost"
         size="sm"

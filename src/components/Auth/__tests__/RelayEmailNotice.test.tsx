@@ -21,7 +21,7 @@ import { UiStates } from '../../../enums';
 import { RelayEmailNotice } from '../RelayEmailNotice';
 
 const RELAY = 'x7k2@privaterelay.appleid.com';
-const RELAY_DRAFT: SignUpDraft = { kind: 'proof', email: RELAY, proofToken: 'tok' };
+const RELAY_DRAFT: SignUpDraft = { email: RELAY, codeId: 'code-1' };
 
 const renderScreen = (draft: SignUpDraft | null) => {
   mockDraft = draft;
@@ -65,7 +65,7 @@ it('without a sign-up in progress, goes to the email screen', () => {
 });
 
 it('goes to the email screen for a sign-up that is not a relay one', () => {
-  renderScreen({ kind: 'proof', email: 'jun@icloud.com', proofToken: 'tok' });
+  renderScreen({ email: 'jun@icloud.com', codeId: 'code-1' });
   expect(mockUi.setUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
   expect(screen.queryByRole('button', { name: 'Create a new account' })).toBeNull();
 });

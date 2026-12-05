@@ -12,6 +12,7 @@ import {
   setWalletSession,
   signOutAppHere,
   snoozePasskeyOffer,
+  walletSessionEnd,
 } from '../accountStore';
 import { getJWTFromCookies, storeJWTInCookies } from '../storageService';
 
@@ -33,6 +34,15 @@ const apiKey = (expiresAt: number) =>
     sessionType: 'api_key',
     embeddedKey: 'k',
     credentialBundle: 'b',
+    expiresAt,
+  }) as const;
+/** A v2 code's session (OTP_LOGIN_V2): the page's own key pair, and Turnkey's session token. */
+const otpSession = (expiresAt: number) =>
+  ({
+    sessionType: 'otp_session',
+    privateKey: 'priv',
+    publicKey: 'pub',
+    session: 'session-jwt',
     expiresAt,
   }) as const;
 
@@ -296,6 +306,15 @@ describe('wallet sessions nothing can use any more', () => {
     expect(localStorage.getItem('turnkey_session_sub-c')).not.toBeNull();
   });
 
+  it('drop an expired v2 code key as well, keeping a live one', () => {
+    rememberAccount(A, 1);
+    setWalletSession('sub-a', otpSession(Date.now() - 1));
+    setWalletSession('sub-b', otpSession(Date.now() + 60_000));
+    rememberAccount(B, 2);
+    expect(localStorage.getItem('turnkey_session_sub-a')).toBeNull();
+    expect(localStorage.getItem('turnkey_session_sub-b')).not.toBeNull();
+  });
+
   it('are dropped when an account is forgotten', () => {
     rememberAccount(B, 1);
     setWalletSession('sub-b', PASSKEY);
@@ -424,5 +443,39 @@ describe('markHasPasskey', () => {
     }
     expect(() => markHasPasskey(CLIENT, A)).not.toThrow();
     setItem.mockRestore();
+  });
+});
+
+describe('walletSessionEnd', () => {
+  const SIGNER_END = 1_800_000_000_000;
+  /** A Turnkey session token ending at `exp` (seconds). */
+  const sessionToken = (claims: object) => `${b64({ alg: 'ES256' })}.${b64(claims)}.sig`;
+  const otp = (session: string) => ({
+    sessionType: 'otp_session' as const,
+    privateKey: 'priv',
+    publicKey: 'pub',
+    session,
+  });
+
+  it('is when the signer counts the session ending, for a v1 code or a passkey', () => {
+    expect(
+      walletSessionEnd(
+        { sessionType: 'api_key', embeddedKey: 'k', credentialBundle: 'b' },
+        SIGNER_END,
+      ),
+    ).toBe(SIGNER_END);
+    expect(walletSessionEnd({ sessionType: 'passkey' }, SIGNER_END)).toBe(SIGNER_END);
+  });
+
+  it('is when a v2 code session’s token ends, when that comes first', () => {
+    const exp = SIGNER_END / 1000 - 60;
+    expect(walletSessionEnd(otp(sessionToken({ exp })), SIGNER_END)).toBe(exp * 1000);
+  });
+
+  it('is the signer’s end when the token ends later, or can’t be read', () => {
+    const later = sessionToken({ exp: SIGNER_END / 1000 + 60 });
+    expect(walletSessionEnd(otp(later), SIGNER_END)).toBe(SIGNER_END);
+    expect(walletSessionEnd(otp('not-a-jwt'), SIGNER_END)).toBe(SIGNER_END);
+    expect(walletSessionEnd(otp(sessionToken({})), SIGNER_END)).toBe(SIGNER_END);
   });
 });

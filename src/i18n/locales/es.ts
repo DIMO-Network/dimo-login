@@ -168,6 +168,9 @@ const es: PluralLocaleResources = {
     'No encontramos una cuenta para esa clave de acceso. Escribe tu correo para iniciar sesión.',
   'signin.error.passkey':
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o escribe tu correo.',
+  'signin.error.passkey_other_account':
+    'Esa clave de acceso es de otra cuenta. Usa el código o una clave de acceso de {{email}}.',
+  'signin.error.not_ready': 'Tu cuenta aún no está lista. Inténtalo de nuevo.',
   'signin.error.email_unverified':
     'El correo de esa cuenta no está verificado. Verifícalo con el proveedor o inicia sesión de otra forma.',
 
@@ -184,6 +187,29 @@ const es: PluralLocaleResources = {
   'otp.title': 'Ingresa el código que te enviamos por correo',
   'otp.body':
     'Enviamos un código de 6 dígitos a {{email}}. Vence en 5 minutos; si no lo ves, revisa tu carpeta de spam.',
+  'otp.title_sms': 'Ingresa el código que te enviamos por SMS',
+  'otp.body_sms':
+    'Enviamos un código de 6 dígitos por SMS al número de teléfono de tu cuenta.',
+  'otp.text_instead': 'Envíame un código por SMS',
+  'otp.email_instead': 'Envíame un código por correo',
+  'otp.use_passkey': 'Usar una clave de acceso',
+  'phone.title': 'Agrega un número de teléfono',
+  'phone.why': 'Inicia sesión con un código por SMS.',
+  'phone.number_label': 'Número de teléfono',
+  'phone.number_hint': 'Incluye el código de país, como +1 555 123 4567.',
+  'phone.send': 'Envíame un código por SMS',
+  'phone.code_sent': 'Enviamos un código de 6 dígitos por SMS a {{phone}}.',
+  'phone.verify': 'Verificar',
+  'phone.change_number': 'Usar otro número',
+  'phone.saved':
+    'Guardamos tu número de teléfono. Puedes iniciar sesión con un código por SMS.',
+  'phone.continue': 'Continuar',
+  'phone.not_now': 'Ahora no',
+  'phone.error': 'No pudimos agregar tu número de teléfono. Inténtalo de nuevo.',
+  'phone.error_code': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
+  'phone.error_number':
+    'No pudimos enviar un SMS a este número. Revísalo e inténtalo de nuevo.',
+  'otp.in_seconds': 'en {{seconds}} s',
   'otp.label': 'Código de verificación',
   'otp.digit_label': 'Dígito {{index}} de 6',
   'otp.verify': 'Verificar',
@@ -192,10 +218,11 @@ const es: PluralLocaleResources = {
   'otp.resent': 'Te enviamos un código nuevo.',
   'otp.error.send': 'No se pudo enviar el código. Inténtalo de nuevo.',
   'otp.error.verify': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
-  'signup.code_title': 'Revisa tu correo',
-  'signup.code_body':
-    'Enviamos un código de 6 dígitos a {{email}}. Ingrésalo para crear tu cuenta.',
-  'signup.error.code': 'Ese código no funcionó. Revísalo o pide uno nuevo.',
+  'otp.error.try_again': 'No se pudo iniciar sesión en este momento. Inténtalo de nuevo.',
+  'otp.error.passkey_unknown':
+    'No reconocemos esa clave de acceso. Usa el código que te enviamos.',
+  'otp.error.passkey':
+    'No se pudo usar tu clave de acceso. Inténtalo de nuevo o usa el código que te enviamos.',
   'signup.relay.title': 'Apple está ocultando tu correo',
   'signup.relay.body':
     'Estás iniciando sesión con {{email}}, una dirección que Apple creó para ocultar la tuya. Esto crea una cuenta de DIMO nueva, separada de cualquier cuenta que tengas con tu propio correo. Los vehículos y lo que compartes se quedan en la cuenta donde están.',
@@ -214,6 +241,8 @@ const es: PluralLocaleResources = {
   'create.cta': 'Crear clave de acceso',
   'create.creating': 'Creando tu cuenta. Puede tardar un minuto.',
   'create.error': 'No se pudo crear tu cuenta. Inténtalo de nuevo.',
+  'create.error_support':
+    'No podemos iniciar tu sesión ni crear una cuenta con este correo. Comunícate con el soporte de DIMO.',
   'passkey_offer.title': 'Inicia sesión más rápido la próxima vez',
   'passkey_offer.body':
     'Agrega una clave de acceso para {{email}} en este dispositivo. La próxima vez, inicia sesión con tu huella digital, tu rostro o el PIN del dispositivo en lugar de un código.',
@@ -355,6 +384,31 @@ const es: PluralLocaleResources = {
   'manage.busy.update': 'Actualizando…',
   'manage.error.title': 'No se pudo cambiar el acceso',
   'manage.error.body': 'No se cambió nada. Revisa tu conexión e inténtalo de nuevo.',
+  // Vehículos en el org host
+  'cars.grantee': 'El acceso es para',
+  'cars.abilities': 'Qué puede leer',
+  'cars.ability.location_precise': 'Ubicación precisa',
+  'cars.ability.events': 'Eventos del vehículo',
+  'cars.unfinished': 'Sin terminar',
+  'cars.finish': 'Terminar',
+  'cars.finish_label': 'Terminar {{vehicle}}',
+  'cars.finish_error': 'No se pudo terminar el vehículo',
+  'cars.adding': 'Agregando…',
+  'cars.add_error': 'No se pudo agregar un vehículo',
+  'cars.empty': 'Aún no tienes vehículos. Agrega uno para compartirlo.',
+  'cars.refused': 'Esta solicitud pide {{name}}, que no se puede compartir aquí.',
+  'cars.refused_none': 'Esta solicitud no indica qué compartir.',
+  'cars.access_heading': 'Quién tiene acceso',
+  'cars.access_none': 'Nadie más tiene acceso.',
+  'cars.access_error': 'No se pudo cargar quién tiene acceso',
+  'cars.name': 'Nombre',
+  'cars.name_required': 'Escribe un nombre',
+  'cars.vin_invalid': 'Este VIN no es válido',
+  'cars.no_match': 'No se encontraron coincidencias',
+  'cars.more': 'Ver más',
+  'cars.save_error': 'No se pudo guardar el nombre del vehículo',
+  'cars.save_error_body':
+    'El vehículo se agregó sin él. Inténtalo de nuevo o vuelve atrás para dejarlo así.',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

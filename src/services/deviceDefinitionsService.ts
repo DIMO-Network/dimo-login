@@ -8,6 +8,7 @@
 
 import {
   DecodeVinRequest,
+  DeviceDefinition,
   DeviceDefinitionResponse,
   DeviceDefinitionSearchRequest,
   DeviceDefinitionSearchResponse,
@@ -114,6 +115,47 @@ export const searchDeviceDefinition = async ({
       error: 'An error occurred while searching for device definitions',
     };
   }
+};
+
+/** One page of a device definition search, as the v2 add-a-vehicle screen pages it. */
+export interface DeviceDefinitionPage {
+  definitions: DeviceDefinition[];
+  page: number;
+  totalPages: number;
+}
+
+/** Results per page of searchDeviceDefinitions. */
+export const DEFINITION_PAGE_SIZE = 20;
+
+/**
+ * One page (from 1) of the definitions matching `query`, with the paging the
+ * API reports. Throws when the search fails or is aborted.
+ */
+export const searchDeviceDefinitions = async (
+  { query, page }: { query: string; page: number },
+  signal?: AbortSignal,
+): Promise<DeviceDefinitionPage> => {
+  const params = new URLSearchParams({
+    query,
+    page: String(page),
+    pageSize: String(DEFINITION_PAGE_SIZE),
+  });
+  const response = await fetch(
+    `${DEVICE_DEFINITIONS_ENDPOINT}/device-definitions/search?${params.toString()}`,
+    { signal },
+  );
+  if (!response.ok) {
+    throw new Error(`Device definition search failed (${response.status})`);
+  }
+  const data = (await response.json()) as {
+    deviceDefinitions?: DeviceDefinition[];
+    pagination?: { page?: number; totalPages?: number };
+  };
+  return {
+    definitions: data.deviceDefinitions ?? [],
+    page: data.pagination?.page ?? page,
+    totalPages: data.pagination?.totalPages ?? page,
+  };
 };
 
 export function formatVehicleString(input: string) {
