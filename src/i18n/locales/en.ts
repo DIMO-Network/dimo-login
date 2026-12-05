@@ -181,8 +181,6 @@ const en = {
     'We sent a 6-digit code to {{email}}. It expires in 5 minutes; check your spam folder if you don’t see it.',
   'otp.title_sms': 'Enter the code we texted you',
   'otp.body_sms': 'We texted a 6-digit code to the phone number on your account.',
-  'otp.body_sms_v2':
-    'If your account has a phone number, we texted a 6-digit code to it.',
   'otp.text_instead': 'Text me a code instead',
   'otp.email_instead': 'Email me a code instead',
   'otp.use_passkey': 'Use a passkey instead',

@@ -62,7 +62,6 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // known (an email just typed): accounts v2 answers the same whether or not
   // a text went out, so one the account has no phone for would never arrive.
   const [channel, setChannel] = useState<Channel>('email');
-  const phoneUnknown = user.hasPhone === undefined;
   const canText = user.hasPhone === true;
   // When each channel's last code went out, and a clock for the countdown.
   const [sentAt, setSentAt] = useState<Partial<Record<Channel, number>>>({});
@@ -193,8 +192,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
           icon={<DevicePhoneMobileIcon className="size-[26px]" />}
           title={t('otp.title_sms')}
         >
-          {/* A phone that isn't known: only "if it has one". */}
-          {phoneUnknown ? t('otp.body_sms_v2') : t('otp.body_sms')}
+          {t('otp.body_sms')}
         </DoneHeader>
       ) : (
         <DoneHeader

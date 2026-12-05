@@ -15,3 +15,8 @@ export const reportOnce = (text: string, status?: number): void => {
     ...(status !== undefined && { extra: { status } }),
   });
 };
+
+/** Forgets what was reported, as a new page load does. For tests only. */
+export const resetReportOnce = (): void => {
+  reported.clear();
+};

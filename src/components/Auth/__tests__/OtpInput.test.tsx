@@ -462,6 +462,30 @@ describe('text-message codes', () => {
     ).toBeInTheDocument();
   });
 
+  // A code sign-in sets the account it read, which doesn't say whether it has
+  // a phone; if the sign-in then fails, the screen stays on the text.
+  it('the text went to the account’s phone: no “if” once the phone is no longer known', async () => {
+    await renderWith({ hasPhone: true });
+    await act(async () => {
+      fireEvent.click(textOption()!);
+    });
+    mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun' };
+    mockComplete.mockRejectedValue(
+      Object.assign(new Error('x'), { name: 'AccountNotDeployedError' }),
+    );
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    await screen.findByRole('alert');
+    expect(
+      screen.getByText(/We texted a 6-digit code to the phone number on your account/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/If your account has a phone number/),
+    ).not.toBeInTheDocument();
+  });
+
   it('after choosing text, "Email me a code instead" switches back and sends by email', async () => {
     await renderWith({ hasPhone: true });
     await act(async () => {

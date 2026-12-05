@@ -19,6 +19,7 @@ import {
   UnknownPasskeyError,
 } from '../accountSession';
 import { NoAccountForEmailError, provenCode, v2CodeSession } from '../codeSignIn';
+import { resetReportOnce } from '../../../utils/reportOnce';
 import {
   ADDRESS,
   codeSteps,
@@ -50,6 +51,8 @@ const bodyOf = (call: Call) => JSON.parse(String(call.init.body));
 const headersOf = (call: Call) => new Headers(call.init.headers);
 
 beforeEach(() => {
+  // Each test is a new page load: what was reported so far is forgotten.
+  resetReportOnce();
   calls = [];
   route = () => json(500, {});
   process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';

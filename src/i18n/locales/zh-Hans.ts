@@ -155,7 +155,6 @@ const zhHans: LocaleResources = {
     '我们已向{{email}}发送6位验证码，5分钟内有效。如果没有收到，请检查垃圾邮件文件夹。',
   'otp.title_sms': '输入我们通过短信发送的验证码',
   'otp.body_sms': '我们已通过短信向你账户的手机号码发送6位验证码。',
-  'otp.body_sms_v2': '如果你的账户绑定了手机号码，我们已通过短信向其发送6位验证码。',
   'otp.text_instead': '改为通过短信接收验证码',
   'otp.email_instead': '改为通过电子邮件接收验证码',
   'otp.use_passkey': '改用通行密钥',

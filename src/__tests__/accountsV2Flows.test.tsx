@@ -189,6 +189,7 @@ import {
   sessionJwt,
   tokenFor,
 } from '../services/v2/__tests__/codeFixtures';
+import { resetReportOnce } from '../utils/reportOnce';
 
 const ACCOUNTS = 'https://accounts.dev.dimo.org';
 const TURNKEY = 'https://api.turnkey.com';
@@ -408,6 +409,8 @@ const consoleCalls: unknown[][] = [];
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  // Each test is a new page load: what was reported so far is forgotten.
+  resetReportOnce();
   localStorage.clear();
   sessionStorage.clear();
   mocks.signer = new mocks.FakeKernelSigner();
