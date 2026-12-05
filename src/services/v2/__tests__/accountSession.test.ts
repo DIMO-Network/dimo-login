@@ -386,6 +386,36 @@ describe('signUpWithProvenCode', () => {
     ).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
   });
 
+  it('a 409 then a final 409 at /login/email (a sub-org accounts has no record of) is SignUpNeedsSupportError, reported, and never retried', async () => {
+    await proveCodeWithNoAccount('orphan@x.co', 'code-l');
+    route = ({ url }) =>
+      json(409, {
+        error: {
+          code: 'conflict',
+          message: url.endsWith('/v2/accounts')
+            ? 'account exists: sign in'
+            : 'this account needs support to sign in',
+        },
+      });
+    const signUp = () =>
+      signUpWithProvenCode({ email: 'orphan@x.co', codeId: 'code-l', passkey: PASSKEY });
+    const error = await signUp().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SignUpNeedsSupportError);
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
+    expect(provenCode('code-l')).toBeNull();
+    expect(sentry.captureMessage.mock.calls).toEqual([
+      ['Code sign-in needs support', { level: 'error', extra: { status: 409 } }],
+    ]);
+
+    // Nothing left to retry with.
+    calls = [];
+    await expect(signUp()).rejects.toMatchObject({ name: 'SignUpCodeRejectedError' });
+    expect(calls).toEqual([]);
+  });
+
   it('a 409 then an outage at /login/email keeps the proof for a retry', async () => {
     await proveCodeWithNoAccount('outage@x.co', 'code-k');
     conflictThen(503);

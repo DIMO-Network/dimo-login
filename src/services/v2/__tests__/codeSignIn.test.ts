@@ -3,8 +3,10 @@ import { generateP256KeyPair, uncompressRawPublicKey } from '@turnkey/crypto';
 import { uint8ArrayFromHexString } from '@turnkey/encoding';
 // Turnkey's own builder, which the login's copy must match byte for byte.
 import { getClientSignatureMessageForLogin } from '@turnkey/core';
+import { captureMessage } from '@sentry/react';
 
 import {
+  AccountNeedsSupportError,
   forgetProvenCode,
   loginSignatureMessage,
   loginWithV2Code,
@@ -17,11 +19,16 @@ import {
 } from '../codeSignIn';
 import type { SignInSteps } from '../../walletLoader';
 import { DIMO_ACCOUNTS_BASE_URL } from '../../accountsBaseUrl';
+import { resetReportOnce } from '../../../utils/reportOnce';
+
+vi.mock('@sentry/react', () => ({ captureMessage: vi.fn() }));
 
 const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
+  // Each test is a new page load: what was reported so far is forgotten.
+  resetReportOnce();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -203,6 +210,37 @@ describe('loginWithV2Code', () => {
     const err = await loginWithV2Code(args).catch((e) => e);
     expect(err).toBeInstanceOf(V2CodeError);
     expect(err).toMatchObject({ kind, retryAfterSeconds: retry, status });
+  });
+
+  // accounts' answer when the email has a Turnkey sub-org but no accounts record.
+  const needsSupport = (headers: Record<string, string> = {}) =>
+    answer(
+      409,
+      { error: { code: 'conflict', message: 'this account needs support to sign in' } },
+      headers,
+    );
+
+  it('a 409 with no Retry-After is final: AccountNeedsSupportError, never a wrong code, reported once with the status only', async () => {
+    fetchMock.mockImplementation(async () => needsSupport());
+    const err = await loginWithV2Code(args).catch((e) => e);
+    expect(err).toBeInstanceOf(AccountNeedsSupportError);
+    expect(err).toMatchObject({ name: 'AccountNeedsSupportError' });
+    expect(err).not.toBeInstanceOf(V2CodeError);
+    expect(err.cause).toBeUndefined();
+    await expect(loginWithV2Code(args)).rejects.toBeInstanceOf(AccountNeedsSupportError);
+    expect(vi.mocked(captureMessage).mock.calls).toEqual([
+      ['Code sign-in needs support', { level: 'error', extra: { status: 409 } }],
+    ]);
+  });
+
+  it('a 409 with Retry-After is temporary: unavailable, and not reported', async () => {
+    fetchMock.mockResolvedValue(needsSupport({ 'Retry-After': '5' }));
+    await expect(loginWithV2Code(args)).rejects.toMatchObject({
+      name: 'V2CodeError',
+      kind: 'unavailable',
+      status: 409,
+    });
+    expect(captureMessage).not.toHaveBeenCalled();
   });
 });
 
@@ -497,6 +535,20 @@ describe('a proven code for an email with no account', () => {
     expect(error.cause).toBeUndefined();
     expect(error).not.toHaveProperty('proof');
     expect(error.name).toBe('NoAccountForEmailError');
+  });
+
+  it('a 409 (a sub-org accounts has no record of) is AccountNeedsSupportError, and keeps no proof', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v2/email-codes/verify')
+        ? answer(200, { verificationToken: tokenFor(KEY.publicKey) })
+        : answer(409, {
+            error: { code: 'conflict', message: 'this account needs support to sign in' },
+          }),
+    );
+    await expect(
+      v2CodeSession(user, { ...code, otpId: 'c-409' }, stepsFor()),
+    ).rejects.toBeInstanceOf(AccountNeedsSupportError);
+    expect(provenCode('c-409')).toBeNull();
   });
 
   it('a 404 that isn’t not_found is unavailable, and keeps no proof', async () => {

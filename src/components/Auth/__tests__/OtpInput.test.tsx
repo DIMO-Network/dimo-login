@@ -52,7 +52,7 @@ import { captureException } from '@sentry/react';
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
-import { V2CodeError } from '../../../services/v2/codeSignIn';
+import { AccountNeedsSupportError, V2CodeError } from '../../../services/v2/codeSignIn';
 
 const boxes = () => screen.getAllByRole('textbox') as HTMLInputElement[];
 
@@ -229,6 +229,36 @@ describe('a code sign-in failure', () => {
       expect(mockReportOnce).toHaveBeenCalledWith('Code sign-in failed', status);
     },
   );
+});
+
+describe('an email only support can sign in', () => {
+  // accounts' final 409: a Turnkey sub-org with no accounts record.
+  it('says to contact DIMO support and offers nothing to retry, only another account', async () => {
+    mockComplete.mockRejectedValue(new AccountNeedsSupportError());
+    await renderSent();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+    );
+    expect(alert).not.toHaveTextContent('That code didn’t work');
+    // Not a wrong code, and nothing to try again.
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Send a new code/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Use another account' }),
+    ).toBeInTheDocument();
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+    // Reported where it was thrown, not as a failed sign-in.
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
 });
 
 describe('a code that couldn’t be sent', () => {

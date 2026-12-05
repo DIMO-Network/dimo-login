@@ -3,7 +3,11 @@ import debounce from 'lodash/debounce';
 import { DevicePhoneMobileIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../context/UIManagerContext';
-import { requestV2Code, V2CodeError } from '../../services/v2/codeSignIn';
+import {
+  AccountNeedsSupportError,
+  requestV2Code,
+  V2CodeError,
+} from '../../services/v2/codeSignIn';
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
@@ -56,6 +60,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [encryptionTarget, setEncryptionTarget] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
+  // Only DIMO support can sign this email in: nothing is offered again.
+  const [needsSupport, setNeedsSupport] = useState(false);
   const [resent, setResent] = useState(false);
   // Where the code goes. Text needs a phone on the account: offered only to
   // an account known to have one (/me's hasPhone). Not where the phone isn't
@@ -146,6 +152,12 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       setError(null);
       await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
+      // The code was right, and no code will do (reported where it was thrown).
+      if (err instanceof AccountNeedsSupportError) {
+        setNeedsSupport(true);
+        setError({ message: message('create.error_support') });
+        return;
+      }
       // A wrong or expired code, or a lock after too many, is the person's
       // doing. Anything else may fail every code sign-in: Sentry hears of it,
       // with the status only, as the error can quote the email or accounts'
@@ -170,7 +182,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     }
   };
 
-  const actions = (
+  const actions = needsSupport ? undefined : (
     <ActionBar>
       <Button
         fullWidth
@@ -214,57 +226,61 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         </ErrorBox>
       )}
 
-      <CodeBoxes
-        digits={digits}
-        onDigitsChange={changeDigits}
-        invalid={!!error?.codeRejected}
-        onSubmit={handleSubmit}
-      />
+      {!needsSupport && (
+        <>
+          <CodeBoxes
+            digits={digits}
+            onDigitsChange={changeDigits}
+            invalid={!!error?.codeRejected}
+            onSubmit={handleSubmit}
+          />
 
-      {resent && <Notice tone="positive">{t('otp.resent')}</Notice>}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        disabled={waitSeconds(channel) > 0}
-        onClick={() => sendOtpCode(true)}
-      >
-        {withWait(t('otp.resend'), waitSeconds(channel))}
-      </Button>
-      {(canText || channel === 'sms') && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          disabled={waitSeconds(other(channel)) > 0}
-          onClick={() => {
-            const next = other(channel);
-            setChannel(next);
-            setDigits(Array(CODE_LENGTH).fill(''));
-            void sendOtpCode(false, next);
-          }}
-        >
-          {withWait(
-            channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead'),
-            waitSeconds(other(channel)),
+          {resent && <Notice tone="positive">{t('otp.resent')}</Notice>}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-start"
+            disabled={waitSeconds(channel) > 0}
+            onClick={() => sendOtpCode(true)}
+          >
+            {withWait(t('otp.resend'), waitSeconds(channel))}
+          </Button>
+          {(canText || channel === 'sms') && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              disabled={waitSeconds(other(channel)) > 0}
+              onClick={() => {
+                const next = other(channel);
+                setChannel(next);
+                setDigits(Array(CODE_LENGTH).fill(''));
+                void sendOtpCode(false, next);
+              }}
+            >
+              {withWait(
+                channel === 'sms' ? t('otp.email_instead') : t('otp.text_instead'),
+                waitSeconds(other(channel)),
+              )}
+            </Button>
           )}
-        </Button>
-      )}
-      {passkeyOffered && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          loading={passkey.busy}
-          loadingLabel={t('signin.signing_in')}
-          disabled={verifying}
-          onClick={() => {
-            setError(null);
-            void passkey.signIn();
-          }}
-        >
-          {t('otp.use_passkey')}
-        </Button>
+          {passkeyOffered && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              loading={passkey.busy}
+              loadingLabel={t('signin.signing_in')}
+              disabled={verifying}
+              onClick={() => {
+                setError(null);
+                void passkey.signIn();
+              }}
+            >
+              {t('otp.use_passkey')}
+            </Button>
+          )}
+        </>
       )}
       <Button
         variant="ghost"

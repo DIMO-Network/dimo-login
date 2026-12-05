@@ -36,6 +36,7 @@ import { reportOnce } from '../../utils/reportOnce';
 import { fetchWithTimeout } from '../../utils/withTimeout';
 import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
 import {
+  AccountNeedsSupportError,
   forgetProvenCode,
   loginWithProvenCode,
   NoAccountForEmailError,
@@ -88,8 +89,8 @@ export class SignUpCodeRejectedError extends Error {
 
 /**
  * The email has an account that neither sign-up nor any of its codes can
- * reach (409 at sign-up, then 404 at /login/email, twice): only support can
- * help, so the sign-up stops here.
+ * reach (409 at sign-up, then 404 at /login/email twice, or /login/email's
+ * final 409): only support can help, so the sign-up stops here.
  */
 export class SignUpNeedsSupportError extends Error {
   constructor() {
@@ -237,6 +238,10 @@ const emailKey = (email: string) => normalizeEmail(email).toLowerCase();
  *   exists, signs in. The same again for the email is an account no code
  *   reaches (a row with no sub-organization, or an orphan one):
  *   SignUpNeedsSupportError, which is final.
+ * - A 409 that /login/email answers with its final 409 (a Turnkey
+ *   sub-organization accounts has no record of): the proof is forgotten and
+ *   it is SignUpNeedsSupportError at once (AccountNeedsSupportError was
+ *   reported).
  * - A 409 whose proof /login/email refuses (401): an earlier try made the
  *   account but not its session, and the proof no longer signs in. A retry
  *   would meet the same 409 and 401, so the proof is forgotten and it is
@@ -275,6 +280,10 @@ export const signUpWithProvenCode = async ({
       try {
         ({ session } = await loginWithProvenCode(email, codeId, proof));
       } catch (loginError) {
+        if (loginError instanceof AccountNeedsSupportError) {
+          forgetProvenCode(codeId);
+          throw new SignUpNeedsSupportError();
+        }
         if (loginError instanceof V2CodeError && loginError.kind === 'invalid') {
           forgetProvenCode(codeId);
           throw new SignUpCodeRejectedError();

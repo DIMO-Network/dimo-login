@@ -254,6 +254,11 @@ let codeAccounts: Map<string, Account | undefined>;
 let signUpAnswer:
   'created' | 'created-undeployed' | 'unavailable' | 'made-elsewhere' | 'conflict';
 let signInsAnswer: number;
+/**
+ * Emails with a Turnkey sub-org but no accounts record: /login/email answers
+ * them 409, with no Retry-After (final: only support can help).
+ */
+let orphanEmails: Set<string>;
 /** Whether the device can keep a passkey, which the passkey offer needs. */
 let platformAuthenticator: boolean;
 
@@ -292,6 +297,11 @@ const answer = (request: Request): Response => {
     return json(200, { verificationToken: tokenFor(sealedFor(body.encryptedOtpBundle)) });
   }
   if (url === `${ACCOUNTS}/api/v2/login/email`) {
+    if (orphanEmails.has(body.email)) {
+      return json(409, {
+        error: { code: 'conflict', message: 'this account needs support to sign in' },
+      });
+    }
     const account = codeAccounts.get(body.codeId);
     if (!account) {
       return json(404, {
@@ -436,6 +446,7 @@ beforeEach(() => {
   codeAccounts = new Map();
   signUpAnswer = 'created-undeployed';
   signInsAnswer = 204;
+  orphanEmails = new Set();
   platformAuthenticator = false;
   browserPasskey = 'anVuLWNyZWQ';
   stampLoginRefusal = null;
@@ -763,6 +774,66 @@ describe('a sign-up that finds the account exists (409)', () => {
     ]);
     expect(provenCode('code-1')).toBeNull();
     expect(provenCode('code-2')).toBeNull();
+    expect(mocks.sentry).toContainEqual([
+      'message',
+      'Sign-up failed',
+      { level: 'error', extra: { error: 'SignUpNeedsSupportError' } },
+    ]);
+  });
+});
+
+describe('an email only support can sign in (a sub-org with no accounts record)', () => {
+  const SUPPORT =
+    'We can’t sign you in or create an account with this email. Please contact DIMO support.';
+  const neededSupport = [
+    'message',
+    'Code sign-in needs support',
+    { level: 'error', extra: { status: 409 } },
+  ];
+
+  it('its code says to contact support, offers no retry and no sign-up, and Sentry hears the status only', async () => {
+    orphanEmails.add('orphan@x.co');
+    renderLogin();
+    enterEmail('orphan@x.co');
+    await enterCode();
+
+    await screen.findByText(SUPPORT, undefined, { timeout: 5_000 });
+    expect(screen.queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create passkey' }),
+    ).not.toBeInTheDocument();
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
+    expect(mocks.sentry).toEqual([neededSupport]);
+    expect(mocks.messages).toEqual([]);
+  });
+
+  it('met by a sign-up’s 409, it says to contact support and stops', async () => {
+    renderLogin();
+    enterEmail('new@x.co');
+    await enterCode();
+    await screen.findByRole('button', { name: 'Create passkey' });
+    // The sub-org appears (with no accounts record) after the code was proven.
+    orphanEmails.add('new@x.co');
+    signUpAnswer = 'conflict';
+    fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
+
+    await screen.findByText(SUPPORT, undefined, { timeout: 5_000 });
+    expect(
+      screen.queryByRole('button', { name: 'Create passkey' }),
+    ).not.toBeInTheDocument();
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `POST ${ACCOUNTS}/api/v2/accounts`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+    ]);
+    expect(provenCode('code-1')).toBeNull();
+    expect(mocks.sentry).toContainEqual(neededSupport);
     expect(mocks.sentry).toContainEqual([
       'message',
       'Sign-up failed',

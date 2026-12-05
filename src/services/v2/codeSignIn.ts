@@ -20,6 +20,7 @@ import { jwtDecode } from 'jwt-decode';
 
 import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
 import type { UserObject } from '../../models/user';
+import { reportOnce } from '../../utils/reportOnce';
 import type { SignInSteps } from '../walletLoader';
 import type { TurnkeySessionData } from '../turnkeyService';
 import type { TStamper } from '../../utils/authUtils';
@@ -54,6 +55,19 @@ export class NoAccountForEmailError extends Error {
   constructor() {
     super('accounts has no account for this email');
     this.name = 'NoAccountForEmailError';
+  }
+}
+
+/**
+ * accounts can't sign the email in, and no code ever will: the email has a
+ * Turnkey sub-organization but no accounts record (/login/email's 409 with no
+ * Retry-After, which is final). Only DIMO support can help. The code wasn't
+ * wrong. Reported to Sentry, with the status only, where it is thrown.
+ */
+export class AccountNeedsSupportError extends Error {
+  constructor() {
+    super('This email’s account needs DIMO support to sign in');
+    this.name = 'AccountNeedsSupportError';
   }
 }
 
@@ -176,7 +190,8 @@ export type ClientSignature = {
 /**
  * Opens the session (OTP_LOGIN_V2) on the token: sessionPublicKey becomes the
  * session's API key, and clientSignature proves this page holds the token's key.
- * NoAccountForEmailError when the email has no account.
+ * NoAccountForEmailError when the email has no account; AccountNeedsSupportError
+ * when only support can sign it in.
  */
 export const loginWithV2Code = async (args: {
   email: string;
@@ -186,6 +201,11 @@ export const loginWithV2Code = async (args: {
   clientSignature: ClientSignature;
 }): Promise<V2CodeLogin> => {
   const res = await post('/v2/login/email', args);
+  // accounts' 409s: final with no Retry-After, temporary with one.
+  if (res.status === 409 && !res.headers.get('Retry-After')) {
+    reportOnce('Code sign-in needs support', 409);
+    throw new AccountNeedsSupportError();
+  }
   if (!res.ok) throw await failure(res, { noAccount: true });
   return res.json();
 };
