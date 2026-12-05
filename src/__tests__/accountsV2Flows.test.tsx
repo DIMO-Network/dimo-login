@@ -9,10 +9,18 @@
  * signer and DIMO's challenge server.
  */
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 const mocks = vi.hoisted(() => {
   const SESSION_MS = 11 * 60_000;
+  const TOKEN_EXP = Math.floor(Date.now() / 1000) + 7200;
   const b64 = (value: object) => btoa(JSON.stringify(value));
   /** KernelSigner as far as sign-in uses it. */
   class FakeKernelSigner {
@@ -45,8 +53,12 @@ const mocks = vi.hoisted(() => {
     FakeKernelSigner,
     /** Each passkey session the signer was opened with: [sub, passkeySub]. */
     opened: [] as [string, string | null][],
+    // One expiry for the whole file, so the token for an address is the same
+    // whenever it is made: one made from the clock would differ from the one a
+    // test expects once a second has passed between the two, and the test
+    // would wait for a token that never comes.
     tokenFor: (address: string) =>
-      `${b64({ alg: 'none' })}.${b64({ sub: address, exp: Math.floor(Date.now() / 1000) + 7200 })}.sig`,
+      `${b64({ alg: 'none' })}.${b64({ sub: address, exp: TOKEN_EXP })}.sig`,
     sentry: [] as unknown[][],
     messages: [] as unknown[][],
     oauthSuccess: undefined as ((token: string) => unknown) | undefined,
@@ -190,6 +202,18 @@ import {
   tokenFor,
 } from '../services/v2/__tests__/codeFixtures';
 import { resetReportOnce } from '../utils/reportOnce';
+
+/**
+ * Each flow is a whole sign-in through the real screens, SDK and crypto:
+ * several requests, renders and lazy loads, each step awaited with Testing
+ * Library. On a loaded machine (the suite's other workers, or anything else
+ * running) one step can take seconds, so each gets up to 10 s and a test up to
+ * 30 s, rather than Testing Library's 1 s and vitest's 5 s, which failed
+ * flows that were only slow.
+ */
+vi.setConfig({ testTimeout: 30_000 });
+beforeAll(() => configure({ asyncUtilTimeout: 10_000 }));
+afterAll(() => configure({ asyncUtilTimeout: 1_000 }));
 
 const ACCOUNTS = 'https://accounts.dev.dimo.org';
 const TURNKEY = 'https://api.turnkey.com';
@@ -534,11 +558,25 @@ const enterEmail = (email: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 };
 
-const enterCode = async () => {
-  // The code screen sends its first code after a one-second debounce.
-  await waitFor(() => expect(lines()).toContain(`POST ${ACCOUNTS}/api/v2/email-codes`), {
-    timeout: 3_000,
+/** The code screen sends its first code after a one-second debounce: run it now. */
+const passDebounce = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
   });
+
+/**
+ * The code has arrived on the screen: it counts down to the next one, which it
+ * does in the same render that keeps the code's ID and target. Seeing only the
+ * request go out isn't enough: Verify pressed before the answer lands has no
+ * code to check, and the sign-in never comes.
+ */
+const codeArrived = () =>
+  screen.findByRole('button', { name: /^Send a new code · in \d+ s$/ });
+
+const enterCode = async () => {
+  await passDebounce();
+  await codeArrived();
+  expect(lines()).toContain(`POST ${ACCOUNTS}/api/v2/email-codes`);
   const [first] = screen.getAllByRole('textbox') as HTMLInputElement[];
   fireEvent.paste(first, { clipboardData: { getData: () => '123456' } });
   fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -546,17 +584,15 @@ const enterCode = async () => {
 
 /** The app was handed a token for the account's smart account. */
 const signedInAs = async (sub: string) => {
-  await waitFor(
-    () =>
-      expect(mocks.messages).toContainEqual([
-        'post',
-        expect.objectContaining({
-          eventType: 'authResponse',
-          token: mocks.tokenFor(`0x${sub}-sca`),
-        }),
-        'https://acme.example/callback',
-      ]),
-    { timeout: 5_000 },
+  await waitFor(() =>
+    expect(mocks.messages).toContainEqual([
+      'post',
+      expect.objectContaining({
+        eventType: 'authResponse',
+        token: mocks.tokenFor(`0x${sub}-sca`),
+      }),
+      'https://acme.example/callback',
+    ]),
   );
 };
 
@@ -640,11 +676,7 @@ describe('an existing email', () => {
     enterEmail('kim@x.co');
     await enterCode();
 
-    const add = await screen.findByRole(
-      'button',
-      { name: 'Add a passkey' },
-      { timeout: 5_000 },
-    );
+    const add = await screen.findByRole('button', { name: 'Add a passkey' });
     await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled', 'true'));
     fireEvent.click(add);
     await screen.findByText('Passkey added.');
@@ -814,13 +846,13 @@ describe('a new email', () => {
 describe('a sign-up that finds the account exists (409)', () => {
   /** The code screen's next code, once it has sent `count` codes in all. */
   const enterNextCode = async (count: number) => {
-    await waitFor(
-      () =>
-        expect(
-          lines().filter((line) => line === `POST ${ACCOUNTS}/api/v2/email-codes`),
-        ).toHaveLength(count),
-      { timeout: 3_000 },
+    await passDebounce();
+    await waitFor(() =>
+      expect(
+        lines().filter((line) => line === `POST ${ACCOUNTS}/api/v2/email-codes`),
+      ).toHaveLength(count),
     );
+    await codeArrived();
     const [first] = screen.getAllByRole('textbox') as HTMLInputElement[];
     fireEvent.paste(first, { clipboardData: { getData: () => '123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -866,8 +898,6 @@ describe('a sign-up that finds the account exists (409)', () => {
 
     await screen.findByText(
       'We can’t sign you in or create an account with this email. Please contact DIMO support.',
-      undefined,
-      { timeout: 5_000 },
     );
     expect(
       screen.queryByRole('button', { name: 'Create passkey' }),
@@ -912,7 +942,7 @@ describe('an email only support can sign in (a sub-org with no accounts record)'
     enterEmail('orphan@x.co');
     await enterCode();
 
-    await screen.findByText(SUPPORT, undefined, { timeout: 5_000 });
+    await screen.findByText(SUPPORT);
     expect(screen.queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Create passkey' }),
@@ -936,7 +966,7 @@ describe('an email only support can sign in (a sub-org with no accounts record)'
     signUpAnswer = 'conflict';
     fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
 
-    await screen.findByText(SUPPORT, undefined, { timeout: 5_000 });
+    await screen.findByText(SUPPORT);
     expect(
       screen.queryByRole('button', { name: 'Create passkey' }),
     ).not.toBeInTheDocument();
@@ -1135,9 +1165,7 @@ describe('passkey sign-in', () => {
       vi.advanceTimersByTime(600);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Continue as jun@x.co' }));
-    await screen.findByText(/That passkey is for another account/, undefined, {
-      timeout: 5_000,
-    });
+    await screen.findByText(/That passkey is for another account/);
     expect(mocks.messages).toEqual([]);
   });
 });

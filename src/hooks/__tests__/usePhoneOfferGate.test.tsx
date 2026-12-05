@@ -37,6 +37,14 @@ const V2_ENV = {
   REACT_APP_POLYGON_RPC_URL: 'https://rpc.example',
 };
 
+// decidePhone gives the whole decision PHONE_DECISION_MS (3 s), its dynamic
+// import of accountsV2 (and the transactions SDK under it) included. Cold, that
+// import alone takes most of the window, and more on a loaded machine, so the
+// offer timed out. Loaded here first, the window times the decision itself.
+beforeAll(async () => {
+  await import('../../services/v2/accountsV2');
+}, 60_000);
+
 beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(process.env, V2_ENV);
