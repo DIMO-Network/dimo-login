@@ -61,6 +61,8 @@ export default defineConfig(({ command, mode }) => {
       // passkey options quietly when accounts offers none (a 404): 175.4 KiB.
       // Every account call on accounts v2 (no lookup, no v1 client; passkey
       // sign-in, sign-up and the notice through the wallet chunk): 173.9 KiB.
+      // The code screen telling an outage from a wrong code (its English
+      // copy): 174.0 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
