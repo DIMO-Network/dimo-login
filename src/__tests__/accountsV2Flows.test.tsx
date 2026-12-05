@@ -263,6 +263,8 @@ let orphanEmails: Set<string>;
 let platformAuthenticator: boolean;
 /** What /login/email answers first, one status per request, before it signs in. */
 let loginFailures: number[];
+/** What GET /v2/me answers first, likewise: 409 with no Retry-After is final. */
+let meFailures: number[];
 
 const lines = () => requests.map(({ method, url }) => `${method} ${url}`);
 const view = (account: Account) => ({
@@ -364,7 +366,20 @@ const answer = (request: Request): Response => {
   if (url.startsWith(`${ACCOUNTS}/api/v2/me`)) {
     const account = bearer(request);
     if (!account) return json(401, { error: { code: 'unauthenticated', message: 'no' } });
-    if (url.endsWith('/me') && method === 'GET') return json(200, me(account));
+    if (url.endsWith('/me') && method === 'GET') {
+      const failure = meFailures.shift();
+      if (failure === 409) {
+        return json(409, {
+          error: { code: 'conflict', message: 'ambiguous account; contact support' },
+        });
+      }
+      if (failure === 503) {
+        return json(503, {
+          error: { code: 'unavailable', message: 'try again shortly' },
+        });
+      }
+      return json(200, me(account));
+    }
     if (url.endsWith('/me/deploy')) {
       account.smartAccount = true;
       return json(200, me(account));
@@ -460,6 +475,7 @@ beforeEach(() => {
   orphanEmails = new Set();
   platformAuthenticator = false;
   loginFailures = [];
+  meFailures = [];
   browserPasskey = 'anVuLWNyZWQ';
   stampLoginRefusal = null;
   setEmailRequest('none');
@@ -677,6 +693,52 @@ describe('a code sign-in accounts couldn’t finish', () => {
     ]);
     // The same proof, sent again as it was.
     expect(requests[3].body).toBe(requests[2].body);
+  });
+
+  it('a 503 reading the account after the code says to try again; Verify reads it again, and signs in', async () => {
+    meFailures = [503];
+    renderLogin();
+    enterEmail('jun@x.co');
+    await enterCode();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t sign you in just now. Try again.');
+    screen
+      .getAllByRole('textbox')
+      .forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    await signedInAs('sub-jun');
+    // The session the code opened is used again: no second code check or login.
+    expect(lines().slice(0, 5)).toEqual([
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+    ]);
+  });
+
+  it('a final 409 reading the account after the code says to contact DIMO support, and marks nothing', async () => {
+    meFailures = [409];
+    renderLogin();
+    enterEmail('jun@x.co');
+    await enterCode();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+    );
+    expect(alert).not.toHaveTextContent('That code didn’t work');
+    // Nothing to retry: no boxes and no Verify.
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
+    expect(mocks.messages).toEqual([]);
+    expect(mocks.sentry).toContainEqual([
+      'message',
+      'Account needs support (GET /v2/me)',
+      { level: 'error', extra: { status: 409 } },
+    ]);
   });
 
   it('a 401 at /login/email still says the code didn’t work, and marks it', async () => {

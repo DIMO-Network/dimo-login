@@ -845,6 +845,22 @@ describe('"Use a passkey instead"', () => {
     },
   );
 
+  // accounts' final 409 on /me: two accounts record the passkey's sub-org.
+  it('an account only support can sign in says to contact DIMO support, reported where it was thrown', async () => {
+    mockPasskeySignIn.mockRejectedValue(
+      Object.assign(new Error('x'), { name: 'AccountNeedsSupportError' }),
+    );
+    await renderTyped();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
   it('says the passkey couldn’t be used, points at the code, and reports it', async () => {
     const failure = new Error('Internal error');
     mockPasskeySignIn.mockRejectedValue(failure);

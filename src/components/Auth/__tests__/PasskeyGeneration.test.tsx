@@ -94,22 +94,23 @@ it('says the account isn’t ready yet when only its deploy failed; trying again
   );
 });
 
-it('says to contact support when no code can reach the email’s account, and offers no retry', async () => {
-  finish.mockRejectedValue(
-    Object.assign(new Error('x'), { name: 'SignUpNeedsSupportError' }),
-  );
-  renderScreen(CODE_DRAFT);
-  fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
-  expect(
-    await screen.findByText(
-      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
-    ),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: 'Create passkey' }),
-  ).not.toBeInTheDocument();
-  expect(captureMessage).toHaveBeenCalledWith('Sign-up failed', {
-    level: 'error',
-    extra: { error: 'SignUpNeedsSupportError' },
-  });
-});
+it.each(['SignUpNeedsSupportError', 'AccountNeedsSupportError'])(
+  'says to contact support (%s), and offers no retry',
+  async (name) => {
+    finish.mockRejectedValue(Object.assign(new Error('x'), { name }));
+    renderScreen(CODE_DRAFT);
+    fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }));
+    expect(
+      await screen.findByText(
+        'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create passkey' }),
+    ).not.toBeInTheDocument();
+    expect(captureMessage).toHaveBeenCalledWith('Sign-up failed', {
+      level: 'error',
+      extra: { error: name },
+    });
+  },
+);

@@ -89,6 +89,11 @@ describe('a failed passkey sign-in, on the retry screen', () => {
     expect(mockSetError).toHaveBeenLastCalledWith(message('signin.error.not_ready'));
   });
 
+  it('an account only support can sign in says to contact DIMO support', async () => {
+    await failWith('AccountNeedsSupportError');
+    expect(mockSetError).toHaveBeenLastCalledWith(message('create.error_support'));
+  });
+
   it('a closed prompt says nothing', async () => {
     await failWith('NotAllowedError');
     expect(mockSetError).toHaveBeenLastCalledWith(null);

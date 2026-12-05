@@ -18,7 +18,12 @@ import {
   startPasskeySession,
   UnknownPasskeyError,
 } from '../accountSession';
-import { NoAccountForEmailError, provenCode, v2CodeSession } from '../codeSignIn';
+import {
+  AccountNeedsSupportError,
+  NoAccountForEmailError,
+  provenCode,
+  v2CodeSession,
+} from '../codeSignIn';
 import { resetReportOnce } from '../../../utils/reportOnce';
 import {
   ADDRESS,
@@ -116,6 +121,36 @@ describe('readAccount', () => {
     expect(lines()).toEqual([`GET ${ACCOUNTS}/api/v2/me`]);
     expect(headersOf(calls[0]).get('authorization')).toBe(`Bearer ${SESSION}`);
   });
+
+  // accounts' final 409 on /me: two accounts record the session's sub-org.
+  it('a 409 without Retry-After is final: AccountNeedsSupportError, reported once with the status only', async () => {
+    route = () =>
+      json(409, {
+        error: {
+          code: 'conflict',
+          message: `ambiguous account; contact support ${SESSION}`,
+        },
+      });
+    const error = await readAccount(SESSION).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AccountNeedsSupportError);
+    await expect(readAccount(SESSION)).rejects.toBeInstanceOf(AccountNeedsSupportError);
+    expect(sentry.captureMessage.mock.calls).toEqual([
+      ['Account needs support (GET /v2/me)', { level: 'error', extra: { status: 409 } }],
+    ]);
+    expect(JSON.stringify(sentry.captureMessage.mock.calls)).not.toContain(SESSION);
+  });
+
+  it.each([
+    ['a 503', 503, {}],
+    ['a 409 with Retry-After', 409, { 'Retry-After': '5' }],
+  ])('%s is as the SDK throws it, to try again', async (_, status, headers) => {
+    route = () => json(status, { error: { code: 'x', message: 'm' } }, headers);
+    await expect(readAccount(SESSION)).rejects.toMatchObject({
+      name: 'AccountsError',
+      status,
+    });
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+  });
 });
 
 describe('ensureDeployed', () => {
@@ -157,7 +192,11 @@ describe('ensureDeployed', () => {
     vi.useFakeTimers();
     route = ({ url }) =>
       url.endsWith('/me/deploy')
-        ? json(409, { error: { code: 'conflict', message: 'running' } })
+        ? json(
+            409,
+            { error: { code: 'conflict', message: 'running' } },
+            { 'Retry-After': '5' },
+          )
         : json(200, meAnswer({ smartAccount: null }));
     const done = ensureDeployed(SESSION, meAnswer({ smartAccount: null })).catch(
       (error: unknown) => error,
@@ -168,6 +207,56 @@ describe('ensureDeployed', () => {
     expect(error.name).toBe('AccountNotDeployedError');
     expect(lines().filter((line) => line.endsWith('/me/deploy'))).toHaveLength(4);
     expect(lines().filter((line) => line.endsWith('/me'))).toHaveLength(3);
+  });
+
+  // accounts' final 409s: DIMO's key has left the root and no kernel is on the
+  // chain, or two accounts record the session's sub-organization.
+  it('a 409 without Retry-After is final: AccountNeedsSupportError at once, with no wait, reported once with the status only', async () => {
+    vi.useFakeTimers();
+    route = () =>
+      json(409, {
+        error: {
+          code: 'conflict',
+          message: `smart account cannot be deployed on this chain ${SESSION}`,
+        },
+      });
+    const done = ensureDeployed(SESSION, meAnswer({ smartAccount: null })).catch(
+      (e: unknown) => e,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    const error = await done;
+    expect(error).toBeInstanceOf(AccountNeedsSupportError);
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/deploy`]);
+    expect(sentry.captureMessage.mock.calls).toEqual([
+      [
+        'Account needs support (POST /v2/me/deploy)',
+        { level: 'error', extra: { status: 409 } },
+      ],
+    ]);
+    expect(JSON.stringify(sentry.captureMessage.mock.calls)).not.toContain(SESSION);
+  });
+
+  it('a final 409 reading the account between waits is AccountNeedsSupportError too', async () => {
+    vi.useFakeTimers();
+    route = ({ url }) =>
+      url.endsWith('/me/deploy')
+        ? json(
+            409,
+            { error: { code: 'conflict', message: 'running' } },
+            { 'Retry-After': '1' },
+          )
+        : json(409, {
+            error: { code: 'conflict', message: 'ambiguous account; contact support' },
+          });
+    const done = ensureDeployed(SESSION, meAnswer({ smartAccount: null })).catch(
+      (e: unknown) => e,
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await done).toBeInstanceOf(AccountNeedsSupportError);
+    expect(lines()).toEqual([
+      `POST ${ACCOUNTS}/api/v2/me/deploy`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+    ]);
   });
 
   it('a failure is AccountNotDeployedError by name only, with no cause', async () => {

@@ -17,7 +17,9 @@ const named = (error: unknown, name: string) =>
 
 // Reported to Sentry where they were thrown, without the error's details.
 const reportedAlready = (error: unknown) =>
-  named(error, 'PasskeyNotConfiguredError') || named(error, 'PasskeySignInRefusedError');
+  named(error, 'PasskeyNotConfiguredError') ||
+  named(error, 'PasskeySignInRefusedError') ||
+  named(error, 'AccountNeedsSupportError');
 
 /**
  * Signing in with a passkey, without the account's email: Turnkey's
@@ -86,6 +88,9 @@ export const usePasskeySignIn = ({
         setError(unknownPasskey());
       } else if (named(err, 'PasskeyOtherAccountError') && email) {
         setError(message('signin.error.passkey_other_account', { email }));
+      } else if (named(err, 'AccountNeedsSupportError')) {
+        // accounts' final 409: only support can sign this account in.
+        setError(message('create.error_support'));
       } else {
         if (!reportedAlready(err)) captureException(err);
         setError(

@@ -53,6 +53,9 @@ export const PasskeyLogin: FC<{ email?: string }> = ({ email }) => {
         setError(message('signin.error.passkey_other_account', { email: accountEmail }));
       } else if (named(err, 'AccountNotDeployedError')) {
         setError(message('signin.error.not_ready'));
+      } else if (named(err, 'AccountNeedsSupportError')) {
+        // accounts' final 409: only support can sign this account in.
+        setError(message('create.error_support'));
       } else setError(message('passkey.error'));
       setUiState(UiStates.PASSKEY_LOGIN_FAIL);
     } finally {

@@ -56,10 +56,9 @@ const WRITE_TIMEOUT_MS = 30_000;
 const NOTICE_TIMEOUT_MS = 10_000;
 // Sign-up waits for the account's deploy and its receipt (accounts allows 180 s).
 const DEPLOY_TIMEOUT_MS = 180_000;
-// A deploy already running (409): wait Retry-After (3 s without one, at most
-// 10), read the account again, and give up after this many waits.
+// A deploy already running (a 409 with Retry-After): wait Retry-After (at most
+// 10 s), read the account again, and give up after this many waits.
 const DEPLOY_WAITS = 3;
-const DEPLOY_WAIT_S = 3;
 const DEPLOY_WAIT_MAX_S = 10;
 
 /** A key pair this page holds (hex, publicKey compressed). */
@@ -166,16 +165,46 @@ const isStatus = (error: unknown, status: number): error is AccountsError =>
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** GET /v2/me: the account the session is for. */
-export const readAccount = (session: string): Promise<MeResponse> =>
-  getMeWithSession(sdkConfig(READ_TIMEOUT_MS), session);
+/**
+ * accounts' 409 with no Retry-After on a /v2/me route, which is final (one with
+ * Retry-After is temporary): two accounts record the session's
+ * sub-organization, or DIMO's key can no longer deploy the account. No retry
+ * changes it; only support can.
+ */
+const isFinalConflict = (error: unknown): error is AccountsError =>
+  isStatus(error, 409) && error.retryAfterSeconds === undefined;
+
+/**
+ * A final 409 as AccountNeedsSupportError, reported once per page load with
+ * the route and the status only (accounts' message can quote the request);
+ * any other error as it is.
+ */
+const needsSupportFor = (error: unknown, route: string): unknown => {
+  if (!isFinalConflict(error)) return error;
+  reportOnce(`Account needs support (${route})`, 409);
+  return new AccountNeedsSupportError();
+};
+
+/**
+ * GET /v2/me: the account the session is for. A final 409 is
+ * AccountNeedsSupportError; anything else is as the SDK throws it.
+ */
+export const readAccount = async (session: string): Promise<MeResponse> => {
+  try {
+    return await getMeWithSession(sdkConfig(READ_TIMEOUT_MS), session);
+  } catch (error) {
+    throw needsSupportFor(error, 'GET /v2/me');
+  }
+};
 
 /**
  * Makes sure the account is deployed before anything signs as it: nothing to
  * do when it has a smart account; otherwise POST /v2/me/deploy on Polygon.
- * A deploy already running (409) is waited out and the account read again;
- * a deploy is asked for again while it hasn't finished, up to DEPLOY_WAITS
- * waits. Any failure is AccountNotDeployedError, named, with no cause.
+ * A deploy already running (a 409 with Retry-After) is waited out and the
+ * account read again; a deploy is asked for again while it hasn't finished, up
+ * to DEPLOY_WAITS waits. A final 409 (no Retry-After), from the deploy or the
+ * read, is AccountNeedsSupportError at once. Any other failure is
+ * AccountNotDeployedError, named, with no cause.
  */
 export const ensureDeployed = async (
   session: string,
@@ -193,16 +222,19 @@ export const ensureDeployed = async (
         if (deployed.smartAccount) return;
         throw new Error('accounts answered without a smart account');
       } catch (error) {
-        if (!isStatus(error, 409) || waits >= DEPLOY_WAITS) throw error;
-        const seconds = Math.min(
-          error.retryAfterSeconds ?? DEPLOY_WAIT_S,
-          DEPLOY_WAIT_MAX_S,
-        );
-        await sleep(seconds * 1000);
+        if (
+          !isStatus(error, 409) ||
+          error.retryAfterSeconds === undefined ||
+          waits >= DEPLOY_WAITS
+        ) {
+          throw needsSupportFor(error, 'POST /v2/me/deploy');
+        }
+        await sleep(Math.min(error.retryAfterSeconds, DEPLOY_WAIT_MAX_S) * 1000);
         if ((await readAccount(session)).smartAccount) return;
       }
     }
   } catch (error) {
+    if (error instanceof AccountNeedsSupportError) throw error;
     throw new AccountNotDeployedError(errorName(error));
   }
 };

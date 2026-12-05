@@ -62,7 +62,12 @@ export const PasskeyGeneration: FC = () => {
       await finish();
     } catch (err) {
       reportSignUpFailure(err);
-      if (err instanceof Error && err.name === 'SignUpNeedsSupportError') {
+      // No code reaches the email's account, or accounts can't pick or deploy
+      // it (a final 409): only support can help.
+      if (
+        err instanceof Error &&
+        ['SignUpNeedsSupportError', 'AccountNeedsSupportError'].includes(err.name)
+      ) {
         setNeedsSupport(true);
         return;
       }
