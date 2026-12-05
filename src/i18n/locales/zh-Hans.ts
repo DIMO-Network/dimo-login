@@ -181,6 +181,7 @@ const zhHans: LocaleResources = {
   'otp.resent': '新的验证码已发出。',
   'otp.error.send': '无法发送验证码。请重试。',
   'otp.error.verify': '该验证码无效。请检查后重试。',
+  'otp.error.try_again': '暂时无法登录。请重试。',
   'otp.error.passkey_unknown': '无法识别该通行密钥。请使用我们发送的验证码。',
   'otp.error.passkey': '无法使用你的通行密钥。请重试，或使用我们发送的验证码。',
   'signup.relay.title': 'Apple正在隐藏你的邮箱',

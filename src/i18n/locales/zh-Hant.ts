@@ -185,6 +185,7 @@ const zhHant: LocaleResources = {
   'otp.resent': '新的驗證碼已寄出。',
   'otp.error.send': '無法傳送驗證碼。請再試一次。',
   'otp.error.verify': '此驗證碼無法使用。請確認後再試一次。',
+  'otp.error.try_again': '暫時無法登入。請再試一次。',
   'otp.error.passkey_unknown': '無法辨識這個密碼金鑰。請使用我們傳送的驗證碼。',
   'otp.error.passkey': '無法使用你的密碼金鑰。請再試一次，或使用我們傳送的驗證碼。',
   'signup.relay.title': 'Apple正在隱藏你的電子郵件',

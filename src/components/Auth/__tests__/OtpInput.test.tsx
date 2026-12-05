@@ -143,16 +143,59 @@ it('fills every box from a pasted code and verifies it', async () => {
   );
 });
 
-it('says the code did not work, with the reason underneath', async () => {
-  mockComplete.mockRejectedValue(new Error('OTP expired'));
+it('says a wrong code did not work, with the reason underneath, and marks it', async () => {
+  mockComplete.mockRejectedValue(
+    new V2CodeError('invalid', 'invalid or expired code', undefined, 401),
+  );
   await renderSent();
   fireEvent.change(boxes()[0], { target: { value: '123456' } });
   fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
 
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('That code didn’t work');
-  expect(alert).toHaveTextContent('Details: OTP expired');
+  expect(alert).toHaveTextContent('Details: invalid or expired code');
   boxes().forEach((box) => expect(box).toHaveAttribute('aria-invalid', 'true'));
+});
+
+describe('a sign-in that failed for another reason than the code', () => {
+  // The code may well be right: only a 401 says it isn't.
+  it.each([
+    [
+      'accounts unavailable at /login/email (503)',
+      new V2CodeError('unavailable', 'try again shortly', undefined, 503),
+    ],
+    [
+      'GET /me after the code was taken (503)',
+      Object.assign(new Error('unavailable: try again shortly'), {
+        name: 'AccountsError',
+        status: 503,
+      }),
+    ],
+    ['the network', new TypeError('Failed to fetch')],
+  ])(
+    '%s says to try again, never that the code didn’t work, and leaves the boxes alone',
+    async (_, failure) => {
+      mockComplete.mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined);
+      await renderSent();
+      fireEvent.change(boxes()[0], { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Couldn’t sign you in just now. Try again.');
+      expect(alert).not.toHaveTextContent('That code didn’t work');
+      boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+      // Verify tries the same code again.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+      });
+      expect(mockComplete).toHaveBeenCalledTimes(2);
+      expect(mockComplete).toHaveBeenLastCalledWith({
+        otpId: 'code-1',
+        otpCode: '123456',
+        encryptionTarget: 'target-1',
+      });
+    },
+  );
 });
 
 it('leaves the boxes valid when the code could not be sent', async () => {
@@ -405,19 +448,19 @@ describe('a typed email (no account known yet)', () => {
   });
 
   it.each([
-    ['invalid', true],
-    ['locked', false],
-    ['unavailable', false],
+    ['invalid', /That code didn.t work/, true],
+    ['locked', /That code didn.t work/, false],
+    ['unavailable', /Couldn.t sign you in just now/, false],
   ] as const)(
-    'a %s answer says the code didn’t work (rejected boxes: %s)',
-    async (kind, rejected) => {
+    'a %s answer says %s (rejected boxes: %s)',
+    async (kind, text, rejected) => {
       mockComplete.mockRejectedValue(new V2CodeError(kind, 'nope'));
       await renderV2();
       typeCode();
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
       });
-      expect(await screen.findByText(/That code didn.t work/)).toBeInTheDocument();
+      expect(await screen.findByText(text)).toBeInTheDocument();
       expect(boxes()[0].getAttribute('aria-invalid') === 'true').toBe(rejected);
     },
   );
@@ -662,7 +705,9 @@ describe('"Use a passkey instead"', () => {
       fireEvent.click(passkeyLink()!);
     });
     expect(captureException).not.toHaveBeenCalled();
-    expect(screen.queryByText(/No DIMO account has this passkey/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No DIMO account has this passkey/),
+    ).not.toBeInTheDocument();
     expect(mockPasskeySignIn).not.toHaveBeenCalled();
   });
 

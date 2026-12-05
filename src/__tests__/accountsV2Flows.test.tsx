@@ -261,6 +261,8 @@ let signInsAnswer: number;
 let orphanEmails: Set<string>;
 /** Whether the device can keep a passkey, which the passkey offer needs. */
 let platformAuthenticator: boolean;
+/** What /login/email answers first, one status per request, before it signs in. */
+let loginFailures: number[];
 
 const lines = () => requests.map(({ method, url }) => `${method} ${url}`);
 const view = (account: Account) => ({
@@ -297,6 +299,15 @@ const answer = (request: Request): Response => {
     return json(200, { verificationToken: tokenFor(sealedFor(body.encryptedOtpBundle)) });
   }
   if (url === `${ACCOUNTS}/api/v2/login/email`) {
+    const failure = loginFailures.shift();
+    if (failure === 503) {
+      return json(503, { error: { code: 'unavailable', message: 'try again shortly' } });
+    }
+    if (failure === 401) {
+      return json(401, {
+        error: { code: 'unauthenticated', message: 'invalid or expired code' },
+      });
+    }
     if (orphanEmails.has(body.email)) {
       return json(409, {
         error: { code: 'conflict', message: 'this account needs support to sign in' },
@@ -448,6 +459,7 @@ beforeEach(() => {
   signInsAnswer = 204;
   orphanEmails = new Set();
   platformAuthenticator = false;
+  loginFailures = [];
   browserPasskey = 'anVuLWNyZWQ';
   stampLoginRefusal = null;
   setEmailRequest('none');
@@ -637,6 +649,47 @@ describe('an existing email', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await signedInAs(KIM);
     expectOnlyV2();
+  });
+});
+
+describe('a code sign-in accounts couldn’t finish', () => {
+  it('a 503 at /login/email says to try again; Verify sends only /login/email again, and signs in', async () => {
+    loginFailures = [503];
+    renderLogin();
+    enterEmail('jun@x.co');
+    await enterCode();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t sign you in just now. Try again.');
+    expect(alert).not.toHaveTextContent('That code didn’t work');
+    screen
+      .getAllByRole('textbox')
+      .forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    await signedInAs('sub-jun');
+    expect(lines().slice(0, 5)).toEqual([
+      `POST ${ACCOUNTS}/api/v2/email-codes`,
+      `POST ${ACCOUNTS}/api/v2/email-codes/verify`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `POST ${ACCOUNTS}/api/v2/login/email`,
+      `GET ${ACCOUNTS}/api/v2/me`,
+    ]);
+    // The same proof, sent again as it was.
+    expect(requests[3].body).toBe(requests[2].body);
+  });
+
+  it('a 401 at /login/email still says the code didn’t work, and marks it', async () => {
+    loginFailures = [401];
+    renderLogin();
+    enterEmail('jun@x.co');
+    await enterCode();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('That code didn’t work');
+    screen
+      .getAllByRole('textbox')
+      .forEach((box) => expect(box).toHaveAttribute('aria-invalid', 'true'));
   });
 });
 

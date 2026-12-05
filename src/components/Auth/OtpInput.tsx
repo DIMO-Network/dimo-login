@@ -158,11 +158,13 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         setError({ message: message('create.error_support') });
         return;
       }
+      // Only accounts' 401 says the code is wrong (or expired, or used).
+      const wrongCode = err instanceof V2CodeError && err.kind === 'invalid';
       // A wrong or expired code, or a lock after too many, is the person's
       // doing. Anything else may fail every code sign-in: Sentry hears of it,
       // with the status only, as the error can quote the email or accounts'
       // answer.
-      if (!(err instanceof V2CodeError && err.kind === 'invalid') && !isLock(err)) {
+      if (!wrongCode && !isLock(err)) {
         reportOnce('Code sign-in failed', statusOf(err));
       }
       // The code worked but the account couldn't be deployed: Verify tries
@@ -171,11 +173,15 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         setError({ message: message('signin.error.not_ready') });
         return;
       }
+      // Anything else (an outage, at /login/email or after it) says nothing of
+      // the code: Verify tries the same one again, which accounts still takes.
       setError({
-        message: message('otp.error.verify'),
+        message: message(
+          wrongCode || isLock(err) ? 'otp.error.verify' : 'otp.error.try_again',
+        ),
         detail: err instanceof Error ? err.message : undefined,
         // Only a wrong code marks the boxes; a lock or an outage doesn't.
-        codeRejected: !(err instanceof V2CodeError) || err.kind === 'invalid',
+        codeRejected: wrongCode,
       });
     } finally {
       setVerifying(false);

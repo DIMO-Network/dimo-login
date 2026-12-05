@@ -197,6 +197,8 @@ const ja: LocaleResources = {
   'otp.resent': '新しいコードを送信しました。',
   'otp.error.send': 'コードを送信できませんでした。もう一度お試しください。',
   'otp.error.verify': 'コードが正しくありません。確認して、もう一度お試しください。',
+  'otp.error.try_again':
+    'サインインできませんでした。しばらくしてからもう一度お試しください。',
   'otp.error.passkey_unknown':
     'そのパスキーは登録されていません。送信したコードを使ってください。',
   'otp.error.passkey':
