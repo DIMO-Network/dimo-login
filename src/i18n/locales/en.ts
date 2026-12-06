@@ -380,6 +380,7 @@ const en = {
   'manage.error.body': 'Nothing changed. Check your connection and try again.',
   // Cars on the org host
   'cars.grantee': 'Access goes to',
+  'share.signs_in_to': 'Also signs you in to',
   'cars.abilities': 'What it can read',
   'cars.ability.location_precise': 'Precise location',
   'cars.ability.events': 'Vehicle events',

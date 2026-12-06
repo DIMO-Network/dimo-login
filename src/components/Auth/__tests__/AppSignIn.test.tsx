@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   setAppState(undefined);
-  setResponseMode('query');
+  setResponseMode(undefined);
   Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
   Object.defineProperty(window, 'opener', { value: null, configurable: true });
   // Nothing of dex, whatever the test did.
@@ -104,15 +104,42 @@ it("makes the code for this app and the app's key, after the session check", asy
   expect(signInCodeForApp).toHaveBeenCalledWith(USER, { app: APP, jkt: JKT });
 });
 
-it('names the app as it published itself while it works', () => {
+// Look-alike names can't be refused yet, so the redirect host is shown beside
+// the name, as on the email and share screens.
+it('names the app as it published itself, beside its redirect host, while it works', () => {
   vi.mocked(signInCodeForApp).mockReturnValue(new Promise(() => {}));
   render(<AppSignIn />);
 
-  expect(screen.getByRole('status')).toHaveTextContent('Signing you in to Fleet Example');
+  expect(
+    screen.getByRole('heading', { name: 'Signing you in to Fleet Example…' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('fleet.example')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toBeInTheDocument();
+});
+
+it('shows the redirect host when the code can’t be made too', async () => {
+  vi.mocked(signInCodeForApp).mockRejectedValueOnce(new Error('down'));
+  render(<AppSignIn />);
+
+  await screen.findByRole('alert');
+  expect(screen.getByText('fleet.example')).toBeInTheDocument();
 });
 
 describe('the code goes back as a v1 login’s token does', () => {
-  it('in the query of a redirect, with dimoState', async () => {
+  // Unlike a v1 token, by default in the fragment: a code in a query lands in
+  // server, CDN and analytics logs.
+  it('in the fragment of a redirect by default, with dimoState', async () => {
+    render(<AppSignIn />);
+
+    await waitFor(() => expect(assigned).not.toBe(''));
+    const url = new URL(assigned);
+    expect(`${url.origin}${url.pathname}`).toBe(REDIRECT_URI);
+    expect(fragmentOf(url)).toEqual({ signInCode: 'the-code', dimoState: DIMO_STATE });
+    expect(url.search).toBe('');
+  });
+
+  it('in the query only with responseMode=query, with dimoState', async () => {
+    setResponseMode('query');
     render(<AppSignIn />);
 
     await waitFor(() => expect(assigned).not.toBe(''));
@@ -225,7 +252,7 @@ it('says so when the code can’t be made, and Try again makes it', async () => 
 
   await waitFor(() => expect(assigned).not.toBe(''));
   expect(signInCodeForApp).toHaveBeenCalledTimes(2);
-  expect(new URL(assigned).searchParams.get('signInCode')).toBe('the-code');
+  expect(fragmentOf(new URL(assigned)).signInCode).toBe('the-code');
 });
 
 it.each([

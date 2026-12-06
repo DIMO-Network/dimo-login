@@ -363,6 +363,7 @@ const ja: LocaleResources = {
   'manage.error.body': '何も変更されていません。接続を確認して、もう一度お試しください。',
   // org host 上の車両
   'cars.grantee': 'アクセス先',
+  'share.signs_in_to': '同時にサインインするアプリ',
   'cars.abilities': '読み取れる情報',
   'cars.ability.location_precise': '正確な位置',
   'cars.ability.events': '車両イベント',

@@ -71,11 +71,14 @@ const AddCarDetails = lazyScreen(() =>
  * left out of the answer.
  * The app is named as it published itself (its profile, which
  * DevCredentialsContext checked the redirect URI against). When the request
- * sends the app's key (jkt), the answer also signs the person in to the app:
- * a sign-in code (appSignIn.ts), made once the cars are shared so it has its
- * whole 5 minutes, goes with the cars and grants, and dimoState with it in the
- * message. A code that can't be made keeps the cars shared and offers Try
- * again; Cancel then answers with the cars alone. Never a dex token.
+ * sends the app's key (jkt), the answer also signs the person in to the app
+ * (clientId, even when the grantee is another DID), which the request card
+ * names with its redirect host: a sign-in code (appSignIn.ts), made once the
+ * cars are shared so it has its whole 5 minutes, goes with the cars and
+ * grants, in the redirect's fragment unless the request set
+ * responseMode=query, and dimoState with it in the message. A code that can't
+ * be made keeps the cars shared and offers Try again; Cancel then answers with
+ * the cars alone. Never a dex token.
  */
 export const ShareRequest: React.FC = () => {
   const t = useT();
@@ -99,9 +102,11 @@ export const ShareRequest: React.FC = () => {
   const person = user as V2User;
 
   const to = grantee || String(clientId);
-  // The app by the name it published; another grantee by its DID.
-  const toName =
-    (to === String(clientId) && (oemBrand?.name || devLicenseAlias)) || shortDid(to);
+  // The app (clientId) by the name it published, which a sign-in code is for;
+  // another grantee by its DID.
+  const appName = oemBrand?.name || devLicenseAlias || shortDid(String(clientId));
+  const toName = to === String(clientId) ? appName : shortDid(to);
+  const host = getRedirectHost(redirectUri);
   const request = useMemo(
     () => abilitiesFromRequest({ abilities, permissions }),
     [abilities, permissions],
@@ -304,6 +309,8 @@ export const ShareRequest: React.FC = () => {
       redirectUri,
       utm,
       () => setDone(true),
+      // A sign-in code stays out of the query unless the request asked for it.
+      { defaultResponseMode: 'fragment' },
     );
   };
 
@@ -334,10 +341,7 @@ export const ShareRequest: React.FC = () => {
           </ActionBar>
         }
       >
-        <ScreenHeader
-          title={t('share.title', { appName: toName })}
-          host={getRedirectHost(redirectUri)}
-        />
+        <ScreenHeader title={t('share.title', { appName: toName })} host={host} />
         <ErrorBox title={t('share.error.title')}>
           {request.refused
             ? t('cars.refused', { name: refusedName(request.refused) })
@@ -375,16 +379,21 @@ export const ShareRequest: React.FC = () => {
         </ActionBar>
       }
     >
-      <ScreenHeader
-        title={t('share.title', { appName: toName })}
-        host={getRedirectHost(redirectUri)}
-      />
+      <ScreenHeader title={t('share.title', { appName: toName })} host={host} />
 
       <div className="flex flex-col gap-3 rounded-card bg-card px-4 py-3.5">
         <div className="flex flex-col gap-0.5">
           <p className="text-label text-muted">{t('cars.grantee')}</p>
           <p className="text-body-sm font-medium text-ink wrap-anywhere">{to}</p>
         </div>
+        {/* The code is for the app, whoever gets the cars: say which, by name and host. */}
+        {jkt && (
+          <div className="flex flex-col gap-0.5">
+            <p className="text-label text-muted">{t('share.signs_in_to')}</p>
+            <p className="text-body-sm font-medium text-ink wrap-anywhere">{appName}</p>
+            <p className="text-body-sm text-muted wrap-anywhere">{host}</p>
+          </div>
+        )}
         <div className="flex flex-col gap-0.5">
           <p className="text-label text-muted">{t('cars.abilities')}</p>
           <ul className="flex flex-col gap-0.5 text-body-sm text-ink">
@@ -409,7 +418,7 @@ export const ShareRequest: React.FC = () => {
         </h2>
 
         {signInFailed && (
-          <ErrorBox title={t('app_sign_in.error.title', { appName: toName })}>
+          <ErrorBox title={t('app_sign_in.error.title', { appName })}>
             {t('share.sign_in_error.body')}
           </ErrorBox>
         )}

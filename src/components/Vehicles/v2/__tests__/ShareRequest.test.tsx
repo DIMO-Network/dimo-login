@@ -826,6 +826,10 @@ describe('a share that signs in too (jkt)', () => {
 
     await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
     expect(signInCodeForApp).toHaveBeenCalledWith(USER, { app: APP, jkt: JKT });
+    // An app DID's redirect answer: the code in the fragment unless the request asked otherwise.
+    expect(vi.mocked(backToThirdParty).mock.calls[0][4]).toEqual({
+      defaultResponseMode: 'fragment',
+    });
     expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
       sharedVehicles: CAR,
       grants: grantOf(CAR),
@@ -892,5 +896,57 @@ describe('a share that signs in too (jkt)', () => {
       grants: grantOf(CAR),
     });
     expect(signInCodeForApp).toHaveBeenCalledTimes(1);
+  });
+
+  // The sign-in is for the app (clientId), whoever the cars are shared with.
+  it('says which app it signs the person in to: its published name and redirect host', async () => {
+    render(<ShareRequest />);
+
+    expect(screen.getByText('Also signs you in to')).toBeInTheDocument();
+    const row = screen.getByText('Also signs you in to').parentElement!;
+    expect(within(row).getByText('Fleet Example')).toBeInTheDocument();
+    expect(within(row).getByText('app.example')).toBeInTheDocument();
+    await screen.findByText(shortDid(CAR));
+  });
+
+  it('names the app it signs in to when the cars go to another grantee', async () => {
+    Object.assign(mockCreds, { grantee: GRANTEE });
+    render(<ShareRequest />);
+
+    expect(
+      screen.getByRole('heading', {
+        name: `${shortDid(GRANTEE)} wants access to your vehicles`,
+      }),
+    ).toBeInTheDocument();
+    const row = screen.getByText('Also signs you in to').parentElement!;
+    expect(within(row).getByText('Fleet Example')).toBeInTheDocument();
+    expect(within(row).getByText('app.example')).toBeInTheDocument();
+
+    await choose(CAR);
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(shareCars).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ to: GRANTEE }),
+    );
+    expect(signInCodeForApp).toHaveBeenCalledWith(USER, { app: APP, jkt: JKT });
+  });
+
+  it("names the client app, not the grantee, when the code can't be made", async () => {
+    Object.assign(mockCreds, { grantee: GRANTEE });
+    vi.mocked(signInCodeForApp).mockRejectedValueOnce(new Error('dauth down'));
+    await share();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t sign you in to Fleet Example',
+    );
+  });
+
+  it('says nothing of a sign-in without a jkt', async () => {
+    delete mockCreds.jkt;
+    render(<ShareRequest />);
+
+    await screen.findByText(shortDid(CAR));
+    expect(screen.queryByText('Also signs you in to')).toBeNull();
   });
 });

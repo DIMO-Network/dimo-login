@@ -11,10 +11,11 @@ import type { V2User } from '../../services/v2/accountsV2';
 import { signInCodeForApp } from '../../services/v2/appSignIn';
 import { sendErrorToParent } from '../../utils/errorUtils';
 import { backToThirdParty, sendMessageToReferrer } from '../../utils/messageHandler';
+import { getRedirectHost } from '../../utils/urlHelpers';
 import { ErrorContent } from '../Shared/ErrorScreen';
 import { Loader } from '../Shared/Loader';
 import { useCarSession } from '../Vehicles/v2/useCarSession';
-import { ActionBar, Button, DoneHeader, Screen } from '../ui';
+import { ActionBar, Button, DoneHeader, OriginChip, Screen, ScreenHeader } from '../ui';
 
 /**
  * The SDK refusing the request (a malformed jkt), or dauth refusing it (4xx:
@@ -33,13 +34,16 @@ type Step = 'signing' | 'failed' | 'refused' | 'done';
  * An app DID's plain login, once the person has signed in (LIWD, spec §2
  * steps 4 and 5): a sign-in code for the app, bound to the key it sent (jkt),
  * signed by the person's wallet (services/v2/appSignIn.ts), goes back the way
- * a v1 login's token does: in the redirect's query (or its fragment, with
- * responseMode=fragment), or in an authResponse message to the redirect URI's
- * origin, with dimoState. Nothing goes to dex, and no token, wallet address
- * or email goes to the app: it redeems the code at dauth for a token whose
- * subject is the person's DID. The car session check runs first, as for a car
- * action. A failure says so and offers Try again; a refusal only Cancel, which
- * the app hears as a cancelled sign-in.
+ * a v1 login's token does, with dimoState: in an authResponse message to the
+ * redirect URI's origin, or in the redirect, where it goes in the fragment
+ * unless the request set responseMode=query (a code in a query lands in
+ * server, CDN and analytics logs). The app is named as it published itself,
+ * beside its redirect host: a look-alike name can't be refused, so the host
+ * is what tells the person which app it is. Nothing goes to dex, and no
+ * token, wallet address or email goes to the app: it redeems the code at
+ * dauth for a token whose subject is the person's DID. The car session check
+ * runs first, as for a car action. A failure says so and offers Try again; a
+ * refusal only Cancel, which the app hears as a cancelled sign-in.
  */
 export const AppSignIn: React.FC = () => {
   const t = useT();
@@ -64,7 +68,9 @@ export const AppSignIn: React.FC = () => {
         { eventType: 'authResponse', signInCode, ...(dimoState && { dimoState }) },
         redirectUri,
       );
-      backToThirdParty({ signInCode }, redirectUri, utm, () => setStep('done'));
+      backToThirdParty({ signInCode }, redirectUri, utm, () => setStep('done'), {
+        defaultResponseMode: 'fragment',
+      });
     } catch (error) {
       captureException(error);
       setStep(refused(error) ? 'refused' : 'failed');
@@ -86,8 +92,15 @@ export const AppSignIn: React.FC = () => {
     );
   }
 
+  const host = getRedirectHost(redirectUri);
+
   if (step === 'signing') {
-    return <Loader message={t('app_sign_in.loading', { appName })} />;
+    return (
+      <Screen>
+        <ScreenHeader title={t('app_sign_in.loading', { appName })} host={host} />
+        <Loader />
+      </Screen>
+    );
   }
 
   const cancel = () =>
@@ -110,6 +123,7 @@ export const AppSignIn: React.FC = () => {
         title={t('app_sign_in.error.title', { appName })}
         message={t(step === 'refused' ? 'app_sign_in.refused' : 'app_sign_in.error.body')}
       />
+      {host && <OriginChip host={host} />}
     </Screen>
   );
 };

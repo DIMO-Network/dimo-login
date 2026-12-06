@@ -337,6 +337,7 @@ const zhHant: LocaleResources = {
   'manage.error.body': '未做任何變更。請檢查你的網路連線，然後再試一次。',
   // org host 上的車輛
   'cars.grantee': '存取權授予',
+  'share.signs_in_to': '同時登入到',
   'cars.abilities': '可讀取的內容',
   'cars.ability.location_precise': '精確位置',
   'cars.ability.events': '車輛事件',

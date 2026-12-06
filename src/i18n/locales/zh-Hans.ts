@@ -332,6 +332,7 @@ const zhHans: LocaleResources = {
   'manage.error.body': '未做任何更改。请检查网络连接并重试。',
   // org host 上的车辆
   'cars.grantee': '访问权限授予',
+  'share.signs_in_to': '同时登录到',
   'cars.abilities': '可读取的内容',
   'cars.ability.location_precise': '精确位置',
   'cars.ability.events': '车辆事件',

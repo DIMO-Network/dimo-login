@@ -169,6 +169,66 @@ describe('redirect back to the app', () => {
     expect(url.hash).toBe('');
   });
 
+  // An app DID answers in the fragment unless the request asked for the query:
+  // a code in a query lands in server, CDN and analytics logs.
+  describe("an app DID's answer (defaultResponseMode: 'fragment')", () => {
+    const DIMO_STATE = 'abcdefABCDEF0123456789';
+    const fragmentOf = (url: URL) =>
+      Object.fromEntries(new URLSearchParams(url.hash.replace(/^#/, '')));
+    const asAppDid = { defaultResponseMode: 'fragment' } as const;
+
+    beforeEach(() => setAppState(DIMO_STATE));
+    afterEach(() => {
+      setResponseMode(undefined);
+      setAppState(undefined);
+    });
+
+    it('puts the code and dimoState in the fragment when the request names no mode', () => {
+      backToThirdParty({ signInCode: 'the-code' }, REGISTERED, '', undefined, asAppDid);
+      const url = new URL(assigned);
+      expect(fragmentOf(url)).toEqual({ signInCode: 'the-code', dimoState: DIMO_STATE });
+      expect(url.search).toBe('');
+    });
+
+    it('keeps a share result in the query beside the code in the fragment', () => {
+      backToThirdParty(
+        { sharedVehicles: 'did:dimo:a', grants: 'at://x/y/1', signInCode: 'the-code' },
+        REGISTERED,
+        '',
+        undefined,
+        asAppDid,
+      );
+      const url = new URL(assigned);
+      expect(fragmentOf(url)).toEqual({ signInCode: 'the-code', dimoState: DIMO_STATE });
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        sharedVehicles: 'did:dimo:a',
+        grants: 'at://x/y/1',
+      });
+    });
+
+    it('puts them in the query only when the request set responseMode=query', () => {
+      setResponseMode('query');
+      backToThirdParty({ signInCode: 'the-code' }, REGISTERED, '', undefined, asAppDid);
+      const url = new URL(assigned);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        signInCode: 'the-code',
+        dimoState: DIMO_STATE,
+      });
+      expect(url.hash).toBe('');
+    });
+
+    it('keeps a v1 answer in the query when the request names no mode', () => {
+      backToThirdParty({ token: 'jwt', walletAddress: '0xabc' }, REGISTERED, '');
+      const url = new URL(assigned);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        token: 'jwt',
+        walletAddress: '0xabc',
+        dimoState: DIMO_STATE,
+      });
+      expect(url.hash).toBe('');
+    });
+  });
+
   it('sends the email when it was shared', () => {
     backToThirdParty(
       { token: 'jwt', walletAddress: '0xabc', email: 'jun@example.com' },
@@ -188,7 +248,7 @@ describe('redirect back to the app', () => {
     });
 
     afterEach(() => {
-      setResponseMode('query');
+      setResponseMode(undefined);
       setAppState(undefined);
     });
 

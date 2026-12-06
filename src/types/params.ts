@@ -64,9 +64,11 @@ export interface BaseParams {
   /** The SDK's redirect-mode nonce, returned with every redirect back. */
   dimoState?: string;
   /**
-   * Redirect mode: where the session (token, walletAddress, email, logout and
-   * dimoState) goes on the way back. `query` (the default) or `fragment`; any
-   * other value is dropped. A redirect URI that has a `#` gets the query.
+   * Redirect mode: where the session (token, walletAddress, email, logout, an
+   * app DID's signInCode, and dimoState) goes on the way back. `query` or
+   * `fragment`; any other value is dropped. Unset, a v1 app's answer goes in
+   * the query and an app DID's in the fragment. A redirect URI that has a `#`
+   * gets the query.
    */
   responseMode?: ResponseMode;
   /**

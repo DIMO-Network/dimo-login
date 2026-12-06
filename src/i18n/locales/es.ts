@@ -401,6 +401,7 @@ const es: PluralLocaleResources = {
   'manage.error.body': 'No se cambió nada. Revisa tu conexión e inténtalo de nuevo.',
   // Vehículos en el org host
   'cars.grantee': 'El acceso es para',
+  'share.signs_in_to': 'También inicia tu sesión en',
   'cars.abilities': 'Qué puede leer',
   'cars.ability.location_precise': 'Ubicación precisa',
   'cars.ability.events': 'Eventos del vehículo',
