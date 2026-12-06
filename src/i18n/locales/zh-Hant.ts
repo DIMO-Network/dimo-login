@@ -57,6 +57,14 @@ const zhHant: LocaleResources = {
   'error.credentials_unavailable.title': '我們無法檢查此應用程式',
   'error.credentials_unavailable.message':
     '我們嘗試驗證時，DIMO沒有回應。請檢查你的網路連線，然後從應用程式重新開始。',
+  'error.app_profile_missing.message':
+    '此應用程式尚未在DIMO上發布其名稱和重新導向URI，因此你無法在此登入或共享。請聯絡該應用程式的客服團隊。',
+  'error.app_profile_invalid.message':
+    '此應用程式在DIMO上發布的名稱或重新導向URI無效，因此你無法在此登入或共享。請聯絡該應用程式的客服團隊。',
+  'error.redirect_unpublished.message':
+    '此應用程式要求將你送回一個它未在DIMO上發布的位址，因此你無法在此登入或共享。請聯絡該應用程式的客服團隊。',
+  'error.jkt_invalid.message':
+    '此應用程式未傳送這次登入所需的有效金鑰，因此你無法在此登入。請聯絡該應用程式的客服團隊。',
   'error.missing_transaction_data.title': '缺少交易資料',
   'error.missing_transaction_data.message':
     '應用程式未傳送要簽署的交易。請檢查設定後重新載入。',
@@ -215,6 +223,10 @@ const zhHant: LocaleResources = {
   'passkey_offer.error': '無法新增密碼金鑰。你可以繼續使用電子郵件驗證碼登入。',
 
   'login_done.title': '你已登入',
+  'app_sign_in.loading': '正在登入{{appName}}…',
+  'app_sign_in.error.title': '無法登入{{appName}}',
+  'app_sign_in.error.body': '請檢查你的網路連線，然後再試一次。',
+  'app_sign_in.refused': 'DIMO未允許你登入此應用程式。請聯絡該應用程式的客服團隊。',
   'account.signed_in_as': '已登入：{{email}}',
   'logout.signing_out': '正在登出…',
 
@@ -258,6 +270,7 @@ const zhHant: LocaleResources = {
   'share.keep_open': '共享完成前請勿關閉此視窗。每輛車需要幾秒鐘。',
   'share.error.title': '無法共享你的車輛',
   'share.error.body': '未共享任何內容。請檢查你的網路連線，然後再試一次。',
+  'share.sign_in_error.body': '你的車輛已共享。請再試一次以完成登入。',
   'share.load_error.title': '無法載入你的車輛',
   'share.load_error.body': '請檢查你的網路連線，然後再試一次。',
   'share.empty.title': '尚未連接任何車輛',

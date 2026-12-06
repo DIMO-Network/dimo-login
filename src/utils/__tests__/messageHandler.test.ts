@@ -157,6 +157,18 @@ describe('redirect back to the app', () => {
     );
   });
 
+  it("puts an app DID's sign-in code and dimoState in the query by default", () => {
+    setAppState('abcdefABCDEF0123456789');
+    backToThirdParty({ signInCode: 'the-code' }, REGISTERED, '');
+    setAppState(undefined);
+    const url = new URL(assigned);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      signInCode: 'the-code',
+      dimoState: 'abcdefABCDEF0123456789',
+    });
+    expect(url.hash).toBe('');
+  });
+
   it('sends the email when it was shared', () => {
     backToThirdParty(
       { token: 'jwt', walletAddress: '0xabc', email: 'jun@example.com' },
@@ -234,6 +246,34 @@ describe('redirect back to the app', () => {
       expect(url.searchParams.get('token')).toBe('jwt');
       expect(url.searchParams.get('dimoState')).toBe(DIMO_STATE);
       expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    // An app DID's sign-in code (LIWD) is a credential, as a token is.
+    it("puts an app DID's sign-in code and dimoState in the fragment", () => {
+      backToThirdParty({ signInCode: 'the-code' }, REGISTERED, '');
+      const url = new URL(assigned);
+      expect(Object.fromEntries(fragmentOf(url))).toEqual({
+        signInCode: 'the-code',
+        dimoState: DIMO_STATE,
+      });
+      expect(url.search).toBe('');
+    });
+
+    it('keeps a share result in the query beside a sign-in code in the fragment', () => {
+      backToThirdParty(
+        { sharedVehicles: 'did:dimo:a', grants: 'at://x/y/1', signInCode: 'the-code' },
+        REGISTERED,
+        '',
+      );
+      const url = new URL(assigned);
+      expect(Object.fromEntries(fragmentOf(url))).toEqual({
+        signInCode: 'the-code',
+        dimoState: DIMO_STATE,
+      });
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        sharedVehicles: 'did:dimo:a',
+        grants: 'at://x/y/1',
+      });
     });
 
     it('keeps an error, and its dimoState, in the query', () => {

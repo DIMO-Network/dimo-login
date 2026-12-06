@@ -66,6 +66,14 @@ const es: PluralLocaleResources = {
   'error.credentials_unavailable.title': 'No pudimos verificar esta app',
   'error.credentials_unavailable.message':
     'DIMO no respondió cuando intentamos verificarla. Revisa tu conexión y vuelve a empezar desde la app.',
+  'error.app_profile_missing.message':
+    'No ha publicado su nombre ni sus URI de redirección en DIMO, así que no puedes iniciar sesión ni compartir desde aquí. Comunícate con el equipo de soporte de la app.',
+  'error.app_profile_invalid.message':
+    'El nombre o las URI de redirección que publicó en DIMO no son válidos, así que no puedes iniciar sesión ni compartir desde aquí. Comunícate con el equipo de soporte de la app.',
+  'error.redirect_unpublished.message':
+    'Pidió enviarte de vuelta a una dirección que no ha publicado en DIMO, así que no puedes iniciar sesión ni compartir desde aquí. Comunícate con el equipo de soporte de la app.',
+  'error.jkt_invalid.message':
+    'No envió una clave válida para este inicio de sesión, así que no puedes iniciar sesión desde aquí. Comunícate con el equipo de soporte de la app.',
   'error.missing_transaction_data.title': 'Faltan los datos de la transacción',
   'error.missing_transaction_data.message':
     'La app no envió una transacción para firmar. Revisa la configuración y vuelve a cargar la página.',
@@ -256,6 +264,11 @@ const es: PluralLocaleResources = {
 
   // Plain sign-in done, and signing out
   'login_done.title': 'Iniciaste sesión',
+  'app_sign_in.loading': 'Iniciando sesión en {{appName}}…',
+  'app_sign_in.error.title': 'No se pudo iniciar sesión en {{appName}}',
+  'app_sign_in.error.body': 'Revisa tu conexión e inténtalo de nuevo.',
+  'app_sign_in.refused':
+    'DIMO no pudo iniciar tu sesión en esta app. Comunícate con el equipo de soporte de la app.',
   'account.signed_in_as': 'Sesión iniciada como {{email}}',
   'logout.signing_out': 'Cerrando sesión…',
 
@@ -310,6 +323,8 @@ const es: PluralLocaleResources = {
     'Mantén esta ventana abierta hasta que termine. Tarda unos segundos por vehículo.',
   'share.error.title': 'No se pudieron compartir tus vehículos',
   'share.error.body': 'No se compartió nada. Revisa tu conexión e inténtalo de nuevo.',
+  'share.sign_in_error.body':
+    'Tus vehículos ya están compartidos. Inténtalo de nuevo para terminar de iniciar sesión.',
   'share.load_error.title': 'No se pudieron cargar tus vehículos',
   'share.load_error.body': 'Revisa tu conexión e inténtalo de nuevo.',
   'share.empty.title': 'Aún no tienes vehículos conectados',

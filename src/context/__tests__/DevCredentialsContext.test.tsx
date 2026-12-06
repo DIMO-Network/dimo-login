@@ -12,6 +12,7 @@ import { saveFlowSnapshot } from '../../utils/flowSnapshot';
 import { reportRefusal } from '../../utils/reportRefusal';
 import { sendMessageToReferrer } from '../../utils/messageHandler';
 import { initKernelSigner } from '../../services/walletLoader';
+import { checkAppDid } from '../../services/v2/appProfile';
 import { initializeSession } from '../../services/sessionService';
 import { UiStates } from '../../enums';
 import {
@@ -33,6 +34,8 @@ vi.mock('../../services/identityService', () => ({
   isValidDeveloperLicense: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('../../services/walletLoader', () => ({ initKernelSigner: vi.fn() }));
+// An app DID's published profile (appProfile.test covers the check itself).
+vi.mock('../../services/v2/appProfile', () => ({ checkAppDid: vi.fn() }));
 vi.mock('../../services/configurationService', () => ({
   getConfigurationById: vi.fn(),
 }));
@@ -552,20 +555,41 @@ describe('DevCredentialsContext: who may configure the login', () => {
 
 describe('DevCredentialsContext: an app DID', () => {
   const APP_DID = 'did:dimo:appappappappappappappapp';
+  const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
+  // The config alone opens the gate (R5): no REACT_APP_ENVIRONMENT.
   const V2 = {
-    REACT_APP_ENVIRONMENT: 'dev',
     REACT_APP_ORG_HOST_URL: 'https://org-host.example',
+    REACT_APP_DAUTH_URL: 'https://dauth.example',
+    REACT_APP_DID_DIRECTORY_URL: 'https://did.example',
   };
 
-  beforeEach(() => Object.assign(process.env, V2));
-  afterEach(() => Object.keys(V2).forEach((key) => delete process.env[key]));
+  beforeEach(() => {
+    Object.assign(process.env, V2);
+    (checkAppDid as Mock).mockResolvedValue({ ok: true, name: 'Fleet Example' });
+  });
+  afterEach(() => {
+    Object.keys(V2).forEach((key) => delete process.env[key]);
+    delete process.env.REACT_APP_ENVIRONMENT;
+  });
 
-  // [waitingForDevLicense, invalidCredentials]: '[false,true]' is a finished refusal.
+  // [waitingForDevLicense, invalidCredentials, credentialsUnavailable, appDidRefusal, devLicenseAlias]
   const VerdictProbe = () => {
-    const { waitingForDevLicense, invalidCredentials } = useDevCredentials();
+    const {
+      waitingForDevLicense,
+      invalidCredentials,
+      credentialsUnavailable,
+      appDidRefusal,
+      devLicenseAlias,
+    } = useDevCredentials();
     return (
       <span data-testid="probe">
-        {JSON.stringify([waitingForDevLicense, invalidCredentials])}
+        {JSON.stringify([
+          waitingForDevLicense,
+          invalidCredentials,
+          credentialsUnavailable ?? false,
+          appDidRefusal ?? null,
+          devLicenseAlias,
+        ])}
       </span>
     );
   };
@@ -579,30 +603,95 @@ describe('DevCredentialsContext: an app DID', () => {
         </GlobalOraclesProvider>
       </UIManagerProvider>,
     );
+  const ACCEPTED = '[false,false,false,null,"Fleet Example"]';
+  const REFUSED = '[false,true,false,null,""]';
 
-  it('takes a share request without looking a DID up as a license', async () => {
-    renderProvider('invalidCredentials');
+  it('takes a share request whose redirect URI the app published, and names the app as it did', async () => {
+    renderVerdict();
     await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
 
-    await waitFor(() => expect(probe()).toBe('false'));
+    await waitFor(() => expect(probe()).toBe(ACCEPTED));
+    expect(checkAppDid).toHaveBeenLastCalledWith({
+      app: APP_DID,
+      redirectUri: REDIRECT_URI,
+      jkt: undefined,
+      jktRequired: false,
+    });
     expect(getDeveloperLicense).not.toHaveBeenCalled();
     expect(isValidDeveloperLicense).not.toHaveBeenCalled();
     expect(initKernelSigner).toHaveBeenCalledWith(APP_DID, APP_DID, REDIRECT_URI);
   });
 
+  it("takes a plain login, which needs the app's key (jkt)", async () => {
+    renderVerdict();
+    await dispatchAuthInit({ clientId: APP_DID, entryState: 'EMAIL_INPUT', jkt: JKT });
+
+    await waitFor(() => expect(probe()).toBe(ACCEPTED));
+    expect(checkAppDid).toHaveBeenLastCalledWith({
+      app: APP_DID,
+      redirectUri: REDIRECT_URI,
+      jkt: JKT,
+      jktRequired: true,
+    });
+    expect(initKernelSigner).toHaveBeenCalledWith(APP_DID, APP_DID, REDIRECT_URI);
+  });
+
+  it('takes a plain login from a redirect, with its jkt and dimoState', async () => {
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${APP_DID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}&jkt=${JKT}&dimoState=abcdefABCDEF0123456789`,
+    );
+    renderVerdict();
+
+    await waitFor(() => expect(probe()).toBe(ACCEPTED));
+    expect(checkAppDid).toHaveBeenLastCalledWith({
+      app: APP_DID,
+      redirectUri: REDIRECT_URI,
+      jkt: JKT,
+      jktRequired: true,
+    });
+  });
+
+  it.each(['no_profile', 'invalid_profile', 'redirect_unlisted', 'jkt_invalid'])(
+    'refuses the request, saying why (%s)',
+    async (reason) => {
+      (checkAppDid as Mock).mockResolvedValue({ ok: false, reason });
+      renderVerdict();
+      await dispatchAuthInit({ clientId: APP_DID, entryState: 'EMAIL_INPUT' });
+
+      await waitFor(() =>
+        expect(probe()).toBe(`[false,true,false,${JSON.stringify(reason)},""]`),
+      );
+      expect(initKernelSigner).not.toHaveBeenCalled();
+      expect(getDeveloperLicense).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says the app couldn’t be checked when the directory doesn’t answer', async () => {
+    (checkAppDid as Mock).mockRejectedValue(new Error('directory down'));
+    renderVerdict();
+    await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
+
+    await waitFor(() => expect(probe()).toBe('[false,true,true,null,""]'));
+    expect(initKernelSigner).not.toHaveBeenCalled();
+  });
+
   it.each([
-    'EMAIL_INPUT',
     'ACCOUNT_MANAGER',
     'SIGN_MESSAGE',
     'ADVANCED_TRANSACTION',
     'PROVISION_DEVELOPER_LICENSE',
+    'CONNECTED_APPS',
+    'LOGOUT',
   ])(
-    'refuses a DID asking for anything but a share (%s), with no license lookup',
+    'refuses a DID asking for anything but a login or a share (%s), looking nothing up',
     async (entryState) => {
       renderVerdict();
-      await dispatchAuthInit({ clientId: APP_DID, entryState });
+      await dispatchAuthInit({ clientId: APP_DID, entryState, jkt: JKT });
 
-      await waitFor(() => expect(probe()).toBe('[false,true]'));
+      await waitFor(() => expect(probe()).toBe(REFUSED));
+      expect(checkAppDid).not.toHaveBeenCalled();
       expect(getDeveloperLicense).not.toHaveBeenCalled();
       expect(initKernelSigner).not.toHaveBeenCalled();
     },
@@ -616,25 +705,11 @@ describe('DevCredentialsContext: an app DID', () => {
       entryState: 'PROVISION_DEVELOPER_LICENSE',
     });
 
-    await waitFor(() => expect(probe()).toBe('[false,true]'));
+    await waitFor(() => expect(probe()).toMatch(/^\[false,true,/));
     expect(initKernelSigner).not.toHaveBeenCalled();
   });
 
-  it('refuses a plain login from a DID in a redirect too', async () => {
-    window.history.pushState(
-      {},
-      '',
-      `/?clientId=${APP_DID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}`,
-    );
-    mockEmbedded = true;
-    mockEmbedderOrigin = APP_ORIGIN;
-    renderVerdict();
-
-    await waitFor(() => expect(probe()).toBe('[false,true]'));
-    expect(getDeveloperLicense).not.toHaveBeenCalled();
-  });
-
-  it("still refuses a share request from a page that isn't the redirect URI's origin", async () => {
+  it("still refuses a page that isn't the redirect URI's origin, published URI or not", async () => {
     renderProvider('invalidCredentials');
     await dispatchAuthInit(
       { clientId: APP_DID, entryState: 'VEHICLE_MANAGER' },
@@ -643,61 +718,83 @@ describe('DevCredentialsContext: an app DID', () => {
 
     await waitFor(() => expect(reportRefusal).toHaveBeenCalled());
     expect(probe()).toBe('true');
+    expect(initKernelSigner).not.toHaveBeenCalled();
   });
 
-  // No license names an app DID's redirect URIs (phase 3), so its scheme is
-  // checked here: https, or http on a loopback host (T7-4). Redirect mode, where
-  // no page calls, so only the scheme stands between the request and the redirect.
-  describe('the redirect URI of a DID share request', () => {
-    const viaRedirect = (redirectUri: string) => {
-      window.history.pushState(
-        {},
-        '',
-        `/?clientId=${APP_DID}&entryState=VEHICLE_MANAGER&redirectUri=${encodeURIComponent(redirectUri)}`,
-      );
-      renderVerdict();
-    };
+  describe('the gate (R5): the config, in any environment', () => {
+    it.each(['dev', 'staging', 'prod', undefined])(
+      'is off without the org host (REACT_APP_ENVIRONMENT=%s): refused, nothing looked up',
+      async (environment) => {
+        if (environment) process.env.REACT_APP_ENVIRONMENT = environment;
+        delete process.env.REACT_APP_ORG_HOST_URL;
+        renderVerdict();
+        await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
 
-    it.each([
-      // eslint-disable-next-line no-script-url -- the scheme under test
-      'javascript:alert(document.domain)',
-      'data:text/html,<script>alert(1)</script>',
-      'http://evil.example/callback',
-      'ftp://app.example/callback',
-      'http://localhost.evil.example/callback',
-    ])('refuses %s', async (redirectUri) => {
-      viaRedirect(redirectUri);
+        await waitFor(() => expect(probe()).toBe(REFUSED));
+        expect(checkAppDid).not.toHaveBeenCalled();
+        expect(getDeveloperLicense).not.toHaveBeenCalled();
+      },
+    );
 
-      // The URL's params land one by one, so a first check refuses before
-      // entryState arrives; let every check run before reading the verdict.
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      });
-      expect(probe()).toBe('[false,true]');
-      expect(initKernelSigner).not.toHaveBeenCalled();
-    });
+    it.each(['REACT_APP_DAUTH_URL', 'REACT_APP_DID_DIRECTORY_URL'])(
+      'is off without %s',
+      async (name) => {
+        delete process.env[name];
+        renderVerdict();
+        await dispatchAuthInit({
+          clientId: APP_DID,
+          entryState: 'EMAIL_INPUT',
+          jkt: JKT,
+        });
 
-    it.each([
-      'https://app.example/callback',
-      'http://localhost:3000/callback',
-      'http://localhost/callback',
-      'http://127.0.0.1:8080/callback',
-      'http://[::1]:3000/callback',
-    ])('accepts %s', async (redirectUri) => {
-      viaRedirect(redirectUri);
+        await waitFor(() => expect(probe()).toBe(REFUSED));
+        expect(checkAppDid).not.toHaveBeenCalled();
+      },
+    );
 
-      await waitFor(() => expect(probe()).toBe('[false,false]'));
-      expect(initKernelSigner).toHaveBeenCalledWith(APP_DID, APP_DID, redirectUri);
-    });
+    it.each(['staging', 'prod'])(
+      'is on with the config, even in %s',
+      async (environment) => {
+        process.env.REACT_APP_ENVIRONMENT = environment;
+        renderVerdict();
+        await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
+
+        await waitFor(() => expect(probe()).toBe(ACCEPTED));
+      },
+    );
   });
 
-  it('refuses a DID share request outside development, with no license lookup', async () => {
-    process.env.REACT_APP_ENVIRONMENT = 'staging';
+  it("takes the app's key (jkt) only with who is asking, never from an action message", async () => {
     renderVerdict();
     await dispatchAuthInit({ clientId: APP_DID, entryState: 'VEHICLE_MANAGER' });
+    await waitFor(() => expect(probe()).toBe(ACCEPTED));
+    const before = (checkAppDid as Mock).mock.calls.length;
 
-    await waitFor(() => expect(probe()).toBe('[false,true]'));
-    expect(getDeveloperLicense).not.toHaveBeenCalled();
+    // An action message can't change who is asking, the jkt included.
+    await dispatchMessage({
+      eventType: 'SHARE_VEHICLES_DATA',
+      jkt: JKT,
+      permissions: '1',
+    });
+
+    expect((checkAppDid as Mock).mock.calls.length).toBe(before);
+    expect((checkAppDid as Mock).mock.lastCall?.[0].jkt).toBeUndefined();
+  });
+});
+
+describe('DevCredentialsContext: a v1 client ID', () => {
+  it('is checked against its license as before, whatever jkt it sends', async () => {
+    renderProvider('devLicenseAlias');
+    await dispatchAuthInit({
+      clientId: CLIENT_ID,
+      jkt: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs',
+    });
+
+    await waitFor(() => expect(probe()).toBe('"Acme"'));
+    expect(getDeveloperLicense).toHaveBeenCalledWith(CLIENT_ID);
+    expect(isValidDeveloperLicense).toHaveBeenCalledWith({}, REDIRECT_URI);
+    expect(checkAppDid).not.toHaveBeenCalled();
+    expect(initKernelSigner).toHaveBeenCalledWith(CLIENT_ID, CLIENT_ID, REDIRECT_URI);
   });
 });
 

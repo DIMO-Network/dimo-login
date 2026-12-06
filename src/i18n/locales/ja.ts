@@ -58,6 +58,14 @@ const ja: LocaleResources = {
   'error.credentials_unavailable.title': 'このアプリを確認できませんでした',
   'error.credentials_unavailable.message':
     '確認しようとしましたが、DIMOから応答がありませんでした。接続を確認して、アプリからもう一度やり直してください。',
+  'error.app_profile_missing.message':
+    'このアプリはDIMOに名前とリダイレクトURIを公開していないため、ここからサインインや共有はできません。アプリのサポート窓口にお問い合わせください。',
+  'error.app_profile_invalid.message':
+    'このアプリがDIMOに公開している名前またはリダイレクトURIが無効なため、ここからサインインや共有はできません。アプリのサポート窓口にお問い合わせください。',
+  'error.redirect_unpublished.message':
+    'このアプリはDIMOに公開していない戻り先を指定したため、ここからサインインや共有はできません。アプリのサポート窓口にお問い合わせください。',
+  'error.jkt_invalid.message':
+    'このアプリからこのサインイン用の有効なキーが送られなかったため、ここからサインインできません。アプリのサポート窓口にお問い合わせください。',
   'error.missing_transaction_data.title': 'トランザクションデータがありません',
   'error.missing_transaction_data.message':
     'アプリから署名するトランザクションが送信されていません。設定を確認して再読み込みしてください。',
@@ -233,6 +241,11 @@ const ja: LocaleResources = {
     'パスキーを追加できませんでした。引き続きメールのコードでサインインできます。',
 
   'login_done.title': 'サインインしました',
+  'app_sign_in.loading': '{{appName}}にサインインしています…',
+  'app_sign_in.error.title': '{{appName}}にサインインできませんでした',
+  'app_sign_in.error.body': '接続を確認して、もう一度お試しください。',
+  'app_sign_in.refused':
+    'DIMOはこのアプリへのサインインを許可しませんでした。アプリのサポート窓口にお問い合わせください。',
   'account.signed_in_as': '{{email}}でサインイン中',
   'logout.signing_out': 'サインアウトしています…',
 
@@ -279,6 +292,8 @@ const ja: LocaleResources = {
     '共有が完了するまで、このウィンドウを閉じないでください。車両1台につき数秒かかります。',
   'share.error.title': '車両を共有できませんでした',
   'share.error.body': '何も共有されていません。接続を確認して、もう一度お試しください。',
+  'share.sign_in_error.body':
+    '車両は共有済みです。もう一度お試しいただくと、サインインが完了します。',
   'share.load_error.title': '車両を読み込めませんでした',
   'share.load_error.body': '接続を確認して、もう一度お試しください。',
   'share.empty.title': '接続済みの車両はまだありません',

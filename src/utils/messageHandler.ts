@@ -72,10 +72,11 @@ export const setResponseMode = (value: ResponseMode) => {
   responseMode = value;
 };
 
-// What the SDK reads from a redirect back. In fragment mode these, and
-// dimoState, go in the fragment; what the app reads itself (error,
-// transactionHash, sharedVehicles…) stays in the query.
-const SESSION_KEYS = new Set(['token', 'walletAddress', 'email', 'logout']);
+// What the SDK reads from a redirect back, and an app DID's sign-in code
+// (LIWD), a credential as a token is. In fragment mode these, and dimoState,
+// go in the fragment; what the app reads itself (error, transactionHash,
+// sharedVehicles…) stays in the query.
+const SESSION_KEYS = new Set(['token', 'walletAddress', 'email', 'logout', 'signInCode']);
 
 export function backToThirdParty(
   payload: Record<string, string | number | boolean | undefined | null>,

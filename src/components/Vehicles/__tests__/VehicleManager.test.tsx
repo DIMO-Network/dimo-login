@@ -15,8 +15,9 @@ vi.mock('../v2/ShareRequest', () => ({ ShareRequest: () => <p>v2 share</p> }));
 import { VehicleManager } from '../VehicleManager';
 
 const ON = {
-  REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_ORG_HOST_URL: 'https://org-host.example',
+  REACT_APP_DAUTH_URL: 'https://dauth.example',
+  REACT_APP_DID_DIRECTORY_URL: 'https://did.example',
 };
 
 const renderManager = (creds: Record<string, unknown>) => {
@@ -52,8 +53,8 @@ it('keeps a request from a v1 client ID on the v1 share', async () => {
   expect(await screen.findByText('v1 share')).toBeInTheDocument();
 });
 
-it('keeps an app DID off v2 outside development', async () => {
-  process.env.REACT_APP_ENVIRONMENT = 'prod';
+it('keeps an app DID off v2 without the config', async () => {
+  delete process.env.REACT_APP_DID_DIRECTORY_URL;
   renderManager({ clientId: APP, entryState: 'VEHICLE_MANAGER', permissions: '1' });
   expect(await screen.findByText('v1 share')).toBeInTheDocument();
 });

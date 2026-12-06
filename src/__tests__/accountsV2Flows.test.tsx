@@ -2,7 +2,7 @@
 /**
  * Signing in and up end to end, on accounts v2 only. The real screens,
  * UIManager and AuthProvider, the real code sign-in, account session module
- * and transactions SDK (0.8.1) run against a fake network (accounts and
+ * and transactions SDK (0.9.0) run against a fake network (accounts and
  * Turnkey) that this file answers and records line by line. Faked: Turnkey's
  * enclave sealing (the code is "sealed" by naming the key it's for), the
  * passkey prompts (navigator.credentials and passkey creation), the wallet
@@ -61,6 +61,10 @@ const mocks = vi.hoisted(() => {
       `${b64({ alg: 'none' })}.${b64({ sub: address, exp: TOKEN_EXP })}.sig`,
     sentry: [] as unknown[][],
     messages: [] as unknown[][],
+    /** The app's settings; an app DID's in its own tests. */
+    creds: {} as Record<string, unknown>,
+    /** Each call to DIMO's challenge server (dex): never one for an app DID. */
+    dex: [] as unknown[][],
     oauthSuccess: undefined as ((token: string) => unknown) | undefined,
   };
 });
@@ -71,13 +75,7 @@ vi.mock('@sentry/react', () => ({
   addBreadcrumb: (...args: unknown[]) => mocks.sentry.push(['breadcrumb', ...args]),
 }));
 vi.mock('../context/DevCredentialsContext', () => ({
-  useDevCredentials: () => ({
-    clientId: '0x2222222222222222222222222222222222222222',
-    devLicenseAlias: 'Acme',
-    oemBrand: null,
-    redirectUri: 'https://acme.example/callback',
-    utm: '',
-  }),
+  useDevCredentials: () => mocks.creds,
 }));
 // What the app is told: postMessage and the redirect back.
 vi.mock('../utils/messageHandler', () => ({
@@ -103,14 +101,17 @@ vi.mock('../screens', () => ({
 vi.mock('../services/v2/phone', () => ({ accountPhone: async () => '+15551234567' }));
 // DIMO's challenge server: a challenge for the smart account, a token for it.
 vi.mock('../services/authService', () => ({
-  generateChallenge: async ({ address }: { address: string }) => ({
-    success: true,
-    data: { challenge: `challenge-for:${address}`, state: address },
-  }),
-  submitWeb3Challenge: async ({ state }: { state: string }) => ({
-    success: true,
-    data: { access_token: mocks.tokenFor(state) },
-  }),
+  generateChallenge: async (params: { address: string }) => {
+    mocks.dex.push(['challenge', params]);
+    return {
+      success: true,
+      data: { challenge: `challenge-for:${params.address}`, state: params.address },
+    };
+  },
+  submitWeb3Challenge: async (params: { state: string }) => {
+    mocks.dex.push(['submit', params]);
+    return { success: true, data: { access_token: mocks.tokenFor(params.state) } };
+  },
 }));
 // Turnkey's client fetches through cross-fetch, past the fake network: its
 // requests go there instead, so nothing reaches Turnkey.
@@ -477,6 +478,14 @@ beforeEach(() => {
   mocks.opened = [];
   mocks.sentry = [];
   mocks.messages = [];
+  mocks.dex = [];
+  mocks.creds = {
+    clientId: '0x2222222222222222222222222222222222222222',
+    devLicenseAlias: 'Acme',
+    oemBrand: null,
+    redirectUri: 'https://acme.example/callback',
+    utm: '',
+  };
   consoleCalls.length = 0;
   accountsByEmail = new Map([
     [
@@ -697,6 +706,48 @@ describe('an existing email', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await signedInAs(KIM);
     expectOnlyV2();
+  });
+});
+
+// LIWD for an app DID: the sign-in is the same, then the app gets a sign-in
+// code (APP_SIGN_IN), never dex's token.
+describe('an app DID', () => {
+  beforeEach(() => {
+    mocks.creds = {
+      clientId: 'did:dimo:appappappappappappappapp',
+      devLicenseAlias: 'Fleet Example',
+      oemBrand: null,
+      redirectUri: 'https://fleet.example/cb',
+      utm: '',
+      jkt: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs',
+    };
+  });
+
+  it('signs in with a code, then goes on to its sign-in code, never to dex', async () => {
+    setEmailRequest('required');
+    renderLogin();
+    enterEmail('jun@x.co');
+    await enterCode();
+
+    expect(await screen.findByText('screen:APP_SIGN_IN')).toBeInTheDocument();
+    expect(mocks.dex).toEqual([]);
+    // Nothing went to the app yet: no token, no email step.
+    expect(mocks.messages).toEqual([]);
+    expectOnlyV2();
+  });
+
+  it('a v1 app on the same sign-in still trades the challenge with dex', async () => {
+    mocks.creds = {
+      ...mocks.creds,
+      clientId: '0x2222222222222222222222222222222222222222',
+      redirectUri: 'https://acme.example/callback',
+    };
+    renderLogin();
+    enterEmail('jun@x.co');
+    await enterCode();
+    await signedInAs('sub-jun');
+
+    expect(mocks.dex.map(([step]) => step)).toEqual(['challenge', 'submit']);
   });
 });
 

@@ -66,6 +66,14 @@ const en = {
   'error.credentials_unavailable.title': 'We couldn’t check this app',
   'error.credentials_unavailable.message':
     'DIMO didn’t answer when we tried to verify it. Check your connection and start again from the app.',
+  'error.app_profile_missing.message':
+    'It hasn’t published its name and redirect URIs on DIMO, so you can’t sign in or share from here. Please contact the app’s support team.',
+  'error.app_profile_invalid.message':
+    'The name or redirect URIs it published on DIMO aren’t valid, so you can’t sign in or share from here. Please contact the app’s support team.',
+  'error.redirect_unpublished.message':
+    'It asked to send you back to an address it hasn’t published on DIMO, so you can’t sign in or share from here. Please contact the app’s support team.',
+  'error.jkt_invalid.message':
+    'It didn’t send a valid key for this sign-in, so you can’t sign in from here. Please contact the app’s support team.',
   'error.missing_transaction_data.title': 'Missing transaction data',
   'error.missing_transaction_data.message':
     'The app didn’t send a transaction to sign. Check the configuration and reload.',
@@ -241,6 +249,12 @@ const en = {
 
   // Plain sign-in done, and signing out
   'login_done.title': 'You’re signed in',
+  // An app DID's plain login: its sign-in code (APP_SIGN_IN)
+  'app_sign_in.loading': 'Signing you in to {{appName}}…',
+  'app_sign_in.error.title': 'Couldn’t sign you in to {{appName}}',
+  'app_sign_in.error.body': 'Check your connection and try again.',
+  'app_sign_in.refused':
+    'DIMO wouldn’t sign you in to this app. Please contact the app’s support team.',
   'account.signed_in_as': 'Signed in as {{email}}',
   'logout.signing_out': 'Signing out…',
 
@@ -293,6 +307,7 @@ const en = {
     'Keep this window open until sharing is done. It takes a few seconds per vehicle.',
   'share.error.title': 'Couldn’t share your vehicles',
   'share.error.body': 'Nothing was shared. Check your connection and try again.',
+  'share.sign_in_error.body': 'Your vehicles are shared. Try again to finish signing in.',
   'share.load_error.title': 'Couldn’t load your vehicles',
   'share.load_error.body': 'Check your connection and try again.',
   'share.empty.title': 'No vehicles connected yet',

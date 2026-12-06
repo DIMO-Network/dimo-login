@@ -5,6 +5,7 @@ import type { Language } from '../i18n/language';
 import type { EmailRequest } from '../utils/emailRequest';
 import type { LoginPrompt } from '../utils/loginPrompt';
 import type { ResponseMode } from '../utils/messageHandler';
+import type { AppDidRefusal } from '../utils/v2CarsGate';
 
 export interface BaseParams {
   clientId: `0x${string}` | null;
@@ -68,6 +69,14 @@ export interface BaseParams {
    * other value is dropped. A redirect URI that has a `#` gets the query.
    */
   responseMode?: ResponseMode;
+  /**
+   * An app DID's sign-in (LIWD): the RFC 7638 thumbprint of the app's DPoP key,
+   * 43 base64url characters, which the sign-in code is bound to. Required for
+   * a plain login from a DID, optional for its share request; set with who is
+   * asking (AUTH_INIT or the URL) only. Kept as sent (a value that isn't one
+   * string as ''), for validateCredentials to refuse a malformed one.
+   */
+  jkt?: string;
 }
 
 export interface FetchedParams {
@@ -79,6 +88,8 @@ export interface FetchedParams {
   credentialsUnavailable?: boolean;
   /** The URL has an OAuth `state` this tab didn't send (see readTrustedOAuthReturn). */
   untrustedOAuthReturn?: boolean;
+  /** Why an app DID's request was refused (its published profile, or its jkt), for the error screen. */
+  appDidRefusal?: AppDidRefusal | null;
   /**
    * OEM brand record fetched from console-api keyed on `clientId`. Drives the
    * Header logo + title + document.title. `null` while still loading or if

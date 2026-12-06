@@ -57,6 +57,14 @@ const zhHans: LocaleResources = {
   'error.credentials_unavailable.title': '无法检查此应用',
   'error.credentials_unavailable.message':
     '我们尝试验证时，DIMO没有响应。请检查网络连接，然后从应用重新开始。',
+  'error.app_profile_missing.message':
+    '此应用尚未在DIMO上发布其名称和重定向URI，因此你无法在此登录或共享。请联系该应用的客服团队。',
+  'error.app_profile_invalid.message':
+    '此应用在DIMO上发布的名称或重定向URI无效，因此你无法在此登录或共享。请联系该应用的客服团队。',
+  'error.redirect_unpublished.message':
+    '此应用要求将你送回一个它未在DIMO上发布的地址，因此你无法在此登录或共享。请联系该应用的客服团队。',
+  'error.jkt_invalid.message':
+    '此应用未发送此次登录所需的有效密钥，因此你无法在此登录。请联系该应用的客服团队。',
   'error.missing_transaction_data.title': '缺少交易数据',
   'error.missing_transaction_data.message':
     '应用未发送要签名的交易。请检查配置后重新加载。',
@@ -211,6 +219,10 @@ const zhHans: LocaleResources = {
   'passkey_offer.error': '无法添加通行密钥。你可以继续使用邮件验证码登录。',
 
   'login_done.title': '你已登录',
+  'app_sign_in.loading': '正在登录{{appName}}…',
+  'app_sign_in.error.title': '无法登录{{appName}}',
+  'app_sign_in.error.body': '请检查网络连接并重试。',
+  'app_sign_in.refused': 'DIMO未允许你登录此应用。请联系该应用的客服团队。',
   'account.signed_in_as': '已登录：{{email}}',
   'logout.signing_out': '正在退出登录…',
 
@@ -254,6 +266,7 @@ const zhHans: LocaleResources = {
   'share.keep_open': '共享完成前请勿关闭此窗口。每辆车需要几秒钟。',
   'share.error.title': '无法共享你的车辆',
   'share.error.body': '未共享任何内容。请检查网络连接并重试。',
+  'share.sign_in_error.body': '你的车辆已共享。请重试以完成登录。',
   'share.load_error.title': '无法加载你的车辆',
   'share.load_error.body': '请检查网络连接并重试。',
   'share.empty.title': '尚未连接任何车辆',

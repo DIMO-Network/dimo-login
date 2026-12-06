@@ -96,7 +96,6 @@ import {
 } from '../cars';
 
 const ENV = {
-  REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_ORG_HOST_URL: 'https://org-host.example',
 };
 const ORG_HOST = 'https://org-host.example';
@@ -212,8 +211,8 @@ describe('carsContext', () => {
     });
   });
 
-  it('is not allowed outside development, and asks v2 for nothing', async () => {
-    process.env.REACT_APP_ENVIRONMENT = 'prod';
+  it('is not allowed without the org host, and asks v2 for nothing', async () => {
+    delete process.env.REACT_APP_ORG_HOST_URL;
 
     await expect(carsContext(USER)).rejects.toMatchObject({
       name: 'CarsUnavailableError',
@@ -424,8 +423,8 @@ describe('exchange identity', () => {
     expect(signIn).toHaveBeenCalledTimes(2);
   });
 
-  it('is not allowed outside development', async () => {
-    process.env.REACT_APP_ENVIRONMENT = 'prod';
+  it('is not allowed without the org host', async () => {
+    delete process.env.REACT_APP_ORG_HOST_URL;
     await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'not_allowed' });
     expect(signIn).not.toHaveBeenCalled();
   });
