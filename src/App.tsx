@@ -22,6 +22,7 @@ import {
   AccountPermissionsSuccess,
   AddVehicle,
   AdvancedTransaction,
+  AppSignIn,
   CancelledTransaction,
   CompatibilityCheck,
   ConnectDevice,
@@ -212,6 +213,7 @@ const App = () => {
     [UiStates.LOGOUT]: <Logout />,
     [UiStates.PROVISION_DEVELOPER_LICENSE]: <ProvisionDeveloperLicense />,
     [UiStates.CONNECTED_APPS]: <ConnectedApps />,
+    [UiStates.APP_SIGN_IN]: <AppSignIn />,
   };
 
   return (

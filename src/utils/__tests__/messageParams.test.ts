@@ -1,4 +1,8 @@
-import { filterMessageParams, ALLOWED_MESSAGE_PARAM_KEYS } from '../messageParams';
+import {
+  CALLER_PARAM_KEYS,
+  filterMessageParams,
+  ALLOWED_MESSAGE_PARAM_KEYS,
+} from '../messageParams';
 
 describe('filterMessageParams', () => {
   it('keeps known SDK contract keys', () => {
@@ -76,5 +80,13 @@ describe('filterMessageParams', () => {
     expect(
       filterMessageParams({ grantee: 'did:dimo:a', abilities: 'raw:read', evil: 1 }),
     ).toEqual({ grantee: 'did:dimo:a', abilities: 'raw:read' });
+  });
+
+  it("lets an app DID's key thumbprint (jkt) through, as who is asking", () => {
+    expect(filterMessageParams({ jkt: 'k'.repeat(43), evil: 1 })).toEqual({
+      jkt: 'k'.repeat(43),
+    });
+    // Set by AUTH_INIT or the URL only: an action message can't rebind the sign-in.
+    expect(CALLER_PARAM_KEYS.has('jkt')).toBe(true);
   });
 });

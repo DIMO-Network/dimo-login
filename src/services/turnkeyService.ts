@@ -93,8 +93,8 @@ let passkeyRefresh: Promise<void> | null = null;
  * one) is the current stamper, and a reset drops it. A passkey sign-in's
  * session that has lapsed is reopened with one passkey prompt at the next use.
  *
- * Coupled to KernelSigner internals. The lines below are the vendored 0.8.1's
- * dist/KernelSigner.js (vendor/dimo-network-transactions-0.8.1.tgz, installed
+ * Coupled to KernelSigner internals. The lines below are the vendored 0.9.0's
+ * dist/KernelSigner.js (vendor/dimo-network-transactions-0.9.0.tgz, installed
  * as node_modules/@dimo-network/transactions); check them on every SDK bump:
  * - getActiveClient (:135-160) is what every action calls, as
  *   `this.getActiveClient()`, before the send and again for the receipt, so
