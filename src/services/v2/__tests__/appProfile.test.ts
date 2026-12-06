@@ -118,7 +118,21 @@ describe('the profile', () => {
     [
       'a bidi override in the name',
       [
-        service('dimo_app', 'DimoApp', 'Fleet‮Example'),
+        service('dimo_app', 'DimoApp', 'Fleet\u202eExample'),
+        service('dimo_redirect_1', 'DimoRedirectUri', REDIRECT),
+      ],
+    ],
+    [
+      'a name of punctuation only',
+      [
+        service('dimo_app', 'DimoApp', '...'),
+        service('dimo_redirect_1', 'DimoRedirectUri', REDIRECT),
+      ],
+    ],
+    [
+      'a name that starts with a combining mark',
+      [
+        service('dimo_app', 'DimoApp', '\u0301Fleet'),
         service('dimo_redirect_1', 'DimoRedirectUri', REDIRECT),
       ],
     ],
