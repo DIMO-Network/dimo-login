@@ -404,6 +404,9 @@ const en = {
   'cars.save_error': 'Couldn’t save the vehicle’s name',
   'cars.save_error_body':
     'The vehicle was added without it. Try again, or go back to keep it as it is.',
+  'cars.deleted_soft': 'Deleted, history kept',
+  'cars.deleted_hard': 'Deleted',
+  'cars.sold': 'Sold',
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

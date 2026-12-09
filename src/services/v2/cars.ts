@@ -14,6 +14,7 @@ import {
   addCar as sdkAddCar,
   carAccess as sdkCarAccess,
   type CarEntry,
+  type CarState,
   type CarsContext,
   DirectoryClient,
   finishCar as sdkFinishCar,
@@ -46,7 +47,7 @@ import {
 import { getKernelSigner, getSessionKeyStamper } from '../turnkeyService';
 import { ensureV2Session, v2Config, type V2Unavailable, type V2User } from './accountsV2';
 
-export type { CarEntry, ReadAbility };
+export type { CarEntry, CarState, ReadAbility };
 
 /** A session is signed in again once it has less than this left. */
 const SESSION_MARGIN_MS = 20_000;

@@ -1,6 +1,6 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('../../../../services/v2/cars', async (importOriginal) => ({
   canShare: (await importOriginal<typeof import('../../../../services/v2/cars')>())
@@ -17,6 +17,12 @@ vi.mock('../../../../context/AuthContext', () => ({
 const mockUi = { setUiState: vi.fn() };
 vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
+import { changeLanguage } from '../../../../i18n';
+import en from '../../../../i18n/locales/en';
+import es from '../../../../i18n/locales/es';
+import ja from '../../../../i18n/locales/ja';
+import zhHans from '../../../../i18n/locales/zh-Hans';
+import zhHant from '../../../../i18n/locales/zh-Hant';
 import { emailSessionForCars, finishCar } from '../../../../services/v2/cars';
 import { CarList, shortDid } from '../CarList';
 
@@ -126,6 +132,66 @@ it('offers no checkbox for a deleted or sold car, and still lets it be managed',
   }
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   expect(onToggle).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['deleted-soft', 'Deleted, history kept'],
+  ['deleted-hard', 'Deleted'],
+  ['sold', 'Sold'],
+] as const)('labels a %s car “%s”', (state, label) => {
+  const CAR = 'did:dimo:ffffffffffffffffffffffff';
+  renderList({
+    cars: [
+      { did: DONE, finished: true, state: 'active' },
+      { did: CAR, finished: true, state },
+      { did: OPEN, finished: false, state: 'unfinished' },
+    ],
+  });
+
+  expect(within(row(CAR)).getByText(label)).toBeInTheDocument();
+  // An active car has no label; an unfinished one keeps its own.
+  expect(within(row(DONE)).queryByText(label)).toBeNull();
+  expect(within(row(DONE)).queryByText('Not finished')).toBeNull();
+  expect(within(row(OPEN)).getByText('Not finished')).toBeInTheDocument();
+  expect(within(row(OPEN)).queryByText(label)).toBeNull();
+});
+
+describe('in every language', () => {
+  afterEach(async () => {
+    await act(async () => {
+      await changeLanguage('en');
+    });
+  });
+
+  it.each([
+    ['es', es],
+    ['ja', ja],
+    ['zh-Hans', zhHans],
+    ['zh-Hant', zhHant],
+  ] as const)('labels each state in %s', async (language, table) => {
+    const [SOFT, HARD, SOLD] = ['c', 'd', 'e'].map((c) => `did:dimo:${c.repeat(24)}`);
+    await act(async () => {
+      await changeLanguage(language);
+    });
+    renderList({
+      cars: [
+        { did: SOFT, finished: true, state: 'deleted-soft' },
+        { did: HARD, finished: true, state: 'deleted-hard' },
+        { did: SOLD, finished: true, state: 'sold' },
+        { did: OPEN, finished: false, state: 'unfinished' },
+      ],
+    });
+
+    for (const [did, key] of [
+      [SOFT, 'cars.deleted_soft'],
+      [HARD, 'cars.deleted_hard'],
+      [SOLD, 'cars.sold'],
+      [OPEN, 'cars.unfinished'],
+    ] as const) {
+      expect(table[key]).not.toBe(en[key]);
+      expect(within(row(did)).getByText(table[key])).toBeInTheDocument();
+    }
+  });
 });
 
 it('checks the session first, and finishes nothing once the person is sent to sign in', async () => {

@@ -425,6 +425,9 @@ const es: PluralLocaleResources = {
   'cars.save_error': 'No se pudo guardar el nombre del vehículo',
   'cars.save_error_body':
     'El vehículo se agregó sin él. Inténtalo de nuevo o vuelve atrás para dejarlo así.',
+  'cars.deleted_soft': 'Eliminado, historial conservado',
+  'cars.deleted_hard': 'Eliminado',
+  'cars.sold': 'Vendido',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

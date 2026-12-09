@@ -387,6 +387,9 @@ const ja: LocaleResources = {
   'cars.save_error': '車両の名前を保存できませんでした',
   'cars.save_error_body':
     '車両は名前なしで追加されました。もう一度お試しいただくか、戻ってそのままにしてください。',
+  'cars.deleted_soft': '削除済み（履歴は保持）',
+  'cars.deleted_hard': '削除済み',
+  'cars.sold': '売却済み',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',
