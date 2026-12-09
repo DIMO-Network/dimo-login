@@ -62,6 +62,13 @@ REACT_APP_CANOPY_PUBLIC_ALIAS=
 # Optional: per-OEM white-labeled Canopy links, keyed by console-api brand name
 # (case-insensitive). A `canopyAlias` on the brand record takes precedence.
 REACT_APP_CANOPY_BRAND_ALIASES={"Toyota":"dimo-toyota","Ford":"dimo-ford"}
+# Optional: the DIMO marketplace's USDC approval, read out in words on the transaction
+# screen (src/utils/marketplaceApproval.ts). Operator addresses a shop may approve,
+# comma-separated; unset or empty, every transaction shows the generic screen.
+REACT_APP_MARKETPLACE_OPERATORS=
+# Outside prod only: the USDC contract on Amoy, e.g. Circle's
+# 0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582. Prod always uses Polygon native USDC.
+REACT_APP_MARKETPLACE_TESTNET_USDC=
 ```
 
 Passkey sign-in without typing an email, the passkey offer after a code sign-in (and the phone offer, where the v2 sends below are configured), text-message codes, the new-browser sign-in notice, Google/Apple sign-up proof, the connected-apps page (`entryState=CONNECTED_APPS`) and sends through accounts v2 are always on: there are no feature flags.
