@@ -54,6 +54,17 @@ export const formatDateTimeUTC = (
   }).format(date)} UTC`;
 };
 
+/**
+ * A decimal string ("1234.5", as viem's formatUnits gives a token amount),
+ * every digit kept and grouped as the language groups: "1,234.5" / "1234,5".
+ * An amount someone approves is never rounded. Passed as a string, so it isn't
+ * read as a float first, where the browser takes strings (all current ones do).
+ */
+export const formatDecimal = (value: string, lng?: string) =>
+  new Intl.NumberFormat(locale(lng), { maximumFractionDigits: 20 }).format(
+    value as Intl.StringNumericLiteral,
+  );
+
 /** "A, B and C" / "A、B、C" / "A, B y C". */
 export const formatList = (items: string[], lng?: string) => {
   const ListFormat = (

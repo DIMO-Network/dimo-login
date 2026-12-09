@@ -519,6 +519,14 @@ const es: PluralLocaleResources = {
   'tx.missing.title': 'Transacción no completada',
   'tx.missing.body':
     'No hay ninguna transacción para mostrar. Es posible que no se haya realizado.',
+  // La aprobación de USDC de un taller para DIMO Marketplace, en palabras
+  'tx.marketplace.title': 'Permite que DIMO Marketplace use tus USDC',
+  'tx.marketplace.amount': '{{amount}} USDC',
+  'tx.marketplace.body':
+    'Deja que DIMO Marketplace use hasta {{amount}} USDC para desbloqueos. Cada desbloqueo usa 1 USDC, solo cuando haces clic en Desbloquear.',
+  'tx.marketplace.requested_by': 'Solicitado por',
+  'tx.marketplace.operator': 'Dirección de DIMO Marketplace',
+  'tx.marketplace.not_now': 'Ahora no',
   'sign.title': 'Firmar un mensaje',
   'sign.warning_title': 'Firma solo si confías en {{appName}}',
   'sign.warning_body':

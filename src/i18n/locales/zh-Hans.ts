@@ -407,6 +407,14 @@ const zhHans: LocaleResources = {
   'tx.view': '查看交易',
   'tx.missing.title': '交易未完成',
   'tx.missing.body': '没有可显示的交易。交易可能未成功。',
+  // 商家为DIMO Marketplace批准使用USDC，以文字代替原始调用显示
+  'tx.marketplace.title': '允许DIMO Marketplace使用你的USDC',
+  'tx.marketplace.amount': '{{amount}} USDC',
+  'tx.marketplace.body':
+    '允许DIMO Marketplace最多使用{{amount}} USDC用于解锁。每次解锁使用1 USDC，且仅在你点击“解锁”时使用。',
+  'tx.marketplace.requested_by': '请求方',
+  'tx.marketplace.operator': 'DIMO Marketplace地址',
+  'tx.marketplace.not_now': '暂不',
   'sign.title': '签名消息',
   'sign.warning_title': '仅在你信任{{appName}}时签名',
   'sign.warning_body': '{{host}}正在请求你对一条消息签名。该签名可证明你控制此DIMO账号。',
