@@ -156,7 +156,7 @@ beforeEach(() => {
   vi.mocked(turnkeyWalletDidKey).mockResolvedValue(WALLET_DID_KEY);
   vi.mocked(signIn).mockImplementation(async () => orgHostSession());
   vi.mocked(openRepository).mockResolvedValue({ dimoOrgKey: 'did:key:zDnaeOrg' });
-  vi.mocked(listCars).mockResolvedValue([{ did: CAR, finished: true }]);
+  vi.mocked(listCars).mockResolvedValue([{ did: CAR, finished: true, state: 'active' }]);
 });
 afterEach(() => {
   clearSessionStamper();
@@ -432,8 +432,8 @@ describe('exchange identity', () => {
 
 describe('the flows', () => {
   it('opens the repository on first use, then lists', async () => {
-    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true }]);
-    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true }]);
+    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true, state: 'active' }]);
+    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true, state: 'active' }]);
 
     const ctx = await carsContext(USER);
     expect(openRepository).toHaveBeenCalledTimes(1);
@@ -451,9 +451,17 @@ describe('the flows', () => {
   });
 
   it('adds a car in an open repository', async () => {
-    vi.mocked(sdkAddCar).mockResolvedValue({ did: CAR, finished: false });
+    vi.mocked(sdkAddCar).mockResolvedValue({
+      did: CAR,
+      finished: false,
+      state: 'unfinished',
+    });
 
-    expect(await addCar(USER)).toEqual({ did: CAR, finished: false });
+    expect(await addCar(USER)).toEqual({
+      did: CAR,
+      finished: false,
+      state: 'unfinished',
+    });
     const ctx = await carsContext(USER);
     expect(openRepository).toHaveBeenCalledWith(ctx);
     expect(sdkAddCar).toHaveBeenCalledWith(ctx);

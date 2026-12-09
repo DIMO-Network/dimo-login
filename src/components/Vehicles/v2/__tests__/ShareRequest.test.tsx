@@ -121,9 +121,9 @@ beforeEach(() => {
     expirationDate: BigInt(END.getTime() / 1000),
   });
   vi.mocked(loadCars).mockResolvedValue([
-    { did: CAR, finished: true },
-    { did: OTHER, finished: true },
-    { did: UNFINISHED, finished: false },
+    { did: CAR, finished: true, state: 'active' },
+    { did: OTHER, finished: true, state: 'active' },
+    { did: UNFINISHED, finished: false, state: 'unfinished' },
   ]);
   vi.mocked(shareCars).mockImplementation(async (_, { cars }) =>
     cars.map((car) => ({
@@ -413,6 +413,7 @@ it('reads the list again after a car is added', async () => {
   vi.mocked(addCar).mockResolvedValue({
     did: 'did:dimo:newnewnewnewnewnewnewnewn',
     finished: true,
+    state: 'active',
   });
   render(<ShareRequest />);
 
@@ -442,7 +443,7 @@ it('offers to try again when the cars could not be read', async () => {
   Object.assign(mockCreds, { permissions: '1' });
   vi.mocked(loadCars)
     .mockRejectedValueOnce(new Error('org host down'))
-    .mockResolvedValueOnce([{ did: CAR, finished: true }]);
+    .mockResolvedValueOnce([{ did: CAR, finished: true, state: 'active' }]);
   render(<ShareRequest />);
 
   expect(await screen.findByText('Couldn’t load your vehicles')).toBeInTheDocument();
@@ -705,7 +706,11 @@ describe('car details', () => {
 
   it('reads nothing while details are off, and Add a vehicle adds at once', async () => {
     vi.mocked(carDetailsEnabled).mockReturnValue(false);
-    vi.mocked(addCar).mockResolvedValue({ did: NEW_CAR, finished: true });
+    vi.mocked(addCar).mockResolvedValue({
+      did: NEW_CAR,
+      finished: true,
+      state: 'active',
+    });
     render(<ShareRequest />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add a vehicle' }));
@@ -717,10 +722,10 @@ describe('car details', () => {
 
   it('adds a car through the add screen, and lists it by the name it was given, over a read that lags', async () => {
     vi.mocked(loadCars)
-      .mockResolvedValueOnce([{ did: CAR, finished: true }])
+      .mockResolvedValueOnce([{ did: CAR, finished: true, state: 'active' }])
       .mockResolvedValue([
-        { did: CAR, finished: true },
-        { did: NEW_CAR, finished: true },
+        { did: CAR, finished: true, state: 'active' },
+        { did: NEW_CAR, finished: true, state: 'active' },
       ]);
     // din writes in batches: right after the save, dq may still have nothing, or older details.
     vi.mocked(loadCarDetails)

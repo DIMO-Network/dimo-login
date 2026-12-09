@@ -33,8 +33,8 @@ const renderList = (props: Partial<React.ComponentProps<typeof CarList>> = {}) =
     <CarList
       user={USER}
       cars={[
-        { did: DONE, finished: true },
-        { did: OPEN, finished: false },
+        { did: DONE, finished: true, state: 'active' },
+        { did: OPEN, finished: false, state: 'unfinished' },
       ]}
       selected={[]}
       {...handlers}
