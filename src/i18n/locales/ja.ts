@@ -426,15 +426,23 @@ const ja: LocaleResources = {
     'この車両はすでにあなたのものではありません。売却または譲渡されています。',
   'car_delete.incomplete.title': '削除はまだ確認されていません',
   'car_delete.incomplete.body':
-    '削除は送信されましたが、確認できていません。再試行して完了してください。',
+    '削除は送信されましたが、確認できていません。車両はすでに削除されている可能性があります。再試行して完了してください。',
   'car_delete.stale.title': '削除中に車両の状態が変わりました',
-  'car_delete.stale.body': '何も削除されていません。続行して、もう一度確認してください。',
-  'car_delete.clock.title': 'デバイスの時計を確認してください',
+  'car_delete.stale.body':
+    'この削除は適用されませんでした。続行して、車両をもう一度確認してください。',
+  'car_delete.clock.title': 'サーバーと時刻を合わせられませんでした',
   'car_delete.clock.body':
-    'デバイスの日付または時刻がずれているため、削除は拒否され、何も削除されていません。時計を自動設定にしてから、もう一度お試しください。',
+    '何も削除されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
   'car_delete.error.title': '車両を削除できませんでした',
   'car_delete.error.body':
     '何も削除されていません。接続を確認して、もう一度お試しください。',
+  'car_delete.not_now': '今はしない',
+  'car_delete.custody_missing.title': 'この車両のキーがあなたのアカウントにありません',
+  'car_delete.custody_missing.body':
+    '売却されたか、キーが別のアカウントに移された可能性があります。何も削除されていません。',
+  'car_delete.unknown.title': 'この車両があなたのアカウントに見つかりませんでした',
+  'car_delete.unknown.body': '何も削除されていません。',
+  'car_delete.cancelled': 'キャンセルしました。何も削除されていません。',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',

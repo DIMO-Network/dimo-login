@@ -443,14 +443,23 @@ const en = {
   'car_delete.not_controlled.body':
     'It isn’t yours any more: it was sold or transferred.',
   'car_delete.incomplete.title': 'The deletion isn’t confirmed yet',
-  'car_delete.incomplete.body': 'It was sent but not confirmed. Try again to finish it.',
+  'car_delete.incomplete.body':
+    'It was sent but not confirmed, so the vehicle may already be deleted. Try again to finish it.',
   'car_delete.stale.title': 'The vehicle changed while it was being deleted',
-  'car_delete.stale.body': 'Nothing was deleted. Continue to check it again.',
-  'car_delete.clock.title': 'Check your device’s clock',
+  'car_delete.stale.body':
+    'This deletion didn’t apply. Continue to check the vehicle again.',
+  'car_delete.clock.title': 'Couldn’t match the time with the server',
   'car_delete.clock.body':
-    'Your device’s date or time is off, so the deletion was refused and nothing was deleted. Set the clock to update automatically, then try again.',
+    'Nothing was deleted. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
   'car_delete.error.title': 'Couldn’t delete the vehicle',
   'car_delete.error.body': 'Nothing was deleted. Check your connection and try again.',
+  'car_delete.not_now': 'Not now',
+  'car_delete.custody_missing.title': 'This vehicle’s key isn’t in your account',
+  'car_delete.custody_missing.body':
+    'It may have been sold, or its key moved to another account. Nothing was deleted.',
+  'car_delete.unknown.title': 'Couldn’t find this vehicle in your account',
+  'car_delete.unknown.body': 'Nothing was deleted.',
+  'car_delete.cancelled': 'Cancelled. Nothing was deleted.',
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

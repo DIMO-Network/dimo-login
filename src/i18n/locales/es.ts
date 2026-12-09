@@ -464,14 +464,22 @@ const es: PluralLocaleResources = {
   'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
   'car_delete.incomplete.title': 'La eliminación aún no está confirmada',
   'car_delete.incomplete.body':
-    'Se envió, pero no se confirmó. Inténtalo de nuevo para terminarla.',
+    'Se envió, pero no se confirmó, así que es posible que el vehículo ya esté eliminado. Inténtalo de nuevo para terminarla.',
   'car_delete.stale.title': 'El vehículo cambió mientras se eliminaba',
-  'car_delete.stale.body': 'No se eliminó nada. Continúa para volver a comprobarlo.',
-  'car_delete.clock.title': 'Revisa el reloj de tu dispositivo',
+  'car_delete.stale.body':
+    'Esta eliminación no se aplicó. Continúa para volver a comprobar el vehículo.',
+  'car_delete.clock.title': 'No se pudo sincronizar la hora con el servidor',
   'car_delete.clock.body':
-    'La fecha o la hora de tu dispositivo no son correctas, así que la eliminación se rechazó y no se eliminó nada. Configura el reloj para que se actualice automáticamente e inténtalo de nuevo.',
+    'No se eliminó nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
   'car_delete.error.title': 'No se pudo eliminar el vehículo',
   'car_delete.error.body': 'No se eliminó nada. Revisa tu conexión e inténtalo de nuevo.',
+  'car_delete.not_now': 'Ahora no',
+  'car_delete.custody_missing.title': 'La clave de este vehículo no está en tu cuenta',
+  'car_delete.custody_missing.body':
+    'Es posible que se haya vendido o que su clave se haya movido a otra cuenta. No se eliminó nada.',
+  'car_delete.unknown.title': 'No se encontró este vehículo en tu cuenta',
+  'car_delete.unknown.body': 'No se eliminó nada.',
+  'car_delete.cancelled': 'Cancelado. No se eliminó nada.',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

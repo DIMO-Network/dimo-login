@@ -11,22 +11,26 @@
  * The tombstone's time follows dauth's clock already: the context's `now` is
  * the device clock plus the v2 session's clockOffsetMs (cars.ts), and deleteCar
  * adds its own `clockOffsetMs` to that `now`, so none is passed here, or the
- * offset would count twice.
+ * offset would count twice. A time refused (clock_skew) forgets the v2
+ * session, whose offset may predate a change of the device clock, so the next
+ * try signs in again and measures it afresh.
  */
 import {
   CarDeleteIncompleteError,
   type CarDeleteMode,
   type CarDeletePreview,
   type CarDeletion,
+  ClockSkewError,
   DeactivatedError,
   deleteCar as sdkDeleteCar,
   type PendingCarDeletion,
+  PolicyError,
   previewCarDelete,
   resumeCarDelete,
   UsageError,
 } from '@dimo-network/transactions/accounts';
 
-import type { V2User } from './accountsV2';
+import { forgetV2Session, type V2User } from './accountsV2';
 import { openContext } from './cars';
 
 export type { CarDeleteMode, CarDeletePreview, CarDeletion };
@@ -43,9 +47,28 @@ export type { CarDeleteMode, CarDeletePreview, CarDeletion };
 const pending = new Map<string, PendingCarDeletion>();
 const pendingKey = (user: V2User, car: string) => `${user.subOrganizationId} ${car}`;
 
-/** The mode of a deletion of `car` signed here but not confirmed, if any: resumeDelete finishes it. */
-export const pendingDeleteMode = (user: V2User, car: string): CarDeleteMode | undefined =>
-  pending.get(pendingKey(user, car))?.mode;
+/**
+ * A deletion of `car` signed here but not confirmed, if any (resumeDelete
+ * finishes it): its mode, and what it found of the person's earlier ownership
+ * periods, for the screen that offers to finish it. Never the signed tombstone.
+ */
+export const pendingDelete = (
+  user: V2User,
+  car: string,
+): Pick<PendingCarDeletion, 'mode' | 'priorErasRetained'> | undefined => {
+  const kept = pending.get(pendingKey(user, car));
+  return kept && { mode: kept.mode, priorErasRetained: kept.priorErasRetained };
+};
+
+/** Runs a car call; a time refused forgets the v2 session, so the next try measures the clock again. */
+const measuringClock = async <T>(call: () => Promise<T>): Promise<T> => {
+  try {
+    return await call();
+  } catch (error) {
+    if (deleteFailure(error).kind === 'clock_skew') forgetV2Session();
+    throw error;
+  }
+};
 
 /**
  * Keeps the pending deletion when the outcome is unknown (car_delete_incomplete),
@@ -59,14 +82,15 @@ const settle = async (
 ): Promise<CarDeletion> => {
   const key = pendingKey(user, car);
   try {
-    const deletion = await run();
+    const deletion = await measuringClock(run);
     pending.delete(key);
     return deletion;
   } catch (error) {
+    const { kind } = deleteFailure(error);
     if (error instanceof CarDeleteIncompleteError) {
       if (error.code === 'car_delete_incomplete') pending.set(key, error.pending);
       else pending.delete(key);
-    } else if (deleteFailure(error).kind !== 'failed') {
+    } else if (kind === 'already' || kind === 'not_controlled') {
       pending.delete(key);
     }
     throw error;
@@ -82,7 +106,8 @@ export const previewDelete = async (
   user: V2User,
   car: string,
   mode: CarDeleteMode,
-): Promise<CarDeletePreview> => previewCarDelete(await openContext(user), { car, mode });
+): Promise<CarDeletePreview> =>
+  measuringClock(async () => previewCarDelete(await openContext(user), { car, mode }));
 
 /** Deletes `car` in `mode`, signing a fresh tombstone. Throws what deleteCar throws. */
 export const deleteCar = async (
@@ -107,12 +132,20 @@ export const resumeDelete = async (user: V2User, car: string): Promise<CarDeleti
 
 /**
  * Why a deletion (or its preview) didn't happen, for the screen:
- * - `incomplete`: signed and sent, not confirmed: resumeDelete;
- * - `stale`: refused for good with nothing applied: start again (deleteCar
- *   signs a fresh tombstone, after a fresh preview);
+ * - `incomplete`: signed and sent, not confirmed (it may have applied):
+ *   resumeDelete;
+ * - `stale`: this tombstone can never apply (another request may have
+ *   deleted the car; the next preview tells): start again (deleteCar signs a
+ *   fresh tombstone, after a fresh preview);
  * - `already`: the car was deleted already, in `mode` when known;
- * - `clock_skew`: the device clock is off: nothing applied;
+ * - `clock_skew`: the time couldn't be matched with the servers' (the
+ *   directory refused the tombstone's, or a sign-in found the device clock
+ *   more than 24 h off): nothing applied;
  * - `not_controlled`: the person's control of the car ended (sold);
+ * - `custody_missing`: no custody key of the person's is the car's (it was
+ *   sold, or its key moved): nothing was signed;
+ * - `unknown_car`: the person's records have no opening for the car;
+ * - `cancelled`: the person closed a passkey prompt (useCarSession);
  * - `failed`: anything else, before anything was signed or sent.
  */
 export type DeleteFailure =
@@ -121,7 +154,17 @@ export type DeleteFailure =
   | { kind: 'already'; mode?: CarDeleteMode }
   | { kind: 'clock_skew' }
   | { kind: 'not_controlled' }
+  | { kind: 'custody_missing' }
+  | { kind: 'unknown_car' }
+  | { kind: 'cancelled' }
   | { kind: 'failed' };
+
+// A WebAuthn prompt the person closed, told by name as PasskeyLogin tells it
+// (a DOMException, which isn't always an Error of this realm).
+const promptClosed = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  ['NotAllowedError', 'AbortError'].includes(String((error as { name?: unknown }).name));
 
 export const deleteFailure = (error: unknown): DeleteFailure => {
   if (error instanceof CarDeleteIncompleteError) {
@@ -132,10 +175,16 @@ export const deleteFailure = (error: unknown): DeleteFailure => {
       : { kind: 'stale' };
   }
   if (error instanceof DeactivatedError) return { kind: 'already' };
+  if (error instanceof ClockSkewError) return { kind: 'clock_skew' };
   if (error instanceof UsageError) {
     if (error.code === 'car_deleted') return { kind: 'already' };
     if (error.code === 'car_not_controlled') return { kind: 'not_controlled' };
+    if (error.code === 'car_unknown') return { kind: 'unknown_car' };
   }
+  if (error instanceof PolicyError && error.code === 'custody_key_missing') {
+    return { kind: 'custody_missing' };
+  }
+  if (promptClosed(error)) return { kind: 'cancelled' };
   return { kind: 'failed' };
 };
 

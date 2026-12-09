@@ -282,6 +282,26 @@ describe('deleting the car', () => {
     expect(await screen.findByText(APP)).toBeInTheDocument();
     expect(carAccess).toHaveBeenCalledTimes(1);
     expect(onDeleted).not.toHaveBeenCalled();
+    // Back on the car, its heading has the focus, as a new screen's does.
+    expect(screen.getByRole('heading', { name: 'did:dimo:carcar…arca' })).toHaveFocus();
+  });
+
+  it('leaves the focus where it is when the car is first shown', async () => {
+    vi.mocked(carAccess).mockResolvedValue([]);
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'did:dimo:carcar…arca' }),
+    ).not.toHaveFocus();
   });
 
   it('hands back once the flow is done, for the list to be read again', async () => {

@@ -11,22 +11,26 @@ vi.mock('@dimo-network/transactions/accounts', async (importOriginal) => ({
 }));
 const CTX = vi.hoisted(() => ({ person: 'did:dimo:personpersonpersonperson' }));
 vi.mock('../cars', () => ({ openContext: vi.fn(async () => CTX) }));
+vi.mock('../accountsV2', () => ({ forgetV2Session: vi.fn() }));
 
 import {
   CarDeleteIncompleteError,
+  ClockSkewError,
   DeactivatedError,
   deleteCar as sdkDeleteCar,
   type PendingCarDeletion,
+  PolicyError,
   previewCarDelete,
   resumeCarDelete,
   UsageError,
 } from '@dimo-network/transactions/accounts';
 
+import { forgetV2Session } from '../accountsV2';
 import { openContext } from '../cars';
 import {
   deleteCar,
   deleteFailure,
-  pendingDeleteMode,
+  pendingDelete,
   previewDelete,
   previewFailure,
   resumeDelete,
@@ -37,14 +41,18 @@ let n = 0;
 // The pending deletions outlive a test (module memory): each test has its own car.
 const nextCar = () => `did:dimo:car${String(++n).padStart(21, 'a')}`;
 
-const pendingFor = (car: string, mode: 'soft' | 'hard' = 'hard'): PendingCarDeletion => ({
+const pendingFor = (
+  car: string,
+  mode: 'soft' | 'hard' = 'hard',
+  priorErasRetained: number[] | null = [],
+): PendingCarDeletion => ({
   car,
   mode,
   prevCid: 'bafyprev',
   signedTombstone: {
     type: 'plc_tombstone',
   } as unknown as PendingCarDeletion['signedTombstone'],
-  priorErasRetained: [],
+  priorErasRetained,
 });
 const deletion = (car: string, mode: 'soft' | 'hard' = 'hard') => ({
   car,
@@ -97,7 +105,7 @@ describe('deleteCar', () => {
       // The context's clock is dauth's already (cars.test, "the context's clock"),
       // and deleteCar adds clockOffsetMs to it: passing one would count it twice.
       expect(sdkDeleteCar).toHaveBeenCalledWith(CTX, { car, mode });
-      expect(pendingDeleteMode(USER, car)).toBeUndefined();
+      expect(pendingDelete(USER, car)).toBeUndefined();
     },
   );
 
@@ -108,14 +116,14 @@ describe('deleteCar', () => {
     vi.mocked(resumeCarDelete).mockResolvedValue(deletion(car));
 
     await expect(deleteCar(USER, car, 'hard')).rejects.toBe(error);
-    expect(pendingDeleteMode(USER, car)).toBe('hard');
+    expect(pendingDelete(USER, car)?.mode).toBe('hard');
     // For this person only.
-    expect(pendingDeleteMode({ subOrganizationId: 'sub-other' }, car)).toBeUndefined();
+    expect(pendingDelete({ subOrganizationId: 'sub-other' }, car)).toBeUndefined();
 
     expect(await resumeDelete(USER, car)).toEqual(deletion(car));
     expect(resumeCarDelete).toHaveBeenCalledWith(CTX, error.pending);
     expect(sdkDeleteCar).toHaveBeenCalledTimes(1);
-    expect(pendingDeleteMode(USER, car)).toBeUndefined();
+    expect(pendingDelete(USER, car)).toBeUndefined();
   });
 
   it('keeps it while resuming stays inconclusive, or the context cannot be opened', async () => {
@@ -125,11 +133,11 @@ describe('deleteCar', () => {
 
     vi.mocked(resumeCarDelete).mockRejectedValueOnce(incomplete(car));
     await expect(resumeDelete(USER, car)).rejects.toThrow();
-    expect(pendingDeleteMode(USER, car)).toBe('hard');
+    expect(pendingDelete(USER, car)?.mode).toBe('hard');
 
     vi.mocked(openContext).mockRejectedValueOnce(new Error('signed out'));
     await expect(resumeDelete(USER, car)).rejects.toThrow('signed out');
-    expect(pendingDeleteMode(USER, car)).toBe('hard');
+    expect(pendingDelete(USER, car)?.mode).toBe('hard');
   });
 
   it.each([
@@ -143,7 +151,7 @@ describe('deleteCar', () => {
 
     vi.mocked(resumeCarDelete).mockRejectedValue(failure);
     await expect(resumeDelete(USER, car)).rejects.toBe(failure);
-    expect(pendingDeleteMode(USER, car)).toBeUndefined();
+    expect(pendingDelete(USER, car)).toBeUndefined();
   });
 
   it('forgets it when a fresh delete finds the car deleted', async () => {
@@ -153,7 +161,17 @@ describe('deleteCar', () => {
 
     vi.mocked(sdkDeleteCar).mockRejectedValueOnce(new DeactivatedError(car));
     await expect(deleteCar(USER, car, 'hard')).rejects.toBeInstanceOf(DeactivatedError);
-    expect(pendingDeleteMode(USER, car)).toBeUndefined();
+    expect(pendingDelete(USER, car)).toBeUndefined();
+  });
+
+  it('tells what the kept deletion found of earlier ownership periods, for the resume screen', async () => {
+    const car = nextCar();
+    vi.mocked(sdkDeleteCar).mockRejectedValue(
+      new CarDeleteIncompleteError(pendingFor(car, 'hard', [1, 2]), new Error('5xx')),
+    );
+    await expect(deleteCar(USER, car, 'hard')).rejects.toThrow();
+
+    expect(pendingDelete(USER, car)).toEqual({ mode: 'hard', priorErasRetained: [1, 2] });
   });
 
   it('resumes nothing when nothing is kept', async () => {
@@ -161,6 +179,47 @@ describe('deleteCar', () => {
       'No car deletion is pending',
     );
     expect(resumeCarDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe('a time refused', () => {
+  it('forgets the v2 session when the directory refuses the time, so the next try measures the clock again', async () => {
+    const car = nextCar();
+    vi.mocked(sdkDeleteCar).mockRejectedValue(incomplete(car, 'car_delete_clock_skew'));
+
+    await expect(deleteCar(USER, car, 'soft')).rejects.toThrow();
+    expect(forgetV2Session).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets it when a resume comes too late', async () => {
+    const car = nextCar();
+    vi.mocked(sdkDeleteCar).mockRejectedValue(incomplete(car));
+    await expect(deleteCar(USER, car, 'hard')).rejects.toThrow();
+    vi.mocked(resumeCarDelete).mockRejectedValue(
+      incomplete(car, 'car_delete_clock_skew'),
+    );
+
+    await expect(resumeDelete(USER, car)).rejects.toThrow();
+    expect(forgetV2Session).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets it when a sign-in finds the clock too far off, in the preview too', async () => {
+    vi.mocked(previewCarDelete).mockRejectedValue(new ClockSkewError(90_000_000));
+
+    await expect(previewDelete(USER, nextCar(), 'hard')).rejects.toBeInstanceOf(
+      ClockSkewError,
+    );
+    expect(forgetV2Session).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps it for any other failure', async () => {
+    const car = nextCar();
+    vi.mocked(sdkDeleteCar).mockRejectedValue(incomplete(car, 'car_delete_stale'));
+    await expect(deleteCar(USER, car, 'hard')).rejects.toThrow();
+    vi.mocked(previewCarDelete).mockRejectedValue(new Error('offline'));
+    await expect(previewDelete(USER, car, 'hard')).rejects.toThrow();
+
+    expect(forgetV2Session).not.toHaveBeenCalled();
   });
 });
 
@@ -174,7 +233,16 @@ describe('deleteFailure', () => {
     [new DeactivatedError('x'), { kind: 'already' }],
     [new UsageError('car_deleted', 'deleted'), { kind: 'already' }],
     [new UsageError('car_not_controlled', 'sold'), { kind: 'not_controlled' }],
-    [new UsageError('car_unknown', 'no opening'), { kind: 'failed' }],
+    [new UsageError('car_unknown', 'no opening'), { kind: 'unknown_car' }],
+    [new PolicyError('custody_key_missing', 'no key'), { kind: 'custody_missing' }],
+    [new ClockSkewError(90_000_000), { kind: 'clock_skew' }],
+    [
+      new DOMException('The prompt was dismissed', 'NotAllowedError'),
+      { kind: 'cancelled' },
+    ],
+    [new DOMException('The prompt was closed', 'AbortError'), { kind: 'cancelled' }],
+    [new PolicyError('rotation_locked', 'locked'), { kind: 'failed' }],
+    [new UsageError('did_invalid', 'bad DID'), { kind: 'failed' }],
     [new Error('offline'), { kind: 'failed' }],
   ])('reads %s', (error, failure) => {
     expect(deleteFailure(error)).toEqual(failure);

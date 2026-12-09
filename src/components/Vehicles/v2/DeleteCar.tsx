@@ -1,14 +1,14 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 import { captureException } from '@sentry/react';
 import { InformationCircleIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../../context/UIManagerContext';
-import { useT } from '../../../i18n';
+import { useT, type TranslationKey } from '../../../i18n';
 import type { CarDetails } from '../../../services/v2/carDetails';
 import {
   deleteCar,
   deleteFailure,
-  pendingDeleteMode,
+  pendingDelete,
   previewDelete,
   previewFailure,
   resumeDelete,
@@ -31,12 +31,48 @@ import {
 import { cn } from '../../ui/cn';
 import { carName, useMakeModelYear } from './CarList';
 import { useCarSession } from './useCarSession';
+import { useStepFocus } from './useStepFocus';
 
 const MODES: CarDeleteMode[] = ['soft', 'hard'];
 
 const MODE_COPY = {
   soft: { title: 'car_delete.soft.title', body: 'car_delete.soft.body' },
   hard: { title: 'car_delete.hard.title', body: 'car_delete.hard.body' },
+} as const;
+
+// What a hard delete leaves of the person's earlier ownership periods: a
+// warning when some keep their data or it couldn't be checked (null).
+const keptErasKey = (
+  retained: number[] | null | undefined,
+): TranslationKey | undefined => {
+  if (retained === null) return 'car_delete.prior_eras_unknown';
+  return retained?.length ? 'car_delete.prior_eras' : undefined;
+};
+
+// Failures that end the flow: the car isn't the person's to delete (any more),
+// or is deleted already. Done goes back to the list, read again.
+const ENDED = {
+  already: { title: 'car_delete.already.title', body: undefined },
+  not_controlled: {
+    title: 'car_delete.not_controlled.title',
+    body: 'car_delete.not_controlled.body',
+  },
+  custody_missing: {
+    title: 'car_delete.custody_missing.title',
+    body: 'car_delete.custody_missing.body',
+  },
+  unknown_car: { title: 'car_delete.unknown.title', body: 'car_delete.unknown.body' },
+} as const;
+
+// Failures shown on the step, with the way on: what failed, and why.
+const SHOWN = {
+  incomplete: {
+    title: 'car_delete.incomplete.title',
+    body: 'car_delete.incomplete.body',
+  },
+  stale: { title: 'car_delete.stale.title', body: 'car_delete.stale.body' },
+  clock_skew: { title: 'car_delete.clock.title', body: 'car_delete.clock.body' },
+  failed: { title: 'car_delete.error.title', body: 'car_delete.error.body' },
 } as const;
 
 /** One way to delete, as a radio card laid out as a car row. */
@@ -90,12 +126,15 @@ const ModeOption = ({
  * before anything is signed: choose, then a preview (previewCarDelete, the
  * only call before the confirmation) that says, for hard, which of the
  * person's earlier ownership periods keep their data, then a confirmation
- * naming the car. A deletion signed but not confirmed (car_delete_incomplete)
- * is kept (carDelete.ts) and Try again finishes it without signing again,
- * here or when the screen is opened again for the car. `onDone` once the
- * car's state changed or is known to differ from the list's (deleted now or
- * before, or sold): the list is read again. Every car call runs useCarSession
- * first, as the other car screens do.
+ * naming the car and the choice (and that warning). Each step's heading takes
+ * the focus, as a new screen's does. A deletion signed but not confirmed
+ * (car_delete_incomplete) is kept (carDelete.ts): Try again finishes it
+ * without signing again, here or when the screen is opened again for the
+ * car, and Not now goes back to the list, read again, since it may have
+ * applied. `onDone` once the car's state changed or may differ from the
+ * list's (deleted now or before, sold, or unconfirmed). Every car call runs
+ * useCarSession first, as the other car screens do; a passkey prompt closed
+ * there cancels, with nothing deleted.
  */
 export const DeleteCar = ({
   user,
@@ -109,7 +148,7 @@ export const DeleteCar = ({
   details?: CarDetails;
   /** Nothing was deleted: back to the car. */
   onCancel: () => void;
-  /** The car was deleted, here or before, or isn't the person's: back to the list. */
+  /** The car was deleted, here or before, may have been, or isn't the person's: back to the list. */
   onDone: () => void;
 }) => {
   const t = useT();
@@ -121,19 +160,25 @@ export const DeleteCar = ({
   const makeModelYear = useMakeModelYear()(details);
 
   // A deletion of this car signed before and not confirmed: offer to finish it.
-  const [resumable] = useState(() => pendingDeleteMode(user, car));
-  const [mode, setMode] = useState<CarDeleteMode | null>(resumable ?? null);
-  const [step, setStep] = useState<'choose' | 'review'>(resumable ? 'review' : 'choose');
+  const [kept] = useState(() => pendingDelete(user, car));
+  const [mode, setMode] = useState<CarDeleteMode | null>(kept?.mode ?? null);
+  const [step, setStep] = useState<'choose' | 'review'>(kept ? 'review' : 'choose');
   const [preview, setPreview] = useState<CarDeletePreview | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkFailed, setCheckFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failure, setFailure] = useState<DeleteFailure | null>(
-    resumable ? { kind: 'incomplete' } : null,
+    kept ? { kind: 'incomplete' } : null,
   );
   const [deletion, setDeletion] = useState<CarDeletion | null>(null);
   const running = useRef(false);
+  // Stable, so the open dialog doesn't take the focus back on each render.
+  const closeConfirm = useCallback(() => setConfirming(false), []);
+
+  const ended = failure && failure.kind in ENDED ? failure : null;
+  const view = deletion ? 'done' : ended ? 'ended' : step;
+  const root = useStepFocus(view);
 
   const choose = (next: CarDeleteMode) => {
     if (checking) return;
@@ -177,7 +222,7 @@ export const DeleteCar = ({
     setDeleting(true);
     setBusy(true);
     setFailure(null);
-    const resume = pendingDeleteMode(user, car) !== undefined;
+    const resume = pendingDelete(user, car) !== undefined;
     try {
       if (!(await ready())) return;
       setDeletion(
@@ -189,11 +234,12 @@ export const DeleteCar = ({
       // A deletion still kept (one that couldn't be resumed now) may have
       // applied: never say nothing was deleted then.
       setFailure(
-        failed.kind === 'failed' && pendingDeleteMode(user, car)
+        (failed.kind === 'failed' || failed.kind === 'cancelled') &&
+          pendingDelete(user, car)
           ? { kind: 'incomplete' }
           : failed,
       );
-      // Refused for good with nothing applied: start again from the preview.
+      // This tombstone can never apply: start again from the preview.
       if (failed.kind === 'stale') setStep('choose');
     } finally {
       running.current = false;
@@ -207,50 +253,50 @@ export const DeleteCar = ({
       <Button onClick={onDone}>{t('car_delete.done_action')}</Button>
     </ActionBar>
   );
+  const cancelled = failure?.kind === 'cancelled' && (
+    <Notice role="status">{t('car_delete.cancelled')}</Notice>
+  );
+  const shown =
+    failure && failure.kind in SHOWN && SHOWN[failure.kind as keyof typeof SHOWN];
+  const shownError = shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>;
 
+  let content: React.ReactNode;
   if (deletion) {
-    return (
+    const keptEras =
+      deletion.mode === 'hard' ? keptErasKey(deletion.priorErasRetained) : undefined;
+    content = (
       <Screen actions={doneBar}>
         <DoneHeader title={t('car_delete.done.title')}>
           {t(deletion.mode === 'hard' ? 'car_delete.done.hard' : 'car_delete.done.soft')}
         </DoneHeader>
+        {keptEras && (
+          <Notice tone="warning" role="status">
+            {t(keptEras)}
+          </Notice>
+        )}
       </Screen>
     );
-  }
-
-  if (failure?.kind === 'already' || failure?.kind === 'not_controlled') {
-    const how =
-      failure.kind === 'already' && failure.mode
-        ? t(
-            failure.mode === 'hard'
-              ? 'car_delete.already.hard'
-              : 'car_delete.already.soft',
-          )
-        : undefined;
-    return (
+  } else if (ended) {
+    const copy = ENDED[ended.kind as keyof typeof ENDED];
+    let body: React.ReactNode = copy.body && t(copy.body);
+    if (ended.kind === 'already' && ended.mode) {
+      body = t(
+        ended.mode === 'hard' ? 'car_delete.already.hard' : 'car_delete.already.soft',
+      );
+    }
+    content = (
       <Screen actions={doneBar}>
         <DoneHeader
           tone="neutral"
           icon={<InformationCircleIcon className="size-[26px]" />}
-          title={
-            failure.kind === 'already'
-              ? t('car_delete.already.title')
-              : t('car_delete.not_controlled.title')
-          }
+          title={t(copy.title)}
         >
-          {failure.kind === 'already' ? how : t('car_delete.not_controlled.body')}
+          {body}
         </DoneHeader>
       </Screen>
     );
-  }
-
-  const header = (
-    <ScreenHeader title={t('car_delete.title', { vehicle })} subtitle={makeModelYear} />
-  );
-  const note = <Notice>{t('car_delete.note')}</Notice>;
-
-  if (step === 'choose' || !mode) {
-    return (
+  } else if (step === 'choose' || !mode) {
+    content = (
       <Screen
         actions={
           <ActionBar>
@@ -269,17 +315,17 @@ export const DeleteCar = ({
           </ActionBar>
         }
       >
-        {header}
+        <ScreenHeader
+          title={t('car_delete.title', { vehicle })}
+          subtitle={makeModelYear}
+        />
         {checkFailed && (
           <ErrorBox title={t('car_delete.check_error')}>
             {t('share.load_error.body')}
           </ErrorBox>
         )}
-        {failure?.kind === 'stale' && (
-          <ErrorBox title={t('car_delete.stale.title')}>
-            {t('car_delete.stale.body')}
-          </ErrorBox>
-        )}
+        {shownError}
+        {cancelled}
         <fieldset className="flex flex-col gap-1.5">
           <legend id={legendId} className="mb-2.5 text-body-sm text-muted">
             {t('car_delete.choose')}
@@ -294,86 +340,95 @@ export const DeleteCar = ({
             />
           ))}
         </fieldset>
-        {note}
+        <Notice>{t('car_delete.note')}</Notice>
+      </Screen>
+    );
+  } else {
+    // The preview's answer, or the kept deletion's when finishing it.
+    const keptEras =
+      mode === 'hard'
+        ? keptErasKey(preview ? preview.priorErasRetained : kept?.priorErasRetained)
+        : undefined;
+    const retry =
+      failure?.kind === 'incomplete' ||
+      failure?.kind === 'clock_skew' ||
+      failure?.kind === 'failed';
+    content = (
+      <Screen
+        actions={
+          <ActionBar>
+            {/* Unconfirmed: finish it, or leave it kept; never sign another from here. */}
+            {failure?.kind === 'incomplete' ? (
+              <Button variant="secondary" onClick={onDone} disabled={deleting}>
+                {t('car_delete.not_now')}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => setStep('choose')}
+                disabled={deleting}
+              >
+                {t('common.back')}
+              </Button>
+            )}
+            <Button
+              variant="destructive"
+              onClick={() => (retry ? void run() : setConfirming(true))}
+              loading={deleting}
+              loadingLabel={t('car_delete.deleting')}
+            >
+              {retry ? t('common.try_again') : t('car_delete.action')}
+            </Button>
+          </ActionBar>
+        }
+      >
+        <ScreenHeader
+          title={t('car_delete.title', { vehicle })}
+          subtitle={makeModelYear}
+        />
+        {shownError}
+        {cancelled}
+        <div className="flex flex-col gap-0.5 rounded-card bg-card px-4 py-3.5">
+          <p className="text-body-sm font-medium text-ink">{t(MODE_COPY[mode].title)}</p>
+          <p className="text-body-sm text-muted">{t(MODE_COPY[mode].body)}</p>
+        </div>
+        {keptEras && (
+          <Notice tone="warning" role="status">
+            {t(keptEras)}
+          </Notice>
+        )}
+        <Notice>{t('car_delete.note')}</Notice>
+        <Dialog
+          open={confirming}
+          onClose={closeConfirm}
+          role="alertdialog"
+          title={t('car_delete.confirm.title', { vehicle })}
+          description={[
+            t('car_delete.confirm.body', { choice: t(MODE_COPY[mode].title) }),
+            keptEras && t(keptEras),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <div className="flex flex-col gap-2">
+            <Button variant="destructive" fullWidth onClick={() => void run()}>
+              {t('car_delete.action')}
+            </Button>
+            <Button variant="secondary" fullWidth onClick={closeConfirm} data-autofocus>
+              {t('car_delete.confirm.keep')}
+            </Button>
+          </div>
+        </Dialog>
       </Screen>
     );
   }
 
-  const retained = mode === 'hard' ? preview?.priorErasRetained : undefined;
-  let error: { title: string; body: string } | null = null;
-  if (failure?.kind === 'incomplete') {
-    error = {
-      title: t('car_delete.incomplete.title'),
-      body: t('car_delete.incomplete.body'),
-    };
-  } else if (failure?.kind === 'clock_skew') {
-    error = { title: t('car_delete.clock.title'), body: t('car_delete.clock.body') };
-  } else if (failure) {
-    error = { title: t('car_delete.error.title'), body: t('car_delete.error.body') };
-  }
-
+  // Keyed by the step, so no control carries over to the next (Continue
+  // isn't reused as Delete vehicle), and its heading takes the focus.
   return (
-    <Screen
-      actions={
-        <ActionBar>
-          {/* Unconfirmed: leave it kept, or finish it; never sign another from here. */}
-          {failure?.kind === 'incomplete' ? (
-            <Button variant="secondary" onClick={onCancel} disabled={deleting}>
-              {t('common.cancel')}
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              onClick={() => setStep('choose')}
-              disabled={deleting}
-            >
-              {t('common.back')}
-            </Button>
-          )}
-          <Button
-            variant="destructive"
-            onClick={() => (failure ? void run() : setConfirming(true))}
-            loading={deleting}
-            loadingLabel={t('car_delete.deleting')}
-          >
-            {failure ? t('common.try_again') : t('car_delete.action')}
-          </Button>
-        </ActionBar>
-      }
-    >
-      {header}
-      {error && <ErrorBox title={error.title}>{error.body}</ErrorBox>}
-      <div className="flex flex-col gap-0.5 rounded-card bg-card px-4 py-3.5">
-        <p className="text-body-sm font-medium text-ink">{t(MODE_COPY[mode].title)}</p>
-        <p className="text-body-sm text-muted">{t(MODE_COPY[mode].body)}</p>
-      </div>
-      {retained === null && (
-        <Notice tone="warning">{t('car_delete.prior_eras_unknown')}</Notice>
-      )}
-      {!!retained?.length && <Notice tone="warning">{t('car_delete.prior_eras')}</Notice>}
-      {note}
-      <Dialog
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        role="alertdialog"
-        title={t('car_delete.confirm.title', { vehicle })}
-        description={t('car_delete.confirm.body', { choice: t(MODE_COPY[mode].title) })}
-      >
-        <div className="flex flex-col gap-2">
-          <Button variant="destructive" fullWidth onClick={() => void run()}>
-            {t('car_delete.action')}
-          </Button>
-          <Button
-            variant="secondary"
-            fullWidth
-            onClick={() => setConfirming(false)}
-            data-autofocus
-          >
-            {t('car_delete.confirm.keep')}
-          </Button>
-        </div>
-      </Dialog>
-    </Screen>
+    <div key={view} ref={root} className="contents">
+      {content}
+    </div>
   );
 };
 
