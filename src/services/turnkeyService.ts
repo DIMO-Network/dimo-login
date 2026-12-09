@@ -53,6 +53,7 @@ import {
 import { sessionTokenEnd } from './sessionToken';
 import { Attachment, CloudEventAgreement } from '../types';
 import { withTimeout } from '../utils/withTimeout';
+import { parseTransactionArgs, parseTransactionValue } from '../utils/transactionArgs';
 import { ensureV2Session, sendCallsV2, type V2Call } from './v2/accountsV2';
 
 // Bound every KernelSigner call (bundler/paymaster/RPC + user-op receipt). 90s is
@@ -765,21 +766,6 @@ export async function setAccountPermissions({
   }
 }
 
-// Parse the bigint values
-function parseParameters(rawValues: string[]): (string | bigint)[] {
-  return rawValues.map((v) => {
-    if (/^-?\d+$/.test(v)) {
-      return BigInt(v);
-    }
-    return v;
-  });
-}
-
-function parseValue(rawValue?: bigint): BigInt {
-  if (!rawValue) return BigInt(0);
-  return BigInt(rawValue);
-}
-
 export async function signArbitraryMessage(
   message: string,
   isHex: boolean,
@@ -821,10 +807,10 @@ export async function executeAdvancedTransaction(
 ): Promise<`0x${string}`> {
   const data = {
     address: address,
-    value: parseValue(value!),
+    value: parseTransactionValue(value),
     abi: abi,
     functionName: functionName,
-    args: parseParameters(args),
+    args: parseTransactionArgs(args),
   };
   const v2Hash = await sendThroughV2(() => [encodeCall(data)], hashOnly);
   if (v2Hash !== null) return v2Hash;
