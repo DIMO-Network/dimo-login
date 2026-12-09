@@ -407,6 +407,50 @@ const en = {
   'cars.deleted_soft': 'Deleted, history kept',
   'cars.deleted_hard': 'Deleted',
   'cars.sold': 'Sold',
+  // Deleting a car on the org host
+  'car_delete.action': 'Delete vehicle',
+  'car_delete.title': 'Delete {{vehicle}}',
+  'car_delete.choose': 'Choose what happens to its data.',
+  'car_delete.soft.title': 'Keep history for apps I shared with',
+  'car_delete.soft.body':
+    'Apps you shared this vehicle with keep its data up to the deletion. Their live access stops.',
+  'car_delete.hard.title': 'Delete everything',
+  'car_delete.hard.body':
+    'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
+  'car_delete.note':
+    'Data from before you owned this vehicle isn’t affected. Deleting can’t be undone, and keeping history can’t be changed to deleting everything later.',
+  'car_delete.prior_eras':
+    'Data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back) won’t be erased.',
+  'car_delete.prior_eras_unknown':
+    'We couldn’t check for data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back). Any there is won’t be erased.',
+  'car_delete.checking': 'Checking…',
+  'car_delete.check_error': 'Couldn’t check this vehicle',
+  'car_delete.confirm.title': 'Delete {{vehicle}}?',
+  'car_delete.confirm.body': 'You chose “{{choice}}”. This can’t be undone.',
+  'car_delete.confirm.keep': 'Keep vehicle',
+  'car_delete.deleting': 'Deleting…',
+  'car_delete.done.title': 'Vehicle deleted',
+  'car_delete.done.soft':
+    'Apps you shared it with keep its history up to now. Their live access has stopped.',
+  'car_delete.done.hard':
+    'No one can reach its data from your ownership, and the stored data will be erased.',
+  'car_delete.done_action': 'Done',
+  'car_delete.already.title': 'This vehicle was already deleted',
+  'car_delete.already.soft':
+    'It was deleted with its history kept for apps you shared it with.',
+  'car_delete.already.hard': 'Everything from your ownership was deleted.',
+  'car_delete.not_controlled.title': 'This vehicle can’t be deleted here',
+  'car_delete.not_controlled.body':
+    'It isn’t yours any more: it was sold or transferred.',
+  'car_delete.incomplete.title': 'The deletion isn’t confirmed yet',
+  'car_delete.incomplete.body': 'It was sent but not confirmed. Try again to finish it.',
+  'car_delete.stale.title': 'The vehicle changed while it was being deleted',
+  'car_delete.stale.body': 'Nothing was deleted. Continue to check it again.',
+  'car_delete.clock.title': 'Check your device’s clock',
+  'car_delete.clock.body':
+    'Your device’s date or time is off, so the deletion was refused and nothing was deleted. Set the clock to update automatically, then try again.',
+  'car_delete.error.title': 'Couldn’t delete the vehicle',
+  'car_delete.error.body': 'Nothing was deleted. Check your connection and try again.',
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

@@ -191,7 +191,13 @@ export const ShareRequest: React.FC = () => {
         user={person}
         car={managing}
         details={details[managing]}
+        state={cars?.find(({ did }) => did === managing)?.state}
         onBack={() => setManaging(null)}
+        // Deleted (or found deleted or sold): the list is read again.
+        onDeleted={() => {
+          setManaging(null);
+          void load();
+        }}
       />
     );
   }

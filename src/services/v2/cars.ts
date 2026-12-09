@@ -262,8 +262,12 @@ export const emailSessionForCars = async (
   }
 };
 
-/** The context, with the person's repository open: opened on first use, again after a failure. */
-const openContext = async (user: V2User): Promise<CarsContext> => {
+/**
+ * The context, with the person's repository open: opened on first use, again
+ * after a failure. Exported for the car delete flow (carDelete.ts), which
+ * loads with its own screen.
+ */
+export const openContext = async (user: V2User): Promise<CarsContext> => {
   const ctx = await carsContext(user);
   let opening = opened.get(ctx);
   if (!opening) {

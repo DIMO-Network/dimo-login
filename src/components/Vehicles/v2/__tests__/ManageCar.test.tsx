@@ -15,6 +15,20 @@ vi.mock('../../../../context/AuthContext', () => ({
 }));
 const mockUi = { setUiState: vi.fn() };
 vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
+// The delete flow (DeleteCar.test), as how it ends.
+vi.mock('../DeleteCar', () => ({
+  DeleteCar: ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+    <div>
+      <p>stub: delete flow</p>
+      <button type="button" onClick={onCancel}>
+        stub: cancel
+      </button>
+      <button type="button" onClick={onDone}>
+        stub: done
+      </button>
+    </div>
+  ),
+}));
 
 import { captureException } from '@sentry/react';
 import { carAccess, emailSessionForCars, revoke } from '../../../../services/v2/cars';
@@ -210,4 +224,82 @@ it('is titled by the short DID without details', async () => {
     screen.getByRole('heading', { name: 'did:dimo:carcar…arca' }),
   ).toBeInTheDocument();
   expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+});
+
+describe('deleting the car', () => {
+  it('is offered for an active car', async () => {
+    vi.mocked(carAccess).mockResolvedValue([]);
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Delete vehicle' })).toBeInTheDocument();
+    expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  });
+
+  it.each(['deleted-soft', 'deleted-hard', 'sold', 'unfinished', undefined] as const)(
+    'is not offered for a %s car',
+    async (state) => {
+      vi.mocked(carAccess).mockResolvedValue([]);
+      render(
+        <ManageCar
+          user={USER}
+          car={CAR}
+          state={state}
+          onBack={vi.fn()}
+          onDeleted={vi.fn()}
+        />,
+      );
+
+      expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Delete vehicle' })).toBeNull();
+    },
+  );
+
+  it('opens the delete flow, and Cancel comes back to the car as it was', async () => {
+    vi.mocked(carAccess).mockResolvedValue([grant]);
+    const onDeleted = vi.fn();
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    );
+    await screen.findByText(APP);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vehicle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub: cancel' }));
+
+    expect(await screen.findByText(APP)).toBeInTheDocument();
+    expect(carAccess).toHaveBeenCalledTimes(1);
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('hands back once the flow is done, for the list to be read again', async () => {
+    vi.mocked(carAccess).mockResolvedValue([]);
+    const onDeleted = vi.fn();
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vehicle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub: done' }));
+
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
 });

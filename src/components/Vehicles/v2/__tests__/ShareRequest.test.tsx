@@ -78,6 +78,15 @@ vi.mock('../AddCarDetails', () => ({
   ),
 }));
 
+// The delete flow (DeleteCar.test), as how it ends.
+vi.mock('../DeleteCar', () => ({
+  DeleteCar: ({ onDone }: { onDone: () => void }) => (
+    <button type="button" onClick={onDone}>
+      stub: deleted
+    </button>
+  ),
+}));
+
 import { captureException } from '@sentry/react';
 import { signInCodeForApp } from '../../../../services/v2/appSignIn';
 import { carDetailsEnabled, loadCarDetails } from '../../../../services/v2/carDetails';
@@ -532,6 +541,42 @@ it('manages a car and comes back to the request', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(await screen.findByText(shortDid(CAR))).toBeInTheDocument();
   expect(loadCars).toHaveBeenCalledTimes(1);
+});
+
+it('deletes an active car from Manage, then reads the list again', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  vi.mocked(carAccess).mockResolvedValue([]);
+  render(<ShareRequest />);
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: `Manage sharing for ${shortDid(CAR)}` }),
+  );
+  vi.mocked(loadCars).mockResolvedValue([
+    { did: CAR, finished: true, state: 'deleted-hard', deletedAt: new Date() },
+    { did: OTHER, finished: true, state: 'active' },
+  ]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'stub: deleted' }));
+
+  const row = (await screen.findByText('Deleted')).closest('div')!;
+  expect(within(row).getByText(shortDid(CAR))).toBeInTheDocument();
+  expect(loadCars).toHaveBeenCalledTimes(2);
+});
+
+it('offers no Delete for a car that is already deleted', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  vi.mocked(carAccess).mockResolvedValue([]);
+  vi.mocked(loadCars).mockResolvedValue([
+    { did: CAR, finished: true, state: 'deleted-soft', deletedAt: new Date() },
+  ]);
+  render(<ShareRequest />);
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: `Manage sharing for ${shortDid(CAR)}` }),
+  );
+
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Delete vehicle' })).toBeNull();
 });
 
 it('offers to try again when the cars could not be read', async () => {

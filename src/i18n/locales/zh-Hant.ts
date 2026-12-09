@@ -363,6 +363,48 @@ const zhHant: LocaleResources = {
   'cars.deleted_soft': '已刪除，保留歷史',
   'cars.deleted_hard': '已刪除',
   'cars.sold': '已售出',
+  // Deleting a car on the org host
+  'car_delete.action': '刪除車輛',
+  'car_delete.title': '刪除{{vehicle}}',
+  'car_delete.choose': '選擇要如何處理它的資料。',
+  'car_delete.soft.title': '為我共享過的應用程式保留歷史',
+  'car_delete.soft.body':
+    '你共享過這輛車的應用程式會保留截至刪除時的資料。它們的即時存取將停止。',
+  'car_delete.hard.title': '全部刪除',
+  'car_delete.hard.body':
+    '所有應用程式和你都將無法再存取這輛車在你擁有期間的資料，已儲存的資料會被清除。',
+  'car_delete.note':
+    '你擁有這輛車之前的資料不受影響。刪除無法復原，選擇保留歷史後也無法再改為全部刪除。',
+  'car_delete.prior_eras':
+    '你先前擁有這輛車期間（例如更換金鑰之前，或你買回它之前）的資料不會被清除。',
+  'car_delete.prior_eras_unknown':
+    '我們無法確認你先前擁有這輛車期間（例如更換金鑰之前，或你買回它之前）是否有資料。如果有，這些資料不會被清除。',
+  'car_delete.checking': '正在確認…',
+  'car_delete.check_error': '無法確認這輛車',
+  'car_delete.confirm.title': '要刪除{{vehicle}}嗎？',
+  'car_delete.confirm.body': '你選擇了「{{choice}}」。此操作無法復原。',
+  'car_delete.confirm.keep': '保留車輛',
+  'car_delete.deleting': '正在刪除…',
+  'car_delete.done.title': '車輛已刪除',
+  'car_delete.done.soft':
+    '你共享過的應用程式會保留截至目前的歷史。它們的即時存取已停止。',
+  'car_delete.done.hard':
+    '任何人都無法再存取它在你擁有期間的資料，已儲存的資料將被清除。',
+  'car_delete.done_action': '完成',
+  'car_delete.already.title': '這輛車已被刪除',
+  'car_delete.already.soft': '它在刪除時為你共享過的應用程式保留了歷史。',
+  'car_delete.already.hard': '你擁有期間的所有資料都已刪除。',
+  'car_delete.not_controlled.title': '無法在這裡刪除這輛車',
+  'car_delete.not_controlled.body': '它已不再屬於你：已售出或轉讓。',
+  'car_delete.incomplete.title': '刪除尚未確認',
+  'car_delete.incomplete.body': '刪除要求已送出，但尚未確認。請再試一次以完成刪除。',
+  'car_delete.stale.title': '刪除過程中車輛有所變更',
+  'car_delete.stale.body': '未刪除任何內容。請繼續以重新確認。',
+  'car_delete.clock.title': '請檢查裝置時鐘',
+  'car_delete.clock.body':
+    '你的裝置日期或時間不正確，因此刪除遭到拒絕，未刪除任何內容。請將時鐘設為自動更新，然後再試一次。',
+  'car_delete.error.title': '無法刪除車輛',
+  'car_delete.error.body': '未刪除任何內容。請檢查你的網路連線，然後再試一次。',
   'stop.title': '要停止共享這輛車嗎？',
   'stop.body': '{{appName}}將無法再存取你的{{vehicle}}。你隨時可以再次共享。',
   'stop.confirm': '停止共享',

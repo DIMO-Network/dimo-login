@@ -66,7 +66,9 @@ export default defineConfig(({ command, mode }) => {
       // 0.7 KiB to the 173.9 measured with SDK 0.9.0 (the config-only gate,
       // the jkt param, the refusal messages, the APP_SIGN_IN state and the
       // English copy; the profile check and the sign-in screen load on
-      // demand): 174.6 KiB.
+      // demand): 174.6 KiB. Car delete adds 0.7 KiB, its English copy and the
+      // car states' labels (the delete screen and its SDK calls load when it's
+      // opened): 175.4 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),

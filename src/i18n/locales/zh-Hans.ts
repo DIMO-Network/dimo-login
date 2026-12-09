@@ -358,6 +358,47 @@ const zhHans: LocaleResources = {
   'cars.deleted_soft': '已删除，保留历史',
   'cars.deleted_hard': '已删除',
   'cars.sold': '已售出',
+  // Deleting a car on the org host
+  'car_delete.action': '删除车辆',
+  'car_delete.title': '删除{{vehicle}}',
+  'car_delete.choose': '选择如何处理它的数据。',
+  'car_delete.soft.title': '为我共享过的应用保留历史',
+  'car_delete.soft.body':
+    '你共享过此车辆的应用会保留截至删除时的数据。它们的实时访问将停止。',
+  'car_delete.hard.title': '删除全部',
+  'car_delete.hard.body':
+    '所有应用和你都将无法再访问此车辆在你拥有期间的数据，已存储的数据会被清除。',
+  'car_delete.note':
+    '你拥有此车辆之前的数据不受影响。删除无法撤销，选择保留历史后也无法再改为删除全部。',
+  'car_delete.prior_eras':
+    '你此前拥有此车辆期间（例如更换密钥之前，或你重新买回它之前）的数据不会被清除。',
+  'car_delete.prior_eras_unknown':
+    '我们无法检查你此前拥有此车辆期间（例如更换密钥之前，或你重新买回它之前）是否有数据。如有，这些数据不会被清除。',
+  'car_delete.checking': '正在检查…',
+  'car_delete.check_error': '无法检查此车辆',
+  'car_delete.confirm.title': '要删除{{vehicle}}吗？',
+  'car_delete.confirm.body': '你选择了“{{choice}}”。此操作无法撤销。',
+  'car_delete.confirm.keep': '保留车辆',
+  'car_delete.deleting': '正在删除…',
+  'car_delete.done.title': '车辆已删除',
+  'car_delete.done.soft': '你共享过的应用会保留截至现在的历史。它们的实时访问已停止。',
+  'car_delete.done.hard':
+    '任何人都无法再访问它在你拥有期间的数据，已存储的数据将被清除。',
+  'car_delete.done_action': '完成',
+  'car_delete.already.title': '此车辆已被删除',
+  'car_delete.already.soft': '它在删除时为你共享过的应用保留了历史。',
+  'car_delete.already.hard': '你拥有期间的所有数据都已删除。',
+  'car_delete.not_controlled.title': '无法在此删除此车辆',
+  'car_delete.not_controlled.body': '它已不再属于你：已被售出或转让。',
+  'car_delete.incomplete.title': '删除尚未确认',
+  'car_delete.incomplete.body': '删除请求已发送，但尚未确认。请重试以完成删除。',
+  'car_delete.stale.title': '删除过程中车辆发生了变化',
+  'car_delete.stale.body': '未删除任何内容。请继续以重新检查。',
+  'car_delete.clock.title': '请检查设备时钟',
+  'car_delete.clock.body':
+    '你的设备日期或时间不准确，因此删除被拒绝，未删除任何内容。请将时钟设为自动更新，然后重试。',
+  'car_delete.error.title': '无法删除车辆',
+  'car_delete.error.body': '未删除任何内容。请检查网络连接并重试。',
   'stop.title': '要停止共享此车辆吗？',
   'stop.body': '{{appName}}将无法再访问你的{{vehicle}}。你可以随时再次共享。',
   'stop.confirm': '停止共享',

@@ -390,6 +390,51 @@ const ja: LocaleResources = {
   'cars.deleted_soft': '削除済み（履歴は保持）',
   'cars.deleted_hard': '削除済み',
   'cars.sold': '売却済み',
+  // Deleting a car on the org host
+  'car_delete.action': '車両を削除',
+  'car_delete.title': '{{vehicle}}を削除',
+  'car_delete.choose': 'データの扱いを選んでください。',
+  'car_delete.soft.title': '共有したアプリの履歴を残す',
+  'car_delete.soft.body':
+    'この車両を共有したアプリは、削除時点までのデータを引き続き利用できます。リアルタイムのアクセスは停止します。',
+  'car_delete.hard.title': 'すべて削除',
+  'car_delete.hard.body':
+    'あなたが所有していた期間のこの車両のデータに、すべてのアプリとあなた自身がアクセスできなくなり、保存されたデータは消去されます。',
+  'car_delete.note':
+    'あなたが所有する前のデータには影響しません。削除は元に戻せません。また、履歴を残して削除した後で、すべて削除に変更することはできません。',
+  'car_delete.prior_eras':
+    'この車両の以前の所有期間（キーの変更前や、買い戻す前など）のデータは消去されません。',
+  'car_delete.prior_eras_unknown':
+    'この車両の以前の所有期間（キーの変更前や、買い戻す前など）のデータがあるかどうかを確認できませんでした。ある場合、そのデータは消去されません。',
+  'car_delete.checking': '確認しています…',
+  'car_delete.check_error': 'この車両を確認できませんでした',
+  'car_delete.confirm.title': '{{vehicle}}を削除しますか？',
+  'car_delete.confirm.body': '「{{choice}}」を選択しました。この操作は元に戻せません。',
+  'car_delete.confirm.keep': '車両を残す',
+  'car_delete.deleting': '削除しています…',
+  'car_delete.done.title': '車両を削除しました',
+  'car_delete.done.soft':
+    '共有したアプリは、現時点までの履歴を引き続き利用できます。リアルタイムのアクセスは停止しました。',
+  'car_delete.done.hard':
+    'あなたが所有していた期間のデータには誰もアクセスできません。保存されたデータは消去されます。',
+  'car_delete.done_action': '完了',
+  'car_delete.already.title': 'この車両はすでに削除されています',
+  'car_delete.already.soft': '共有したアプリの履歴を残して削除されました。',
+  'car_delete.already.hard': 'あなたが所有していた期間のデータはすべて削除されました。',
+  'car_delete.not_controlled.title': 'この車両はここでは削除できません',
+  'car_delete.not_controlled.body':
+    'この車両はすでにあなたのものではありません。売却または譲渡されています。',
+  'car_delete.incomplete.title': '削除はまだ確認されていません',
+  'car_delete.incomplete.body':
+    '削除は送信されましたが、確認できていません。再試行して完了してください。',
+  'car_delete.stale.title': '削除中に車両の状態が変わりました',
+  'car_delete.stale.body': '何も削除されていません。続行して、もう一度確認してください。',
+  'car_delete.clock.title': 'デバイスの時計を確認してください',
+  'car_delete.clock.body':
+    'デバイスの日付または時刻がずれているため、削除は拒否され、何も削除されていません。時計を自動設定にしてから、もう一度お試しください。',
+  'car_delete.error.title': '車両を削除できませんでした',
+  'car_delete.error.body':
+    '何も削除されていません。接続を確認して、もう一度お試しください。',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',

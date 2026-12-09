@@ -428,6 +428,50 @@ const es: PluralLocaleResources = {
   'cars.deleted_soft': 'Eliminado, historial conservado',
   'cars.deleted_hard': 'Eliminado',
   'cars.sold': 'Vendido',
+  // Deleting a car on the org host
+  'car_delete.action': 'Eliminar vehículo',
+  'car_delete.title': 'Eliminar {{vehicle}}',
+  'car_delete.choose': 'Elige qué pasa con sus datos.',
+  'car_delete.soft.title': 'Conservar el historial para las apps con las que compartí',
+  'car_delete.soft.body':
+    'Las apps con las que compartiste este vehículo conservan sus datos hasta la eliminación. Su acceso en vivo termina.',
+  'car_delete.hard.title': 'Eliminar todo',
+  'car_delete.hard.body':
+    'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran.',
+  'car_delete.note':
+    'Los datos de antes de que fueras propietario de este vehículo no se ven afectados. La eliminación no se puede deshacer, y conservar el historial no se puede cambiar después a eliminar todo.',
+  'car_delete.prior_eras':
+    'Los datos de tus periodos anteriores como propietario de este vehículo (por ejemplo, antes de un cambio de clave o antes de que lo volvieras a comprar) no se borrarán.',
+  'car_delete.prior_eras_unknown':
+    'No pudimos comprobar si hay datos de tus periodos anteriores como propietario de este vehículo (por ejemplo, antes de un cambio de clave o antes de que lo volvieras a comprar). Si los hay, no se borrarán.',
+  'car_delete.checking': 'Comprobando…',
+  'car_delete.check_error': 'No se pudo comprobar este vehículo',
+  'car_delete.confirm.title': '¿Eliminar {{vehicle}}?',
+  'car_delete.confirm.body': 'Elegiste “{{choice}}”. Esto no se puede deshacer.',
+  'car_delete.confirm.keep': 'Conservar el vehículo',
+  'car_delete.deleting': 'Eliminando…',
+  'car_delete.done.title': 'Vehículo eliminado',
+  'car_delete.done.soft':
+    'Las apps con las que lo compartiste conservan su historial hasta ahora. Su acceso en vivo terminó.',
+  'car_delete.done.hard':
+    'Nadie puede acceder a sus datos de tu periodo como propietario, y los datos guardados se borrarán.',
+  'car_delete.done_action': 'Listo',
+  'car_delete.already.title': 'Este vehículo ya estaba eliminado',
+  'car_delete.already.soft':
+    'Se eliminó conservando su historial para las apps con las que lo compartiste.',
+  'car_delete.already.hard': 'Se eliminó todo lo de tu periodo como propietario.',
+  'car_delete.not_controlled.title': 'Este vehículo no se puede eliminar aquí',
+  'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
+  'car_delete.incomplete.title': 'La eliminación aún no está confirmada',
+  'car_delete.incomplete.body':
+    'Se envió, pero no se confirmó. Inténtalo de nuevo para terminarla.',
+  'car_delete.stale.title': 'El vehículo cambió mientras se eliminaba',
+  'car_delete.stale.body': 'No se eliminó nada. Continúa para volver a comprobarlo.',
+  'car_delete.clock.title': 'Revisa el reloj de tu dispositivo',
+  'car_delete.clock.body':
+    'La fecha o la hora de tu dispositivo no son correctas, así que la eliminación se rechazó y no se eliminó nada. Configura el reloj para que se actualice automáticamente e inténtalo de nuevo.',
+  'car_delete.error.title': 'No se pudo eliminar el vehículo',
+  'car_delete.error.body': 'No se eliminó nada. Revisa tu conexión e inténtalo de nuevo.',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',
