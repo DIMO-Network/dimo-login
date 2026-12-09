@@ -563,6 +563,37 @@ it('deletes an active car from Manage, then reads the list again', async () => {
   expect(loadCars).toHaveBeenCalledTimes(2);
 });
 
+// It may be deleted (or its deletion unconfirmed): never shared from what was
+// chosen before, even when the list can't be read again.
+it('unchooses a car the delete flow handed back, even when the list can’t be read again', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  vi.mocked(carAccess).mockResolvedValue([]);
+  render(<ShareRequest />);
+  await choose(CAR);
+  await choose(OTHER);
+
+  fireEvent.click(
+    screen.getByRole('button', { name: `Manage sharing for ${shortDid(CAR)}` }),
+  );
+  vi.mocked(loadCars).mockRejectedValueOnce(new Error('org host down'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'stub: deleted' }));
+
+  expect(await screen.findByText('Couldn’t load your vehicles')).toBeInTheDocument();
+  // Read again, the car is still active (a deletion that didn't apply): not chosen.
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  const row = (await screen.findByText(shortDid(CAR))).closest('div')!;
+  expect(within(row).getByRole('checkbox')).not.toBeChecked();
+  expect(
+    within((await screen.findByText(shortDid(OTHER))).closest('div')!).getByRole(
+      'checkbox',
+    ),
+  ).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: /^Share/ }));
+  await waitFor(() => expect(shareCars).toHaveBeenCalled());
+  expect(vi.mocked(shareCars).mock.calls[0][1].cars).toEqual([OTHER]);
+});
+
 it('offers no Delete for a car that is already deleted', async () => {
   Object.assign(mockCreds, { permissions: '1' });
   vi.mocked(carAccess).mockResolvedValue([]);

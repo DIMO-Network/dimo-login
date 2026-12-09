@@ -193,8 +193,10 @@ export const ShareRequest: React.FC = () => {
         details={details[managing]}
         state={cars?.find(({ did }) => did === managing)?.state}
         onBack={() => setManaging(null)}
-        // Deleted (or found deleted or sold): the list is read again.
+        // Deleted, maybe deleted (unconfirmed), or found deleted or sold: no
+        // longer chosen, even if the list can't be read again, and read again.
         onDeleted={() => {
+          setSelected((current) => current.filter((did) => did !== managing));
           setManaging(null);
           void load();
         }}
