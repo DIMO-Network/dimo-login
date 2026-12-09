@@ -137,6 +137,16 @@ const noAnswer = (error: unknown) =>
 // The ready session, for one account and the Turnkey session that signed it in.
 let cached: { key: string; stamper: ApiKeyStamper; ready: V2Ready } | null = null;
 
+/**
+ * Forgets the ready session, so the next ensureV2Session signs in again and
+ * measures the device clock's offset from dauth's again: a car delete refused
+ * for its time (carDelete.ts) may have used an offset measured before the
+ * device clock changed.
+ */
+export const forgetV2Session = (): void => {
+  cached = null;
+};
+
 /** Aborts `request` when `signal` does; returns the undo. */
 const follow = (signal: AbortSignal | null | undefined, request: AbortController) => {
   if (!signal) return () => {};
