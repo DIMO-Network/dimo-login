@@ -84,6 +84,7 @@ import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
 import { ensureV2Session, type V2Ready } from '../accountsV2';
 import {
   addCar,
+  canShare,
   carAccess,
   carsContext,
   CarsUnavailableError,
@@ -428,6 +429,19 @@ describe('exchange identity', () => {
     await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'not_allowed' });
     expect(signIn).not.toHaveBeenCalled();
   });
+});
+
+describe('canShare', () => {
+  it('offers only an active car', () => {
+    expect(canShare({ did: CAR, finished: true, state: 'active' })).toBe(true);
+  });
+
+  it.each(['deleted-soft', 'deleted-hard', 'sold', 'unfinished'] as const)(
+    'never a %s car',
+    (state) => {
+      expect(canShare({ did: CAR, finished: state !== 'unfinished', state })).toBe(false);
+    },
+  );
 });
 
 describe('the flows', () => {

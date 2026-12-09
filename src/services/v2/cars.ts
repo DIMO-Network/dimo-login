@@ -280,6 +280,12 @@ const openContext = async (user: V2User): Promise<CarsContext> => {
 export const loadCars = async (user: V2User): Promise<CarEntry[]> =>
   listCars(await openContext(user));
 
+/**
+ * Whether a car can be offered for sharing: only an active one (listCars'
+ * state), never one that is deleted (soft or hard), sold or unfinished.
+ */
+export const canShare = (car: CarEntry): boolean => car.state === 'active';
+
 /** Adds a car. `finished: false` when its DID wasn't submitted: finishCar does that. */
 export const addCar = async (user: V2User): Promise<CarEntry> =>
   sdkAddCar(await openContext(user));

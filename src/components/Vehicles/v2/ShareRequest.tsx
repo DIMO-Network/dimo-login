@@ -10,6 +10,7 @@ import { lazyScreen } from '../../../screens';
 import { signInCodeForApp } from '../../../services/v2/appSignIn';
 import { carDetailsEnabled } from '../../../services/v2/carDetails';
 import {
+  canShare,
   loadCars,
   ShareCarsError,
   shareCars,
@@ -151,9 +152,9 @@ export const ShareRequest: React.FC = () => {
       const list = await loadCars(person);
       setCars(list);
       refreshDetails(list);
-      // A car can only stay chosen while it's listed and finished.
+      // A car can only stay chosen while it's listed and can be shared (active).
       setSelected((current) =>
-        current.filter((did) => list.some((car) => car.did === did && car.finished)),
+        current.filter((did) => list.some((car) => car.did === did && canShare(car))),
       );
     } catch (error) {
       captureException(error);
@@ -351,10 +352,10 @@ export const ShareRequest: React.FC = () => {
     );
   }
 
-  const finishedCars = cars?.filter((car) => car.finished) ?? [];
+  const shareableCars = cars?.filter(canShare) ?? [];
   let hint: string | undefined;
   if (sharing) hint = t('share.keep_open');
-  else if (finishedCars.length && !selected.length && !signInFailed) {
+  else if (shareableCars.length && !selected.length && !signInFailed) {
     hint = t('share.hint.select');
   }
 

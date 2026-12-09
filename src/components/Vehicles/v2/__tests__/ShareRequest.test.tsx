@@ -2,7 +2,9 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../services/v2/cars', () => ({
+vi.mock('../../../../services/v2/cars', async (importOriginal) => ({
+  canShare: (await importOriginal<typeof import('../../../../services/v2/cars')>())
+    .canShare,
   ShareCarsError: class extends Error {
     constructor(
       readonly shared: { car: string }[],
@@ -406,6 +408,99 @@ it('offers no checkbox for an unfinished car', async () => {
 
   const unfinished = (await screen.findByText(shortDid(UNFINISHED))).closest('div')!;
   expect(within(unfinished).queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
+describe('deleted and sold cars', () => {
+  const SOFT = 'did:dimo:softsoftsoftsoftsoftsoft';
+  const HARD = 'did:dimo:hardhardhardhardhardhard';
+  const SOLD = 'did:dimo:soldsoldsoldsoldsoldsold';
+  const gone = [
+    { did: SOFT, finished: true, state: 'deleted-soft' as const, deletedAt: END },
+    { did: HARD, finished: true, state: 'deleted-hard' as const, deletedAt: END },
+    { did: SOLD, finished: true, state: 'sold' as const },
+  ];
+  const rowOf = async (did: string) =>
+    (await screen.findByText(shortDid(did))).closest('div')!;
+
+  it('offers only the active cars: deleted and sold ones are listed to manage, never to share', async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    vi.mocked(loadCars).mockResolvedValue([
+      { did: CAR, finished: true, state: 'active' },
+      ...gone,
+    ]);
+    vi.mocked(carAccess).mockResolvedValue([]);
+    render(<ShareRequest />);
+
+    await choose(CAR);
+    for (const { did } of gone) {
+      const row = await rowOf(did);
+      expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(
+        within(row).getByRole('button', { name: `Manage sharing for ${shortDid(did)}` }),
+      ).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(vi.mocked(shareCars).mock.calls).toHaveLength(1);
+    expect(vi.mocked(shareCars).mock.calls[0][1].cars).toEqual([CAR]);
+  });
+
+  it('offers nothing, and no hint to choose, when every car is deleted or sold', async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    vi.mocked(loadCars).mockResolvedValue(gone);
+    render(<ShareRequest />);
+
+    for (const { did } of gone) await rowOf(did);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByText('Choose at least one vehicle to share.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Select a vehicle' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(shareCars).not.toHaveBeenCalled();
+  });
+
+  it.each(gone.map(({ did, state }) => [state, did] as const))(
+    'drops a chosen car from the share once the list reads it %s',
+    async (state, did) => {
+      Object.assign(mockCreds, { permissions: '1' });
+      vi.mocked(addCar).mockResolvedValue({
+        did: NEW_CAR,
+        finished: true,
+        state: 'active',
+      });
+      vi.mocked(loadCars)
+        .mockResolvedValueOnce([
+          { did: CAR, finished: true, state: 'active' },
+          { did, finished: true, state: 'active' },
+        ])
+        .mockResolvedValueOnce([
+          { did: CAR, finished: true, state: 'active' },
+          gone.find((car) => car.did === did)!,
+        ]);
+      render(<ShareRequest />);
+
+      await choose(CAR);
+      await choose(did);
+      expect(
+        screen.getByRole('button', { name: 'Share 2 vehicles' }),
+      ).toBeInTheDocument();
+      // Adding a car reads the list again: the other car is no longer active.
+      fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+      await waitFor(() => expect(loadCars).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(
+          within(screen.getByText(shortDid(did)).closest('div')!).queryByRole('checkbox'),
+        ).toBeNull(),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+      await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+      expect(vi.mocked(shareCars).mock.calls[0][1].cars).toEqual([CAR]);
+    },
+  );
 });
 
 it('reads the list again after a car is added', async () => {

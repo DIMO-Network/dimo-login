@@ -2,7 +2,9 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../services/v2/cars', () => ({
+vi.mock('../../../../services/v2/cars', async (importOriginal) => ({
+  canShare: (await importOriginal<typeof import('../../../../services/v2/cars')>())
+    .canShare,
   finishCar: vi.fn(),
   emailSessionForCars: vi.fn(),
 }));
@@ -96,6 +98,34 @@ it('lets a finished car be chosen and managed', () => {
     screen.getByRole('button', { name: `Manage sharing for ${shortDid(DONE)}` }),
   );
   expect(onManage).toHaveBeenCalledWith(DONE);
+});
+
+it('offers no checkbox for a deleted or sold car, and still lets it be managed', () => {
+  const SOFT = 'did:dimo:cccccccccccccccccccccccc';
+  const HARD = 'did:dimo:dddddddddddddddddddddddd';
+  const SOLD = 'did:dimo:eeeeeeeeeeeeeeeeeeeeeeee';
+  // Chosen before, for whatever reason: still neither offered nor shown chosen.
+  const { onManage, onToggle } = renderList({
+    cars: [
+      { did: DONE, finished: true, state: 'active' },
+      { did: SOFT, finished: true, state: 'deleted-soft', deletedAt: new Date() },
+      { did: HARD, finished: true, state: 'deleted-hard', deletedAt: new Date() },
+      { did: SOLD, finished: true, state: 'sold' },
+    ],
+    selected: [SOFT, HARD, SOLD],
+  });
+
+  expect(within(row(DONE)).getByRole('checkbox')).not.toBeChecked();
+  for (const did of [SOFT, HARD, SOLD]) {
+    expect(within(row(did)).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(row(did)).queryByText('Not finished')).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: `Manage sharing for ${shortDid(did)}` }),
+    );
+    expect(onManage).toHaveBeenLastCalledWith(did);
+  }
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(onToggle).not.toHaveBeenCalled();
 });
 
 it('checks the session first, and finishes nothing once the person is sent to sign in', async () => {
