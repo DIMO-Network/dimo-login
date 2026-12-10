@@ -3,7 +3,7 @@ import es from '../locales/es';
 import ja from '../locales/ja';
 import zhHans from '../locales/zh-Hans';
 import zhHant from '../locales/zh-Hant';
-import { formatDate, formatList } from '../format';
+import { formatDate, formatDecimal, formatList } from '../format';
 import { normalizeLanguage, resolveLanguage, storeLanguage } from '../language';
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
@@ -54,6 +54,15 @@ describe('locales', () => {
     const date = BigInt(Math.floor(Date.UTC(2027, 9, 27) / 1000));
     expect(formatDate(date, 'es')).toBe('27 oct 2027');
     expect(formatList(['eléctricos', 'híbridos'], 'es')).toBe('eléctricos y híbridos');
+  });
+
+  it('formats a decimal amount with every digit, grouped as each language groups', () => {
+    expect(formatDecimal('1234.5', 'en')).toBe('1,234.5');
+    expect(formatDecimal('99999.999999', 'en')).toBe('99,999.999999');
+    expect(formatDecimal('0.000001', 'ja')).toBe('0.000001');
+    expect(formatDecimal('1234.5', 'es')).toBe('1234,5');
+    expect(formatDecimal('100000', 'es')).toBe('100.000');
+    expect(formatDecimal('25', 'zh-Hant')).toBe('25');
   });
 });
 

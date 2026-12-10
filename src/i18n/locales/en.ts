@@ -483,6 +483,14 @@ const en = {
   'tx.view': 'View transaction',
   'tx.missing.title': 'Transaction not completed',
   'tx.missing.body': 'There’s no transaction to show. It may not have gone through.',
+  // A shop's USDC approval for the DIMO marketplace, read out instead of the raw call
+  'tx.marketplace.title': 'Allow DIMO Marketplace to use your USDC',
+  'tx.marketplace.amount': '{{amount}} USDC',
+  'tx.marketplace.body':
+    'DIMO Marketplace will be able to move up to {{amount}} USDC from your account. It uses this to pay for the jobs you unlock.',
+  'tx.marketplace.requested_by': 'Requested by',
+  'tx.marketplace.operator': 'DIMO Marketplace address',
+  'tx.marketplace.not_now': 'Not now',
   'sign.title': 'Sign a message',
   'sign.warning_title': 'Only sign if you trust {{appName}}',
   'sign.warning_body':

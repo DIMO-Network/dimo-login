@@ -452,6 +452,14 @@ const ja: LocaleResources = {
   'tx.missing.title': 'トランザクションは完了していません',
   'tx.missing.body':
     '表示するトランザクションがありません。処理されなかった可能性があります。',
+  // DIMO Marketplace向けの店舗のUSDC承認(生の呼び出しの代わりに文章で表示)
+  'tx.marketplace.title': 'DIMO MarketplaceにUSDCの使用を許可',
+  'tx.marketplace.amount': '{{amount}} USDC',
+  'tx.marketplace.body':
+    'DIMO Marketplaceが、あなたのアカウントから最大{{amount}} USDCまで移動できるようになります。アンロックした案件の支払いに使われます。',
+  'tx.marketplace.requested_by': 'リクエスト元',
+  'tx.marketplace.operator': 'DIMO Marketplaceのアドレス',
+  'tx.marketplace.not_now': '今はしない',
   'sign.title': 'メッセージへの署名',
   'sign.warning_title': '{{appName}}を信頼できる場合のみ署名してください',
   'sign.warning_body':
