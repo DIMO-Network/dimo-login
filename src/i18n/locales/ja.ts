@@ -456,7 +456,7 @@ const ja: LocaleResources = {
   'tx.marketplace.title': 'DIMO MarketplaceにUSDCの使用を許可',
   'tx.marketplace.amount': '{{amount}} USDC',
   'tx.marketplace.body':
-    'DIMO Marketplaceがアンロックのために最大{{amount}} USDCまで使用できるようにします。アンロック1回につき1 USDCを使用し、「アンロック」をクリックしたときにのみ使われます。',
+    'DIMO Marketplaceが、あなたのアカウントから最大{{amount}} USDCまで移動できるようになります。アンロックした案件の支払いに使われます。',
   'tx.marketplace.requested_by': 'リクエスト元',
   'tx.marketplace.operator': 'DIMO Marketplaceのアドレス',
   'tx.marketplace.not_now': '今はしない',

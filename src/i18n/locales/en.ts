@@ -487,7 +487,7 @@ const en = {
   'tx.marketplace.title': 'Allow DIMO Marketplace to use your USDC',
   'tx.marketplace.amount': '{{amount}} USDC',
   'tx.marketplace.body':
-    'Let DIMO Marketplace use up to {{amount}} USDC for unlocks. Each unlock takes 1 USDC, only when you click Unlock.',
+    'DIMO Marketplace will be able to move up to {{amount}} USDC from your account. It uses this to pay for the jobs you unlock.',
   'tx.marketplace.requested_by': 'Requested by',
   'tx.marketplace.operator': 'DIMO Marketplace address',
   'tx.marketplace.not_now': 'Not now',

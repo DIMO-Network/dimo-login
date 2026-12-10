@@ -96,7 +96,7 @@ describe('the marketplace’s USDC approval', () => {
     expect(screen.getByText('25 USDC')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Let DIMO Marketplace use up to 25 USDC for unlocks. Each unlock takes 1 USDC, only when you click Unlock.',
+        'DIMO Marketplace will be able to move up to 25 USDC from your account. It uses this to pay for the jobs you unlock.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
@@ -123,7 +123,9 @@ describe('the marketplace’s USDC approval', () => {
     render(<AdvancedTransaction />);
 
     expect(screen.getByText('1,234.5 USDC')).toBeInTheDocument();
-    expect(screen.getByText(/use up to 1,234\.5 USDC for unlocks/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/move up to 1,234\.5 USDC from your account/),
+    ).toBeInTheDocument();
   });
 
   it.each([

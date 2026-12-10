@@ -523,7 +523,7 @@ const es: PluralLocaleResources = {
   'tx.marketplace.title': 'Permite que DIMO Marketplace use tus USDC',
   'tx.marketplace.amount': '{{amount}} USDC',
   'tx.marketplace.body':
-    'Deja que DIMO Marketplace use hasta {{amount}} USDC para desbloqueos. Cada desbloqueo usa 1 USDC, solo cuando haces clic en Desbloquear.',
+    'DIMO Marketplace podrá mover hasta {{amount}} USDC de tu cuenta. Lo usa para pagar los trabajos que desbloqueas.',
   'tx.marketplace.requested_by': 'Solicitado por',
   'tx.marketplace.operator': 'Dirección de DIMO Marketplace',
   'tx.marketplace.not_now': 'Ahora no',

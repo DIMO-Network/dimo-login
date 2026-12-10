@@ -417,7 +417,7 @@ const zhHant: LocaleResources = {
   'tx.marketplace.title': '允許DIMO Marketplace使用你的USDC',
   'tx.marketplace.amount': '{{amount}} USDC',
   'tx.marketplace.body':
-    '允許DIMO Marketplace最多使用{{amount}} USDC進行解鎖。每次解鎖使用1 USDC，且只在你點擊「解鎖」時使用。',
+    'DIMO Marketplace將可以從你的帳戶轉出最多{{amount}} USDC，用於支付你解鎖的工單。',
   'tx.marketplace.requested_by': '請求來源',
   'tx.marketplace.operator': 'DIMO Marketplace位址',
   'tx.marketplace.not_now': '暫時不要',
