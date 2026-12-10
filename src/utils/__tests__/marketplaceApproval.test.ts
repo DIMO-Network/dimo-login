@@ -202,6 +202,12 @@ describe('matchMarketplaceApproval', () => {
       ['a bad spender', approval({ args: ['0x1234', '25000000'] })],
       ['a bad amount', approval({ args: [OPERATOR, '25.5'] })],
       ['a bad token address', approval({ address: 'usdc' })],
+      // The wallet refuses both when it signs: read out, they'd fail on Approve.
+      ['a token address with spaces', approval({ address: ` ${POLYGON_USDC} ` })],
+      [
+        'a token address with a wrong checksum',
+        approval({ address: '0x3C499c542cEF5E3811e1192ce70d8cC03d5c3359' }),
+      ],
       ['a bad value', approval({ value: 'lots' })],
     ])('for a malformed request (%s)', (_, request) => {
       expect(matchMarketplaceApproval(request)).toBeNull();
@@ -219,8 +225,8 @@ describe('marketplaceConfig', () => {
     expect(matchMarketplaceApproval(approval({ address: AMOY_USDC }))).toBeNull();
   });
 
-  it.each(['dev', 'development', 'local', undefined])(
-    'uses the testnet USDC from env outside prod (%s), never the mainnet one',
+  it.each(['dev', 'development'])(
+    'uses the testnet USDC from env on a dev build (%s), never the mainnet one',
     (environment) => {
       if (environment === undefined) delete process.env.REACT_APP_ENVIRONMENT;
       else process.env.REACT_APP_ENVIRONMENT = environment;
@@ -236,6 +242,22 @@ describe('marketplaceConfig', () => {
     },
   );
 
+  // Where the two signers disagree on the chain, nothing is read out: accounts
+  // v2 sends anything but prod on Amoy, the wallet signer (its fallback) sends
+  // anything but dev and development on Polygon.
+  it.each(['local', undefined, 'production', 'prod_test', 'staging'])(
+    'matches nothing where the chain isn’t settled (%s)',
+    (environment) => {
+      if (environment === undefined) delete process.env.REACT_APP_ENVIRONMENT;
+      else process.env.REACT_APP_ENVIRONMENT = environment;
+      process.env.REACT_APP_MARKETPLACE_TESTNET_USDC = AMOY_USDC;
+
+      expect(marketplaceConfig().usdc).toBeNull();
+      expect(matchMarketplaceApproval(approval({ address: AMOY_USDC }))).toBeNull();
+      expect(matchMarketplaceApproval(approval())).toBeNull();
+    },
+  );
+
   it('matches nothing outside prod until the testnet USDC is set', () => {
     process.env.REACT_APP_ENVIRONMENT = 'dev';
     expect(marketplaceConfig().usdc).toBeNull();
@@ -245,6 +267,12 @@ describe('marketplaceConfig', () => {
   it('drops operators that aren’t addresses', () => {
     process.env.REACT_APP_MARKETPLACE_OPERATORS = ` ,nope,${OPERATOR.toLowerCase()},0x12 `;
     expect(marketplaceConfig().operators).toEqual([OPERATOR]);
+  });
+
+  it('drops an operator whose checksum is wrong, a likely typo', () => {
+    // OPERATOR with one letter's case flipped: not its checksum.
+    process.env.REACT_APP_MARKETPLACE_OPERATORS = `0xa11ce0000000000000000000000000000000ba5E,${OTHER_OPERATOR}`;
+    expect(marketplaceConfig().operators).toEqual([OTHER_OPERATOR]);
   });
 
   it('ignores a testnet USDC that isn’t an address', () => {

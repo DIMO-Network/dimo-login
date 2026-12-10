@@ -53,7 +53,11 @@ import {
 import { sessionTokenEnd } from './sessionToken';
 import { Attachment, CloudEventAgreement } from '../types';
 import { withTimeout } from '../utils/withTimeout';
-import { parseTransactionArgs, parseTransactionValue } from '../utils/transactionArgs';
+import {
+  encodeAdvancedCall,
+  parseTransactionArgs,
+  parseTransactionValue,
+} from '../utils/transactionArgs';
 import { ensureV2Session, sendCallsV2, type V2Call } from './v2/accountsV2';
 
 // Bound every KernelSigner call (bundler/paymaster/RPC + user-op receipt). 90s is
@@ -812,7 +816,11 @@ export async function executeAdvancedTransaction(
     functionName: functionName,
     args: parseTransactionArgs(args),
   };
-  const v2Hash = await sendThroughV2(() => [encodeCall(data)], hashOnly);
+  // The call the readable approval screen judged (matchMarketplaceApproval).
+  const v2Hash = await sendThroughV2(
+    () => [encodeAdvancedCall({ address, abi, functionName, args, value })],
+    hashOnly,
+  );
   if (v2Hash !== null) return v2Hash;
 
   const response = await withTimeout(

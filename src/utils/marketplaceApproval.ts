@@ -1,20 +1,21 @@
 /**
  * The one advanced transaction the login reads out in words: a repair shop
  * letting the DIMO service marketplace spend its USDC, approve(operator,
- * amount) on Polygon, so each unlock can later move exactly 1 USDC.
+ * amount) on Polygon, which the marketplace draws on as the shop unlocks jobs.
  *
  * Anything that isn't exactly that falls back to the generic screen, which
- * shows the raw call. Matching is judged on what would be signed: the call is
- * encoded as executeAdvancedTransaction encodes it, then read back as
- * USDC's approve.
+ * shows the raw call. Matching is judged on what would be signed: the call
+ * encodeAdvancedCall encodes, the one executeAdvancedTransaction sends, read
+ * back as USDC's approve.
  *
  * Settings, read as the literal `process.env.REACT_APP_*` the build inlines,
  * on each call, so tests can set them:
  * - REACT_APP_MARKETPLACE_OPERATORS: the marketplace operator addresses a shop
  *   may approve, comma-separated. Unset or empty (the default), nothing matches.
- * - REACT_APP_MARKETPLACE_TESTNET_USDC: the USDC contract outside prod (Polygon
- *   Amoy). Unset, nothing matches there. In prod it is ignored and only Polygon
- *   native USDC matches.
+ * - REACT_APP_MARKETPLACE_TESTNET_USDC: the USDC contract on dev builds
+ *   (REACT_APP_ENVIRONMENT dev or development: Polygon Amoy). Unset, nothing
+ *   matches there. In prod it is ignored and only Polygon native USDC matches.
+ *   On any other build nothing matches: see marketplaceConfig.
  */
 import {
   decodeFunctionData,
@@ -25,16 +26,16 @@ import {
   type Hex,
 } from 'viem';
 
-import { parseTransactionArgs, parseTransactionValue } from './transactionArgs';
+import { encodeAdvancedCall } from './transactionArgs';
 
 /** Circle's native USDC on Polygon PoS, the token marketplace unlocks move. */
 export const POLYGON_USDC: Hex = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359';
-export const USDC_DECIMALS = 6;
+const USDC_DECIMALS = 6;
 /**
  * The most an approval may be for and still be read out: 100,000 USDC. A
  * larger one, the unlimited 2^256-1 included, shows the raw call instead.
  */
-export const MAX_MARKETPLACE_APPROVAL = 100_000n * 10n ** BigInt(USDC_DECIMALS);
+const MAX_MARKETPLACE_APPROVAL = 100_000n * 10n ** BigInt(USDC_DECIMALS);
 
 const APPROVE_ABI = [
   {
@@ -61,27 +62,44 @@ export type MarketplaceApproval = {
   spender: Hex;
   /** In USDC base units (6 decimals). */
   amount: bigint;
-  /** The amount in USDC as a plain decimal string ("25", "1234.5"), for formatNumber. */
+  /** The amount in USDC as a plain decimal string ("25", "1234.5"), for formatDecimal. */
   display: string;
 };
 
-const toAddress = (value: unknown): Hex | null => {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return isAddress(text, { strict: false }) ? getAddress(text) : null;
+/**
+ * An address as the wallet takes it: exact (no surrounding space), and in
+ * mixed case only with its checksum. A setting is trimmed first; a checksum
+ * that's wrong there is most likely a typo, so it's dropped too.
+ */
+const toAddress = (value: unknown, { trim = false } = {}): Hex | null => {
+  if (typeof value !== 'string') return null;
+  const text = trim ? value.trim() : value;
+  return isAddress(text) ? getAddress(text) : null;
 };
 
-export const marketplaceConfig = (): MarketplaceConfig => {
-  // The chain follows the build: Polygon in prod, Amoy anywhere else (accountsV2).
-  const prod = process.env.REACT_APP_ENVIRONMENT === 'prod';
-  const operators = (process.env.REACT_APP_MARKETPLACE_OPERATORS ?? '')
-    .split(',')
-    .map(toAddress)
-    .filter((address): address is Hex => address !== null);
-  return {
-    usdc: prod ? POLYGON_USDC : toAddress(process.env.REACT_APP_MARKETPLACE_TESTNET_USDC),
-    operators,
-  };
+/**
+ * This build's USDC. The chain is the one both signers send on: accounts v2
+ * sends prod on Polygon and anything else on Amoy (accountsV2), the wallet
+ * signer it falls back to sends dev and development on Amoy and anything else
+ * on Polygon (the SDK's ENV_MAPPING). They agree on prod and on dev or
+ * development only; anywhere else (local, unset, production, ...) the screen
+ * could name the wrong chain's token, so nothing matches.
+ */
+const usdcForBuild = (environment: string | undefined): Hex | null => {
+  if (environment === 'prod') return POLYGON_USDC;
+  if (environment === 'dev' || environment === 'development') {
+    return toAddress(process.env.REACT_APP_MARKETPLACE_TESTNET_USDC, { trim: true });
+  }
+  return null;
 };
+
+export const marketplaceConfig = (): MarketplaceConfig => ({
+  usdc: usdcForBuild(process.env.REACT_APP_ENVIRONMENT),
+  operators: (process.env.REACT_APP_MARKETPLACE_OPERATORS ?? '')
+    .split(',')
+    .map((address) => toAddress(address, { trim: true }))
+    .filter((address): address is Hex => address !== null),
+});
 
 /**
  * The marketplace approval this request is, or null for anything else. All
@@ -110,13 +128,16 @@ export const matchMarketplaceApproval = (
     return null;
   }
   try {
-    if (parseTransactionValue(value as string | bigint | undefined) !== 0n) return null;
-    // The calldata the wallet would send, encoded as executeAdvancedTransaction does.
-    const data = encodeFunctionData({
+    // The call the wallet would send: no POL may go with it.
+    const call = encodeAdvancedCall({
+      address: address as Hex,
       abi,
       functionName,
-      args: parseTransactionArgs(args),
+      args,
+      value: value as string | bigint | undefined,
     });
+    if (call.value !== 0n) return null;
+    const { data } = call;
     const {
       args: [spender, amount],
     } = decodeFunctionData({ abi: APPROVE_ABI, data });
