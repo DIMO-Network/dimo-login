@@ -69,7 +69,13 @@ import { createAccount } from '@turnkey/viem';
 import type { Hex, LocalAccount } from 'viem';
 
 import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
-import { ensureV2Session, sendCallsV2, v2Config, type V2Ready } from '../accountsV2';
+import {
+  ensureV2Session,
+  forgetV2Session,
+  sendCallsV2,
+  v2Config,
+  type V2Ready,
+} from '../accountsV2';
 
 const ENV = {
   REACT_APP_ENVIRONMENT: 'dev',
@@ -575,6 +581,18 @@ describe('ensureV2Session', () => {
     const renewed = await ensureV2Session(JUN);
     expect(signIn).toHaveBeenCalledTimes(2);
     expect(renewed).not.toBe(first);
+  });
+
+  // A car delete refused for its time: the next try measures the clock again.
+  it('signs in again once the session is forgotten, which measures the clock offset again', async () => {
+    const first = await ensureV2Session(JUN);
+    forgetV2Session();
+
+    const renewed = await ensureV2Session(JUN);
+
+    expect(signIn).toHaveBeenCalledTimes(2);
+    expect(renewed).not.toBe(first);
+    expect(await ensureV2Session(JUN)).toBe(renewed);
   });
 
   it('makes one DPoP key per session, and stores nothing', async () => {

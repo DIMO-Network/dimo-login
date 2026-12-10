@@ -1,33 +1,66 @@
 /**
- * Where cars and sharing on the org host (accounts v2, phase 1) may run. Not a
- * feature flag: a security gate. An app DID's redirect URIs aren't checked
- * until phase 3, so a DID share request is taken only in a development
- * environment. Read as the literal `process.env.REACT_APP_*` the build
- * inlines, on each call, so tests can set it.
+ * Where cars and sharing on the org host (accounts v2, phase 1) and requests
+ * from app DIDs may run. Not a feature flag: a config gate (R5). It used to
+ * need a development environment as well (dev, development or local), only
+ * because an app DID's redirect URIs weren't checked. They are now: the
+ * request's redirectUri must be exactly one the app published in its own DID
+ * document (DevCredentialsContext, services/v2/appProfile.ts), as a v1 app's
+ * must be one its license names. So the environment list is gone, and the
+ * config alone decides. Prod sets none of REACT_APP_ORG_HOST_URL,
+ * REACT_APP_DAUTH_URL or REACT_APP_DID_DIRECTORY_URL, so nothing here runs
+ * there. Read as the literal `process.env.REACT_APP_*` the build inlines, on
+ * each call, so tests can set it.
  */
 import type { UiStates } from '../enums/state';
 
-/** The only environments cars and sharing may run in: anything else, unset included, is off. */
-const V2_CARS_ENVIRONMENTS = ['dev', 'development', 'local'];
+const set = (value: string | undefined) => !!value?.trim();
 
 /**
  * Whether cars and sharing on the org host may run here: the person's own
- * repository, cars as did:dimo DIDs, and share requests from an app DID.
- * Failing closed: it needs a REACT_APP_ENVIRONMENT in V2_CARS_ENVIRONMENTS and
+ * repository and cars as did:dimo DIDs. Failing closed: it needs
  * REACT_APP_ORG_HOST_URL.
  */
-export const v2CarsAllowed = () =>
-  V2_CARS_ENVIRONMENTS.includes(process.env.REACT_APP_ENVIRONMENT ?? '') &&
-  !!process.env.REACT_APP_ORG_HOST_URL?.trim();
-
-// UiStates.VEHICLE_MANAGER, checked against the enum as a type: importing the
-// enum's value here would cost the first screen about 0.1 KiB gzipped.
-const SHARE_ENTRY_STATE: `${UiStates.VEHICLE_MANAGER}` = 'VEHICLE_MANAGER';
+export const v2CarsAllowed = () => set(process.env.REACT_APP_ORG_HOST_URL);
 
 /**
- * A share request from an app DID (design 4.6), the one thing a DID clientId
- * may ask for: its redirect URI is unverified until phase 3, so it gets the
- * share result alone, never a login, and the DID never goes to dex.
+ * Whether an app DID may ask for anything here (a share, a sign-in): the org
+ * host, plus the directory its profile is read from and the dauth it signs in
+ * at. Failing closed: it needs REACT_APP_ORG_HOST_URL, REACT_APP_DAUTH_URL and
+ * REACT_APP_DID_DIRECTORY_URL.
+ */
+export const appDidsAllowed = () =>
+  v2CarsAllowed() &&
+  set(process.env.REACT_APP_DAUTH_URL) &&
+  set(process.env.REACT_APP_DID_DIRECTORY_URL);
+
+// UiStates.VEHICLE_MANAGER and EMAIL_INPUT, checked against the enum as a type:
+// importing the enum's value here would cost the first screen about 0.1 KiB gzipped.
+const SHARE_ENTRY_STATE: `${UiStates.VEHICLE_MANAGER}` = 'VEHICLE_MANAGER';
+const LOGIN_ENTRY_STATE: `${UiStates.EMAIL_INPUT}` = 'EMAIL_INPUT';
+
+const appDid = (clientId?: string | null) =>
+  appDidsAllowed() && !!clientId?.startsWith('did:');
+
+/**
+ * A share request from an app DID (design 4.6): the cars it may read, and,
+ * when it sends its key's thumbprint (jkt), a sign-in code with the answer.
+ * The DID never goes to dex.
  */
 export const v2ShareRequest = (clientId?: string | null, entryState?: string) =>
-  v2CarsAllowed() && !!clientId?.startsWith('did:') && entryState === SHARE_ENTRY_STATE;
+  appDid(clientId) && entryState === SHARE_ENTRY_STATE;
+
+/**
+ * A plain login from an app DID (LIWD, spec §2): the app gets a sign-in code
+ * bound to its key (jkt, required), which it redeems at dauth, never a dex
+ * token. With v2ShareRequest, the only things a DID clientId may ask for.
+ */
+export const appDidSignIn = (clientId?: string | null, entryState?: string) =>
+  appDid(clientId) && entryState === LOGIN_ENTRY_STATE;
+
+/**
+ * Why an app DID's request was refused, for the error screen: no profile in
+ * its DID document, a profile that breaks did-directory's rules, a redirectUri
+ * it didn't publish, or a missing or malformed jkt.
+ */
+export type AppDidRefusal =
+  'no_profile' | 'invalid_profile' | 'redirect_unlisted' | 'jkt_invalid';

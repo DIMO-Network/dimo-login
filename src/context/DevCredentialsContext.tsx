@@ -41,7 +41,9 @@ import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelper
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
 import { CALLER_PARAM_KEYS, filterMessageParams } from '../utils/messageParams';
-import { v2ShareRequest } from '../utils/v2CarsGate';
+import { appDidSignIn, v2ShareRequest, type AppDidRefusal } from '../utils/v2CarsGate';
+// Its type only: the module loads on demand (checkAppDidRequest).
+import type { AppDidCheck } from '../services/v2/appProfile';
 
 const DEFAULT_CONTEXT: AllParams = {
   clientId: null,
@@ -105,6 +107,25 @@ const readOAuthReturnConfig = () => {
   return { ...snapshot, entryState: snapshot.entryState ?? state.entryState };
 };
 
+/**
+ * An app DID's request, checked against its published profile (appProfile.ts,
+ * loaded on demand: the directory client stays off the first screen). A
+ * request the gate doesn't let a DID make is refused with nothing looked up,
+ * and with no reason, as an unregistered app is. Throws when the directory
+ * doesn't answer.
+ */
+const checkAppDidRequest = async (
+  app: string,
+  redirectUri: string,
+  entryState: string | undefined,
+  jkt: string | undefined,
+): Promise<AppDidCheck> => {
+  const share = v2ShareRequest(app, entryState);
+  if (!share && !appDidSignIn(app, entryState)) return { ok: false };
+  const { checkAppDid } = await import('../services/v2/appProfile');
+  return checkAppDid({ app, redirectUri, jkt, jktRequired: !share });
+};
+
 const DevCredentialsContext = createContext<AllParams & { loadingState: LoadingState }>({
   ...DEFAULT_CONTEXT,
   loadingState: DEFAULT_LOADING_STATE,
@@ -123,8 +144,15 @@ export const DevCredentialsProvider = ({
   // NOT replace it — the existing authenticated instance would be lost.
   const kernelSignerInitializedRef = useRef(false);
 
-  const { clientId, redirectUri, waitingForParams, waitingForDevLicense, brandName, entryState } =
-    devCredentialsState;
+  const {
+    clientId,
+    redirectUri,
+    waitingForParams,
+    waitingForDevLicense,
+    brandName,
+    entryState,
+    jkt,
+  } = devCredentialsState;
 
   const parseStateFromUrl = () => {
     if (!new URLSearchParams(window.location.search).get('state')) return false;
@@ -300,6 +328,7 @@ export const DevCredentialsProvider = ({
     applyDevCredentialsConfig({
       waitingForDevLicense: Boolean(clientId),
       invalidCredentials: true,
+      appDidRefusal: null,
     });
 
     if (!clientId) return;
@@ -342,30 +371,38 @@ export const DevCredentialsProvider = ({
     // what this flow sets up. Skip all license validation so KernelSigner is
     // always initialized and the user can proceed to provisioning.
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
-    // An app DID (v2CarsGate: dev only) has no developer license, so
-    // none is looked up. It may only ask to share cars (v2ShareRequest), which
-    // hands back the share result and never a login. No license names its
-    // redirect URIs until phase 3, so the URI need only be https, or http on a
-    // loopback host (never javascript: or data:); the caller check below still
-    // applies, and any other request from a DID is refused.
+    // An app DID (v2CarsGate: where the config is set) has no developer
+    // license: its DID document is its registration instead. It may ask to
+    // share cars (v2ShareRequest) or for a plain login (appDidSignIn), which
+    // gets a sign-in code, never a dex token; anything else is refused with
+    // nothing looked up. Its profile is read from the directory (appProfile.ts,
+    // loaded only now): the redirectUri must be exactly one it published, as a
+    // v1 license's must be one it names, and its name is the alias. A plain
+    // login also needs the app's key (jkt); a share may carry one. The caller
+    // check below still applies.
     const appDid = clientId.startsWith('did:');
     let alias: string;
     let isRegistered: boolean;
     let awaitedBrand: OemBrand | null;
+    let appDidRefusal: AppDidRefusal | undefined;
     try {
-      const [licenseData, brand] = await Promise.all([
+      const [licenseData, brand, appCheck] = await Promise.all([
         appDid ? null : getDeveloperLicense(clientId),
         cachedBrand ? null : brandRequest,
+        appDid ? checkAppDidRequest(clientId, redirectUri, entryState, jkt) : null,
       ]);
       awaitedBrand = brand;
       if (isStale()) return;
-      alias = appDid ? '' : await getLicenseAlias(licenseData, clientId);
+      // An app DID's alias is the name it published.
+      alias = appCheck
+        ? appCheck.ok
+          ? appCheck.name
+          : ''
+        : await getLicenseAlias(licenseData, clientId);
       if (isStale()) return;
-      isRegistered = appDid
-        ? v2ShareRequest(clientId, entryState) &&
-          /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(
-            originOf(redirectUri) ?? '',
-          )
+      if (appCheck && !appCheck.ok) appDidRefusal = appCheck.reason;
+      isRegistered = appCheck
+        ? appCheck.ok
         : isProvisionFlow || (await isValidDeveloperLicense(licenseData, redirectUri));
     } catch (error) {
       if (isStale()) return;
@@ -407,6 +444,7 @@ export const DevCredentialsProvider = ({
       invalidCredentials: !isValid,
       untrustedCaller: !fromApp,
       credentialsUnavailable: false,
+      appDidRefusal: appDidRefusal ?? null,
       waitingForDevLicense: false,
     });
 
@@ -507,12 +545,13 @@ export const DevCredentialsProvider = ({
     return () => clearInterval(id);
   }, [waitingForParams]);
 
-  // An app DID is judged by the flow it asks for, so it's checked again when that changes.
-  const appDidEntryState = clientId?.startsWith('did:') ? entryState : undefined;
+  // An app DID is judged by the flow it asks for and the key it sends, so
+  // it's checked again when either changes.
+  const appDidRequest = clientId?.startsWith('did:') ? `${entryState} ${jkt}` : undefined;
   useEffect(() => {
     void validateCredentials();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId, redirectUri, appDidEntryState]);
+  }, [clientId, redirectUri, appDidRequest]);
 
   useEffect(() => {
     setLoadingState({

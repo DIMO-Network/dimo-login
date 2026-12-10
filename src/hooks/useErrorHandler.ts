@@ -29,12 +29,17 @@ export const useErrorHandler = ({
   customValidations = {},
   params,
 }: UseErrorHandlerProps): { error: GlobalErrorMessage | null } => {
+  const refusal = params.appDidRefusal;
   const globalError = getGlobalError({
     untrustedOAuthReturn: Boolean(params.untrustedOAuthReturn),
     untrustedCaller: Boolean(params.untrustedCaller),
     missingClientId: !Boolean(params.clientId),
     missingRedirectUri: !Boolean(params.redirectUri),
     credentialsUnavailable: Boolean(params.credentialsUnavailable),
+    appProfileMissing: refusal === 'no_profile',
+    appProfileInvalid: refusal === 'invalid_profile',
+    redirectUnpublished: refusal === 'redirect_unlisted',
+    jktInvalid: refusal === 'jkt_invalid',
     invalidCredentials: Boolean(params.invalidCredentials),
   } as const);
 

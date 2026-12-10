@@ -1,5 +1,5 @@
 /**
- * accounts v2's session calls through the real SDK (0.8.1), against a fake
+ * accounts v2's session calls through the real SDK (0.9.0), against a fake
  * network: every request line, header and body is checked.
  */
 import { WebauthnStamper } from '@turnkey/webauthn-stamper';
