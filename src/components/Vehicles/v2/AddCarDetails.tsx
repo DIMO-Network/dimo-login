@@ -88,7 +88,7 @@ export const AddCarDetails = ({
       let current = car;
       if (!current.finished) {
         await finishCar(user, current.did);
-        current = { did: current.did, finished: true };
+        current = { did: current.did, finished: true, state: 'active' };
         setAdded({ car: current, details });
       }
       const saved = await saveCarDetails(user, current.did, details);

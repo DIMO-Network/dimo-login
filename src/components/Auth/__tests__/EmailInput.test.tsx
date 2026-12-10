@@ -35,25 +35,27 @@ const mockResume = vi.fn();
 const mockRequest: { prompt?: string; loginHint?: string } = {};
 // "Use my email instead" (the relay notice) asks for the email form once.
 const mockEmailForm = { intent: false, clear: vi.fn() };
-const mockSetUser = vi.fn();
-const mockSetPasskeyHint = vi.fn();
+// AuthContext's end of a passkey sign-in: reads, deploys and signs in the account.
+const mockPasskeySignIn = vi.fn();
 vi.mock('../../../context/AuthContext', () => ({
   useAuthContext: () => ({
     resumeAccount: mockResume,
     accountRequest: mockRequest,
     emailFormIntent: mockEmailForm.intent,
     clearEmailFormIntent: mockEmailForm.clear,
-    setUser: mockSetUser,
-    setPasskeyHint: mockSetPasskeyHint,
+    signInWithPasskeySession: mockPasskeySignIn,
   }),
 }));
 let mockEmbedded = false;
 vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockEmbedded }));
-vi.mock('../../../services/passkeyLookup', () => ({
-  fetchPasskeyChallenge: vi.fn(),
-  getPasskeyAssertion: vi.fn(),
-  findAccountByPasskey: vi.fn(),
+// The passkey's sign-in steps (the wallet chunk); per describe, faked or real.
+const mockSteps = {
+  startPasskeySession: vi.fn(),
   conditionalMediationAvailable: vi.fn(),
+};
+const mockLoadSteps = vi.fn();
+vi.mock('../../../services/walletLoader', () => ({
+  loadSignInSteps: () => mockLoadSteps(),
 }));
 const mockUi = {
   error: null,
@@ -79,12 +81,6 @@ vi.mock('../../../utils/errorUtils', () => ({
 }));
 
 import { CHOOSER_ARM_MS, EmailInput } from '../EmailInput';
-import {
-  conditionalMediationAvailable,
-  fetchPasskeyChallenge,
-  findAccountByPasskey,
-  getPasskeyAssertion,
-} from '../../../services/passkeyLookup';
 import { captureException } from '@sentry/react';
 import {
   AUTOFILL_RESTART_MS,
@@ -94,6 +90,9 @@ import { setForceEmail } from '../../../stores/AuthStateStore';
 import { getEmailChoice } from '../../../services/storageService';
 
 const onSubmit = vi.fn();
+
+/** An error of the account session module, as it names its own. */
+const named = (name: string) => Object.assign(new Error(name), { name });
 
 // An unsigned JWT: only the payload matters to the screen.
 const b64url = (value: object) =>
@@ -121,6 +120,12 @@ beforeEach(() => {
   setForceEmail(false);
   mockGo.mockResolvedValue(undefined);
   mockOAuthUrl = 'https://accounts.example/oauth';
+  mockLoadSteps.mockImplementation(async () => mockSteps);
+  // Passkey sign-in is set up: DIMO's Turnkey parent organization.
+  process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';
+});
+afterEach(() => {
+  delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -147,7 +152,7 @@ it('signs in with the email as typed on a Japanese keyboard', async () => {
   });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('jun@example.com', undefined));
+  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('jun@example.com'));
 });
 
 it('explains an invalid email next to the field', () => {
@@ -213,7 +218,7 @@ it('offers the account known only from the legacy record, keeping its email answ
   renderChooser();
 
   fireEvent.click(screen.getByRole('button', { name: 'Continue as jun@example.com' }));
-  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('jun@example.com', undefined));
+  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('jun@example.com'));
   // Signing in doesn't touch the answer given before.
   expect(getEmailChoice(mockClientId, 'jun@example.com')).toBe(true);
 });
@@ -247,7 +252,7 @@ it('goes to the passkey or sign-up step when it can’t resume', async () => {
   mockResume.mockResolvedValue(false);
   renderChooser();
   fireEvent.click(screen.getByRole('button', { name: 'Continue as alice@x.co' }));
-  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('alice@x.co', undefined));
+  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('alice@x.co'));
   expect(onSubmit).toHaveBeenCalledWith('alice@x.co');
 });
 
@@ -377,10 +382,11 @@ it.each([
   expect(mockGo).not.toHaveBeenCalled();
 });
 
-it('passes the Google token on as proof of the email', async () => {
+it('goes on with the email Google gave, as a typed one: its code proves it, the token goes nowhere', async () => {
   const token = jwtWith({ email: 'a@b.co', email_verified: true });
   await exchangeSucceedsWith(token);
-  expect(mockGo).toHaveBeenCalledWith('a@b.co', token);
+  expect(mockGo).toHaveBeenCalledWith('a@b.co');
+  expect(JSON.stringify(mockGo.mock.calls)).not.toContain(token);
 });
 
 it.each([
@@ -463,7 +469,7 @@ it('with a prompt, finishes a provider return instead of showing the sign-in scr
       jwtWith({ email: 'jun@example.com', email_verified: true }),
     );
   });
-  expect(mockGo).toHaveBeenCalledWith('jun@example.com', expect.any(String));
+  expect(mockGo).toHaveBeenCalledWith('jun@example.com');
 
   mockExchanging = false;
   rerender(<EmailInput onSubmit={onSubmit} />);
@@ -487,26 +493,16 @@ it('offers every account, and an empty field, once the app’s request is spent'
 });
 
 describe('Sign in with a passkey', () => {
-  // Made per test: the clock is fake, and its time differs from test to test.
-  let challenge: { challenge: string; expiresAt: string };
-  const ASSERTION = {
-    id: 'cred-1',
-    response: { clientDataJSON: 'cd', authenticatorData: 'ad', signature: 'sig' },
-  };
-  const ACCOUNT = {
-    email: 'jun@example.com',
-    subOrganizationId: 'sub-jun',
-    hasPasskey: true,
-    emailVerified: true,
-    smartContractAddress: null,
-    walletAddress: null,
-  };
+  const SESSION = Promise.resolve({
+    key: { privateKey: 'k', publicKey: 'p' },
+    session: 'jwt',
+  });
   const passkeyButton = () =>
     screen.queryByRole('button', { name: 'Sign in with a passkey' });
-  /** The email form, once its challenge (and the module that signs it) has come in. */
+  /** The email form, once the sign-in steps the button needs have loaded. */
   const renderReady = async () => {
     const view = render(<EmailInput onSubmit={onSubmit} />);
-    await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalled());
+    await waitFor(() => expect(mockLoadSteps).toHaveBeenCalled());
     await act(async () => {});
     return view;
   };
@@ -516,13 +512,12 @@ describe('Sign in with a passkey', () => {
       configurable: true,
       value: function PublicKeyCredential() {},
     });
-    challenge = {
-      challenge: 'AQID',
-      expiresAt: new Date(Date.now() + 120_000).toISOString(),
-    };
-    vi.mocked(fetchPasskeyChallenge).mockImplementation(async () => challenge);
-    vi.mocked(getPasskeyAssertion).mockResolvedValue(ASSERTION);
-    vi.mocked(findAccountByPasskey).mockResolvedValue(ACCOUNT);
+    mockSteps.startPasskeySession.mockReturnValue({
+      picked: Promise.resolve(),
+      session: SESSION,
+    });
+    mockSteps.conditionalMediationAvailable.mockResolvedValue(false);
+    mockPasskeySignIn.mockResolvedValue({ email: 'jun@example.com' });
   });
   afterEach(() => {
     Reflect.deleteProperty(window, 'PublicKeyCredential');
@@ -539,85 +534,52 @@ describe('Sign in with a passkey', () => {
     mockEmbedded = true;
     render(<EmailInput onSubmit={onSubmit} />);
     expect(passkeyButton()).toBeNull();
-    expect(fetchPasskeyChallenge).not.toHaveBeenCalled();
+    expect(mockLoadSteps).not.toHaveBeenCalled();
   });
 
-  it('shows on the email form, after Apple, and fetches a challenge for it', async () => {
+  it('is hidden without passkey sign-in set up (no parent organization)', () => {
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+    render(<EmailInput onSubmit={onSubmit} />);
+    expect(passkeyButton()).toBeNull();
+    expect(mockLoadSteps).not.toHaveBeenCalled();
+  });
+
+  it('shows on the email form, after Apple, and loads its sign-in steps', async () => {
     render(<EmailInput onSubmit={onSubmit} />);
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
     expect(buttons.indexOf('Sign in with a passkey')).toBe(
       buttons.indexOf('Continue with Apple') + 1,
     );
-    await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockLoadSteps).toHaveBeenCalled());
   });
 
   it('is not on the chooser', () => {
     seed('alice@x.co');
     render(<EmailInput onSubmit={onSubmit} />);
     expect(passkeyButton()).toBeNull();
-    expect(fetchPasskeyChallenge).not.toHaveBeenCalled();
+    expect(mockLoadSteps).not.toHaveBeenCalled();
   });
 
-  it('signs in as the account the passkey proves, pinned to that passkey', async () => {
+  it('signs in as the passkey’s account (one prompt, no lookup, no email)', async () => {
     await renderReady();
     fireEvent.click(passkeyButton()!);
 
-    await waitFor(() => expect(mockUi.setUiState).toHaveBeenCalledWith('PASSKEY_LOGIN'));
-    expect(getPasskeyAssertion).toHaveBeenCalledWith('AQID');
-    expect(findAccountByPasskey).toHaveBeenCalledWith('AQID', ASSERTION);
-    expect(mockSetUser).toHaveBeenCalledWith(ACCOUNT);
-    expect(mockSetPasskeyHint).toHaveBeenCalledWith({
-      credentialId: 'cred-1',
-      subOrganizationId: 'sub-jun',
-    });
+    await waitFor(() => expect(mockPasskeySignIn).toHaveBeenCalledWith(SESSION, {}));
+    expect(mockSteps.startPasskeySession).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith('jun@example.com');
     expect(mockGo).not.toHaveBeenCalled();
+    expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
   });
 
-  it('opens the prompt inside the click when a challenge is ready', async () => {
+  it('opens the prompt inside the click once its steps are loaded', async () => {
     await renderReady();
     fireEvent.click(passkeyButton()!);
     // Nothing awaited first: Safari opens the prompt only while the click is handled.
-    expect(getPasskeyAssertion).toHaveBeenCalledWith('AQID');
-    expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(1);
+    expect(mockSteps.startPasskeySession).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a challenge ready, fetching the next before the last runs out', async () => {
-    // Asked for again 90 s after the last was asked for.
-    const { unmount } = await renderReady();
-    await act(() => vi.advanceTimersByTimeAsync(85_000));
-    expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(1);
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
-    await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(2));
-    await act(() => vi.advanceTimersByTimeAsync(90_000));
-    await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(3));
-
-    unmount();
-    await act(() => vi.advanceTimersByTimeAsync(300_000));
-    expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(3);
-  });
-
-  it('judges a challenge’s age by when this page asked for it', async () => {
-    // The server's clock says it has already run out; it was asked for just now.
-    challenge = { challenge: 'AQID', expiresAt: '2000-01-01T00:00:00Z' };
-    await renderReady();
-    fireEvent.click(passkeyButton()!);
-    expect(getPasskeyAssertion).toHaveBeenCalledWith('AQID');
-  });
-
-  it('fetches a new challenge on the click when the ready one is too old', async () => {
-    await renderReady();
-    // The refresh never comes back, and the challenge from the start gets old.
-    vi.mocked(fetchPasskeyChallenge).mockReturnValueOnce(new Promise(() => {}));
-    await act(() => vi.advanceTimersByTimeAsync(106_000));
-    challenge = { ...challenge, challenge: 'BAUG' };
-    fireEvent.click(passkeyButton()!);
-    expect(getPasskeyAssertion).not.toHaveBeenCalled();
-    await waitFor(() => expect(getPasskeyAssertion).toHaveBeenCalledWith('BAUG'));
-  });
-
-  it('says so when the passkey has no account it can find, and leaves the form', async () => {
-    vi.mocked(findAccountByPasskey).mockResolvedValue(null);
+  it('says so when no account has the passkey, and leaves the form', async () => {
+    mockPasskeySignIn.mockRejectedValue(named('UnknownPasskeyError'));
     await renderReady();
     fireEvent.click(passkeyButton()!);
     await waitFor(() =>
@@ -625,8 +587,7 @@ describe('Sign in with a passkey', () => {
         expect.objectContaining({ key: 'signin.error.passkey_unknown' }),
       ),
     );
-    expect(mockSetUser).not.toHaveBeenCalled();
-    expect(mockSetPasskeyHint).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
     expect(mockUi.setUiState).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
   });
@@ -634,32 +595,31 @@ describe('Sign in with a passkey', () => {
   it.each(['NotAllowedError', 'AbortError'])(
     'says nothing when the prompt ends with %s, and leaves the form usable',
     async (name) => {
-      vi.mocked(getPasskeyAssertion).mockRejectedValue(new DOMException('closed', name));
+      const closed = Promise.reject(new DOMException('closed', name));
+      closed.catch(() => {});
+      mockSteps.startPasskeySession.mockReturnValue({ picked: closed, session: closed });
       await renderReady();
       fireEvent.click(passkeyButton()!);
-      await waitFor(() => expect(mockUi.setLoadingState).toHaveBeenLastCalledWith(false));
+      await act(async () => {});
       expect(mockUi.setError).not.toHaveBeenCalledWith(
         expect.objectContaining({ key: expect.any(String) }),
       );
-      expect(findAccountByPasskey).not.toHaveBeenCalled();
-      expect(mockSetPasskeyHint).not.toHaveBeenCalled();
+      expect(mockPasskeySignIn).not.toHaveBeenCalled();
       expect(passkeyButton()).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText('Email'), {
         target: { value: 'jun@example.com' },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      await waitFor(() =>
-        expect(mockGo).toHaveBeenCalledWith('jun@example.com', undefined),
-      );
+      await waitFor(() => expect(mockGo).toHaveBeenCalledWith('jun@example.com'));
     },
   );
 
-  it('says the passkey couldn’t be used when a prompt that waited for the network is refused', async () => {
-    // No challenge in advance: the prompt opens after a fetch, which Safari may refuse.
-    vi.mocked(fetchPasskeyChallenge).mockRejectedValueOnce(new Error('offline'));
-    vi.mocked(getPasskeyAssertion).mockRejectedValue(
-      new DOMException('refused', 'NotAllowedError'),
-    );
+  it('says the passkey couldn’t be used when a prompt that waited for its steps is refused', async () => {
+    // The steps didn't load in advance: the prompt opens after a wait, which Safari may refuse.
+    mockLoadSteps.mockRejectedValueOnce(new Error('offline'));
+    const refused = Promise.reject(new DOMException('refused', 'NotAllowedError'));
+    refused.catch(() => {});
+    mockSteps.startPasskeySession.mockReturnValue({ picked: refused, session: refused });
     await renderReady();
     fireEvent.click(passkeyButton()!);
     await waitFor(() =>
@@ -669,11 +629,9 @@ describe('Sign in with a passkey', () => {
     );
   });
 
-  it('says the passkey couldn’t be used when the lookup runs out of time', async () => {
-    // An abort of the lookup's request, not a closed prompt: it is said.
-    vi.mocked(findAccountByPasskey).mockRejectedValue(
-      new DOMException('aborted', 'AbortError'),
-    );
+  it('says the passkey couldn’t be used when anything else fails, and reports it', async () => {
+    const failure = new Error('Turnkey STAMP_LOGIN failed: HTTP 503');
+    mockPasskeySignIn.mockRejectedValue(failure);
     await renderReady();
     fireEvent.click(passkeyButton()!);
     await waitFor(() =>
@@ -681,63 +639,38 @@ describe('Sign in with a passkey', () => {
         expect.objectContaining({ key: 'signin.error.passkey' }),
       ),
     );
+    expect(captureException).toHaveBeenCalledWith(failure);
     // And the next click starts a new attempt.
-    vi.mocked(findAccountByPasskey).mockResolvedValue(ACCOUNT);
+    mockPasskeySignIn.mockResolvedValue({ email: 'jun@example.com' });
     await act(async () => {});
     fireEvent.click(passkeyButton()!);
-    await waitFor(() => expect(findAccountByPasskey).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockPasskeySignIn).toHaveBeenCalledTimes(2));
   });
 
-  it('says the passkey couldn’t be used when anything else fails', async () => {
-    vi.mocked(findAccountByPasskey).mockRejectedValue(new Error('Challenge expired'));
+  it('says the account isn’t ready when it couldn’t be deployed', async () => {
+    mockPasskeySignIn.mockRejectedValue(named('AccountNotDeployedError'));
     await renderReady();
     fireEvent.click(passkeyButton()!);
     await waitFor(() =>
       expect(mockUi.setError).toHaveBeenCalledWith(
-        expect.objectContaining({ key: 'signin.error.passkey' }),
+        expect.objectContaining({ key: 'signin.error.not_ready' }),
       ),
     );
-    expect(mockUi.setUiState).not.toHaveBeenCalled();
-  });
-
-  it('fetches a challenge on the click when none came in advance', async () => {
-    vi.mocked(fetchPasskeyChallenge).mockRejectedValueOnce(new Error('offline'));
-    await renderReady();
-    fireEvent.click(passkeyButton()!);
-    await waitFor(() => expect(getPasskeyAssertion).toHaveBeenCalledWith('AQID'));
-    expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(2);
-  });
-
-  it('never uses a challenge twice', async () => {
-    vi.mocked(getPasskeyAssertion).mockRejectedValue(
-      new DOMException('closed', 'NotAllowedError'),
-    );
-    await renderReady();
-    fireEvent.click(passkeyButton()!);
-    await waitFor(() => expect(getPasskeyAssertion).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalledTimes(2));
   });
 
   it('starts one attempt on a double click', async () => {
-    vi.mocked(getPasskeyAssertion).mockReturnValue(new Promise(() => {}));
+    mockSteps.startPasskeySession.mockReturnValue({
+      picked: new Promise(() => {}),
+      session: new Promise(() => {}),
+    });
     await renderReady();
     fireEvent.click(passkeyButton()!);
     fireEvent.click(passkeyButton()!);
-    expect(getPasskeyAssertion).toHaveBeenCalledTimes(1);
+    expect(mockSteps.startPasskeySession).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('passkey autofill on the email field', () => {
-  const ACCOUNT = {
-    email: 'jun@example.com',
-    subOrganizationId: 'sub-jun',
-    hasPasskey: true,
-    emailVerified: true,
-    smartContractAddress: null,
-    walletAddress: null,
-  };
-  // A different challenge for every fetch (the button's and the field's alike).
-  const CHALLENGES = ['AQID', 'BAUG', 'BwgJ', 'CgsM', 'DQ4P', 'EBES'];
   type Request = {
     options: CredentialRequestOptions;
     resolve: (credential: unknown) => void;
@@ -746,24 +679,23 @@ describe('passkey autofill on the email field', () => {
   let conditional: Request[];
   let modal: Mock;
   let available: Mock;
+  let turnkey: Mock;
 
   const credential = (id: string) => ({
+    type: 'public-key',
     id,
+    rawId: new ArrayBuffer(1),
     response: {
       clientDataJSON: new Uint8Array([1]).buffer,
       authenticatorData: new Uint8Array([2]).buffer,
       signature: new Uint8Array([3]).buffer,
+      userHandle: null,
     },
+    getClientExtensionResults: () => ({}),
   });
+  // The request's challenge: the SHA-256 of its STAMP_LOGIN, new key and time included.
   const challengeOf = (request: Request) =>
-    btoa(
-      String.fromCharCode(
-        ...new Uint8Array(request.options.publicKey!.challenge as ArrayBuffer),
-      ),
-    )
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '');
+    new TextDecoder().decode(request.options.publicKey!.challenge as Uint8Array);
   const field = () => screen.getByLabelText('Email');
   /** The email form, once its field's passkey request is waiting. */
   const renderWaiting = async () => {
@@ -796,24 +728,34 @@ describe('passkey autofill on the email field', () => {
         },
       },
     });
-    // The real WebAuthn calls, over the browser's mocked above.
-    const real = await vi.importActual<typeof import('../../../services/passkeyLookup')>(
-      '../../../services/passkeyLookup',
+    // Turnkey answers STAMP_LOGIN with a session.
+    turnkey = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            activity: { result: { stampLoginResult: { session: 'jwt' } } },
+          }),
+          { status: 200 },
+        ),
     );
-    vi.mocked(getPasskeyAssertion).mockImplementation(real.getPasskeyAssertion);
-    vi.mocked(conditionalMediationAvailable).mockImplementation(
+    vi.stubGlobal('fetch', turnkey);
+    // The real passkey sign-in, over the browser and Turnkey faked above.
+    const real = await vi.importActual<
+      typeof import('../../../services/v2/accountSession')
+    >('../../../services/v2/accountSession');
+    mockSteps.startPasskeySession.mockImplementation(real.startPasskeySession);
+    mockSteps.conditionalMediationAvailable.mockImplementation(
       real.conditionalMediationAvailable,
     );
-    let fetched = 0;
-    vi.mocked(fetchPasskeyChallenge).mockImplementation(async () => ({
-      challenge: CHALLENGES[fetched++ % CHALLENGES.length],
-      expiresAt: new Date(Date.now() + 120_000).toISOString(),
-    }));
-    vi.mocked(findAccountByPasskey).mockResolvedValue(ACCOUNT);
+    mockPasskeySignIn.mockImplementation(async (session: Promise<unknown>) => {
+      await session;
+      return { email: 'jun@example.com' };
+    });
   });
   afterEach(() => {
     Reflect.deleteProperty(window, 'PublicKeyCredential');
     Reflect.deleteProperty(navigator, 'credentials');
+    vi.unstubAllGlobals();
     mockEmbedded = false;
   });
 
@@ -827,6 +769,8 @@ describe('passkey autofill on the email field', () => {
     });
     expect(request.options.publicKey).not.toHaveProperty('timeout');
     expect(field()).toHaveAttribute('autocomplete', 'email webauthn');
+    // Nothing is sent until a passkey is picked.
+    expect(turnkey).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -844,13 +788,21 @@ describe('passkey autofill on the email field', () => {
     async (_, setup) => {
       setup();
       render(<EmailInput onSubmit={onSubmit} />);
-      await waitFor(() => expect(fetchPasskeyChallenge).toHaveBeenCalled());
       await act(() => vi.advanceTimersByTimeAsync(1_000));
       expect(conditional).toHaveLength(0);
       expect(field()).toHaveAttribute('autocomplete', 'email');
       expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
     },
   );
+
+  it('makes no request without passkey sign-in set up (no parent organization)', async () => {
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+    render(<EmailInput onSubmit={onSubmit} />);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(conditional).toHaveLength(0);
+    expect(available).not.toHaveBeenCalled();
+    expect(field()).toHaveAttribute('autocomplete', 'email');
+  });
 
   it('makes no request embedded', async () => {
     mockEmbedded = true;
@@ -868,26 +820,25 @@ describe('passkey autofill on the email field', () => {
     expect(conditional).toHaveLength(0);
   });
 
-  it('a passkey picked from the list signs in as its account, pinned to it', async () => {
+  it('a passkey picked from the list signs in its account: STAMP_LOGIN against the parent org', async () => {
     await renderWaiting();
-    const challenge = challengeOf(conditional[0]);
     await act(async () => conditional[0].resolve(credential('cred-9')));
 
-    await waitFor(() => expect(mockUi.setUiState).toHaveBeenCalledWith('PASSKEY_LOGIN'));
-    expect(findAccountByPasskey).toHaveBeenCalledWith(
-      challenge,
-      expect.objectContaining({ id: 'cred-9' }),
-    );
-    expect(mockSetUser).toHaveBeenCalledWith(ACCOUNT);
-    expect(mockSetPasskeyHint).toHaveBeenCalledWith({
-      credentialId: 'cred-9',
-      subOrganizationId: 'sub-jun',
+    await waitFor(() => expect(mockPasskeySignIn).toHaveBeenCalled());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('jun@example.com'));
+    const [url, init] = turnkey.mock.calls[0];
+    expect(url).toBe('https://api.turnkey.com/public/v1/submit/stamp_login');
+    expect(JSON.parse(init.body)).toMatchObject({
+      type: 'ACTIVITY_TYPE_STAMP_LOGIN',
+      organizationId: 'parent-org',
     });
-    expect(onSubmit).toHaveBeenCalledWith('jun@example.com');
+    expect(JSON.parse(new Headers(init.headers).get('X-Stamp-Webauthn')!)).toMatchObject({
+      credentialId: 'cred-9',
+    });
   });
 
   it('after a passkey no account has, says so and waits again', async () => {
-    vi.mocked(findAccountByPasskey).mockResolvedValue(null);
+    mockPasskeySignIn.mockRejectedValue(named('UnknownPasskeyError'));
     await renderWaiting();
     await act(async () => conditional[0].resolve(credential('cred-9')));
     await waitFor(() =>
@@ -902,8 +853,6 @@ describe('passkey autofill on the email field', () => {
 
   it('“Sign in with a passkey” ends the waiting request before opening its own', async () => {
     await renderWaiting();
-    // The button's challenge is in.
-    await act(async () => {});
     let fieldAbortedFirst: boolean | undefined;
     modal.mockImplementation(() => {
       fieldAbortedFirst = conditional[0].options.signal!.aborted;
@@ -919,7 +868,6 @@ describe('passkey autofill on the email field', () => {
 
   it('waits again once the button’s prompt is closed', async () => {
     await renderWaiting();
-    await act(async () => {});
     modal.mockRejectedValue(new DOMException('closed', 'NotAllowedError'));
     fireEvent.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
     await waitFor(() => expect(conditional).toHaveLength(2));
@@ -945,7 +893,7 @@ describe('passkey autofill on the email field', () => {
     expect(conditional[0].options.signal!.aborted).toBe(true);
   });
 
-  it('asks again with a fresh challenge before the waiting one runs out', async () => {
+  it('asks again with a fresh request before Turnkey would take the waiting one as old', async () => {
     await renderWaiting();
     const first = conditional[0];
     await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RESTART_MS - 1_000));
@@ -967,10 +915,6 @@ describe('passkey autofill on the email field', () => {
   });
 
   describe('staying fresh, and waiting again', () => {
-    const real = () =>
-      vi.importActual<typeof import('../../../services/passkeyLookup')>(
-        '../../../services/passkeyLookup',
-      );
     const setVisibility = (state: DocumentVisibilityState) =>
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
@@ -993,26 +937,27 @@ describe('passkey autofill on the email field', () => {
       expect(AUTOFILL_RETRY_MS).toBeLessThanOrEqual(5_000);
     });
 
-    it('when no challenge comes, tries again after a pause, longer each time', async () => {
-      const working = vi.mocked(fetchPasskeyChallenge).getMockImplementation()!;
-      vi.mocked(fetchPasskeyChallenge).mockRejectedValue(new Error('offline'));
+    it('when its steps don’t load, tries again after a pause, longer each time', async () => {
+      // The button's preload and the field's check get them; the field's waits don't.
+      mockLoadSteps
+        .mockImplementationOnce(async () => mockSteps)
+        .mockImplementationOnce(async () => mockSteps)
+        .mockRejectedValue(new Error('offline'));
       render(<EmailInput onSubmit={onSubmit} />);
-      await waitFor(() => expect(available).toHaveBeenCalled());
+      await waitFor(() => expect(mockLoadSteps).toHaveBeenCalledTimes(3));
       await act(() => vi.advanceTimersByTimeAsync(100));
-      const asked = () => vi.mocked(fetchPasskeyChallenge).mock.calls.length;
-      const before = asked();
       await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS));
-      expect(asked()).toBe(before + 1);
+      expect(mockLoadSteps).toHaveBeenCalledTimes(4);
       // Failed again: the next try waits twice as long.
       await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS));
-      expect(asked()).toBe(before + 1);
-      vi.mocked(fetchPasskeyChallenge).mockImplementation(working);
+      expect(mockLoadSteps).toHaveBeenCalledTimes(4);
+      mockLoadSteps.mockImplementation(async () => mockSteps);
       await act(() => vi.advanceTimersByTimeAsync(AUTOFILL_RETRY_MS));
       await waitFor(() => expect(conditional).toHaveLength(1));
       expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
     });
 
-    it('coming back to the page once the challenge is old (a sleep), asks again at once', async () => {
+    it('coming back to the page once the request is old (a sleep), asks again at once', async () => {
       await renderWaiting();
       const first = conditional[0];
       // Timers stood still while the computer slept; the clock didn't.
@@ -1026,7 +971,7 @@ describe('passkey autofill on the email field', () => {
       expect(challengeOf(conditional[1])).not.toBe(challengeOf(first));
     });
 
-    it('coming back while the challenge is fresh changes nothing', async () => {
+    it('coming back while the request is fresh changes nothing', async () => {
       await renderWaiting();
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       setVisibility('visible');
@@ -1049,7 +994,7 @@ describe('passkey autofill on the email field', () => {
       await waitFor(() => expect(conditional).toHaveLength(2));
     });
 
-    it('focusing the field once the challenge is old asks again at once', async () => {
+    it('focusing the field once the request is old asks again at once', async () => {
       await renderWaiting();
       vi.setSystemTime(Date.now() + AUTOFILL_RESTART_MS);
       await act(async () => {
@@ -1070,35 +1015,21 @@ describe('passkey autofill on the email field', () => {
       expect(conditional[1].options.signal!.aborted).toBe(false);
     });
 
-    it('a passkey whose challenge accounts calls expired: waits again, quietly', async () => {
-      const { ChallengeExpiredError } = await real();
-      vi.mocked(findAccountByPasskey).mockRejectedValue(
-        new ChallengeExpiredError('Challenge expired'),
-      );
+    it('a picked passkey Turnkey can’t sign in says it couldn’t be used, reports it, and waits again', async () => {
+      turnkey.mockResolvedValue(new Response('{"message":"down"}', { status: 503 }));
+      mockPasskeySignIn.mockImplementation(async (session: Promise<unknown>) => {
+        await session;
+        return { email: 'jun@example.com' };
+      });
       await renderWaiting();
       await act(async () => conditional[0].resolve(credential('cred-9')));
-      await waitFor(() => expect(conditional).toHaveLength(2));
-      expect(challengeOf(conditional[1])).not.toBe(challengeOf(conditional[0]));
-      expect(mockUi.setError).not.toHaveBeenCalledWith(expect.anything());
-      expect(captureException).not.toHaveBeenCalled();
-      expect(mockUi.setUiState).not.toHaveBeenCalled();
-    });
-
-    it('the button’s passkey with an expired challenge says it couldn’t be used, with no report', async () => {
-      const { ChallengeExpiredError } = await real();
-      vi.mocked(findAccountByPasskey).mockRejectedValue(
-        new ChallengeExpiredError('Challenge expired'),
-      );
-      modal.mockResolvedValue(credential('cred-9'));
-      await renderWaiting();
-      await act(async () => {});
-      fireEvent.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
       await waitFor(() =>
         expect(mockUi.setError).toHaveBeenCalledWith(
           expect.objectContaining({ key: 'signin.error.passkey' }),
         ),
       );
-      expect(captureException).not.toHaveBeenCalled();
+      expect(captureException).toHaveBeenCalled();
+      await waitFor(() => expect(conditional).toHaveLength(2));
     });
   });
 });

@@ -15,7 +15,7 @@ import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { usePasskeyAutofill } from '../../hooks/usePasskeyAutofill';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
-import { isEmbed } from '../../utils/isEmbed';
+import { passkeySignInOffered } from '../../utils/passkeySignIn';
 import { decodeJwt } from '../../utils/jwtUtils';
 import { sendErrorToParent } from '../../utils/errorUtils';
 import { normalizeEmail, validateEmail } from '../../utils/emailUtils';
@@ -46,11 +46,12 @@ const OrDivider = ({ label }: { label: string }) => (
 );
 
 /**
- * Sign in: an email, or Google / Apple. Accounts used on this device before
- * are offered first, to choose from (or forget, or step past). Nothing is
- * shared with the app here: the email is asked for after sign-in, with the
- * rest of the app's request (see utils/emailRequest.ts). Cancel goes back to
- * the app signed out: it hears an error and gets no token.
+ * Sign in: an email, Google / Apple (which only give the email), or a passkey.
+ * Accounts used on this device before are offered first, to choose from (or
+ * forget, or step past). Nothing is shared with the app here: the email is
+ * asked for after sign-in, with the rest of the app's request (see
+ * utils/emailRequest.ts). Cancel goes back to the app signed out: it hears an
+ * error and gets no token.
  */
 export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const t = useT();
@@ -81,8 +82,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     emailFormIntent || (Boolean(loginHint) && !hintedAccount),
   );
   const armed = useRef(false);
-  // Not embedded: the embedding page may not allow the passkey prompt.
-  const passkeyFirst = !!window.PublicKeyCredential && !isEmbed();
+  const passkeyFirst = passkeySignInOffered();
   // "Sign in with a passkey" running: one at a time, a double click included.
   const passkeyPrompt = useRef(false);
   const constructOAuthUrl = useConstructOAuthUrl();
@@ -99,7 +99,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     if (emailFormIntent) clearEmailFormIntent();
   }, [emailFormIntent, clearEmailFormIntent]);
 
-  const handleSuccessfulEmailSubmission = async (email: string, proofToken?: string) => {
+  const handleSuccessfulEmailSubmission = async (email: string) => {
     // A browser takes one passkey request at a time, and the next screen may
     // open one: the field's ends first.
     autofill.abort();
@@ -108,7 +108,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
       setError(null);
       setLoadingState(true, message('signin.signing_in'), false);
       onSubmit(email);
-      await goToLoginOrSignUp(email, proofToken);
+      goToLoginOrSignUp(email);
     } catch (err) {
       captureException(err);
       setError(message('signin.error.details'));
@@ -153,7 +153,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     setAccounts(getRememberedAccounts(clientId));
   };
 
-  // "Sign in with a passkey": the passkey names the account (usePasskeySignIn).
+  // "Sign in with a passkey": the passkey finds the account (usePasskeySignIn).
   // The field's passkey request ends first (a browser takes one at a time),
   // without awaiting anything, so the prompt still opens inside the click.
   const handlePasskeySignIn = async () => {
@@ -179,18 +179,18 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     window.location.href = url;
   };
 
+  // Google and Apple only give the email, which goes on as a typed one does
+  // (its code proves it). One they say isn't verified isn't taken.
   const handleToken = async (token: string) => {
     const decodedJwt = decodeJwt(token);
     if (!decodedJwt?.email) {
       return setError(message('signin.error.no_email'));
     }
-    // The token is the proof of the email, so only a verified one will do
-    // (the server asks for email_verified: true too).
     if (decodedJwt.email_verified !== true) {
       return setError(message('signin.error.email_unverified'));
     }
     setEmail(decodedJwt.email);
-    await handleSuccessfulEmailSubmission(decodedJwt.email, token);
+    await handleSuccessfulEmailSubmission(decodedJwt.email);
   };
 
   const { isExchanging } = useOAuthCodeExchange({
@@ -205,16 +205,15 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   });
 
   const choosing = accounts.length > 0 && !otherAccount;
-  // While the email form shows: the button's challenge is kept ready, and
-  // the field offers the device's passkeys in its autofill list.
+  // While the email form shows: the button's steps are kept loaded, and the
+  // field offers the device's passkeys in its autofill list.
   const passkeyActive = passkeyFirst && !choosing && !isExchanging;
   const passkey = usePasskeySignIn({ active: passkeyActive, onSubmit });
   const autofill = usePasskeyAutofill({
     active: passkeyActive,
-    onAssertion: (lookup, challenge, assertion) => {
+    onSession: (session) => {
       setError(null);
-      // An expired challenge (a sleep, a throttled tab): the field asks again.
-      return passkey.continueWith(lookup, challenge, assertion, { expiredQuietly: true });
+      return passkey.continueWith(session);
     },
   });
   // The passkey's errors show where the screen's others do.

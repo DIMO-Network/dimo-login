@@ -96,9 +96,6 @@ const screens = {
   [UiStates.OTP_INPUT]: lazyScreen(() =>
     import('./components/Auth/OtpInput').then((m) => ({ default: m.OtpInput })),
   ),
-  [UiStates.SIGNUP_VERIFY_EMAIL]: lazyScreen(() =>
-    import('./components/Auth/SignUpCode').then((m) => ({ default: m.SignUpCode })),
-  ),
   [UiStates.PASSKEY_LOGIN_FAIL]: lazyScreen(() =>
     import('./components/Auth/PasskeyLoginFail').then((m) => ({
       default: m.PasskeyLoginFail,
@@ -209,11 +206,13 @@ const screens = {
       default: m.ConnectedApps,
     })),
   ),
+  [UiStates.APP_SIGN_IN]: lazyScreen(() =>
+    import('./components/Auth/AppSignIn').then((m) => ({ default: m.AppSignIn })),
+  ),
 };
 
 export const PasskeyLogin = screens[UiStates.PASSKEY_LOGIN];
 export const OtpInput = screens[UiStates.OTP_INPUT];
-export const SignUpCode = screens[UiStates.SIGNUP_VERIFY_EMAIL];
 export const PasskeyLoginFail = screens[UiStates.PASSKEY_LOGIN_FAIL];
 export const PasskeyGeneration = screens[UiStates.PASSKEY_GENERATOR];
 export const RelayEmailNotice = screens[UiStates.SIGNUP_RELAY_NOTICE];
@@ -238,12 +237,12 @@ export const EmailConsent = screens[UiStates.EMAIL_CONSENT];
 export const Logout = screens[UiStates.LOGOUT];
 export const ProvisionDeveloperLicense = screens[UiStates.PROVISION_DEVELOPER_LICENSE];
 export const ConnectedApps = screens[UiStates.CONNECTED_APPS];
+export const AppSignIn = screens[UiStates.APP_SIGN_IN];
 
 /** The screens a sign-in can pass through after the email screen. */
 export const SIGN_IN_STATES: UiStates[] = [
   UiStates.PASSKEY_LOGIN,
   UiStates.OTP_INPUT,
-  UiStates.SIGNUP_VERIFY_EMAIL,
   UiStates.PASSKEY_LOGIN_FAIL,
   UiStates.PASSKEY_GENERATOR,
   UiStates.SIGNUP_RELAY_NOTICE,

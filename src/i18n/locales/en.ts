@@ -66,6 +66,14 @@ const en = {
   'error.credentials_unavailable.title': 'We couldn’t check this app',
   'error.credentials_unavailable.message':
     'DIMO didn’t answer when we tried to verify it. Check your connection and start again from the app.',
+  'error.app_profile_missing.message':
+    'It hasn’t published its name and redirect URIs on DIMO, so you can’t sign in or share from here. Please contact the app’s support team.',
+  'error.app_profile_invalid.message':
+    'The name or redirect URIs it published on DIMO aren’t valid, so you can’t sign in or share from here. Please contact the app’s support team.',
+  'error.redirect_unpublished.message':
+    'It asked to send you back to an address it hasn’t published on DIMO, so you can’t sign in or share from here. Please contact the app’s support team.',
+  'error.jkt_invalid.message':
+    'It didn’t send a valid key for this sign-in, so you can’t sign in from here. Please contact the app’s support team.',
   'error.missing_transaction_data.title': 'Missing transaction data',
   'error.missing_transaction_data.message':
     'The app didn’t send a transaction to sign. Check the configuration and reload.',
@@ -164,6 +172,7 @@ const en = {
   'signin.error.passkey': 'Couldn’t use your passkey. Try again or enter your email.',
   'signin.error.passkey_other_account':
     'That passkey is for another account. Use the code, or a passkey for {{email}}.',
+  'signin.error.not_ready': 'Your account isn’t ready yet. Try again.',
   'signin.error.email_unverified':
     'That account’s email isn’t verified. Verify it with the provider, or sign in another way.',
 
@@ -180,8 +189,6 @@ const en = {
     'We sent a 6-digit code to {{email}}. It expires in 5 minutes; check your spam folder if you don’t see it.',
   'otp.title_sms': 'Enter the code we texted you',
   'otp.body_sms': 'We texted a 6-digit code to the phone number on your account.',
-  'otp.body_sms_v2':
-    'If your account has a phone number, we texted a 6-digit code to it.',
   'otp.text_instead': 'Text me a code instead',
   'otp.email_instead': 'Email me a code instead',
   'otp.use_passkey': 'Use a passkey instead',
@@ -209,13 +216,10 @@ const en = {
   'otp.resent': 'A new code is on its way.',
   'otp.error.send': 'Couldn’t send a code. Try again.',
   'otp.error.verify': 'That code didn’t work. Check it and try again.',
+  'otp.error.try_again': 'Couldn’t sign you in just now. Try again.',
   'otp.error.passkey_unknown':
     'That passkey isn’t one we know. Use the code we sent instead.',
   'otp.error.passkey': 'Couldn’t use your passkey. Try again, or use the code we sent.',
-  'signup.code_title': 'Check your email',
-  'signup.code_body':
-    'We sent a 6-digit code to {{email}}. Enter it to create your account.',
-  'signup.error.code': 'That code didn’t work. Check it or send a new one.',
   'signup.relay.title': 'Apple is hiding your email',
   'signup.relay.body':
     'You’re signing in with {{email}}, an address Apple made to hide yours. This creates a new DIMO account, separate from any account you have under your own email. Vehicles and shares stay with the account they’re in.',
@@ -231,6 +235,8 @@ const en = {
   'create.cta': 'Create passkey',
   'create.creating': 'Creating your account. This can take a minute.',
   'create.error': 'Couldn’t create your account. Try again.',
+  'create.error_support':
+    'We can’t sign you in or create an account with this email. Please contact DIMO support.',
   'passkey_offer.title': 'Sign in faster next time',
   'passkey_offer.body':
     'Add a passkey for {{email}} on this device. Next time, sign in with your fingerprint, face or device PIN instead of a code.',
@@ -243,6 +249,12 @@ const en = {
 
   // Plain sign-in done, and signing out
   'login_done.title': 'You’re signed in',
+  // An app DID's plain login: its sign-in code (APP_SIGN_IN)
+  'app_sign_in.loading': 'Signing you in to {{appName}}…',
+  'app_sign_in.error.title': 'Couldn’t sign you in to {{appName}}',
+  'app_sign_in.error.body': 'Check your connection and try again.',
+  'app_sign_in.refused':
+    'DIMO wouldn’t sign you in to this app. Please contact the app’s support team.',
   'account.signed_in_as': 'Signed in as {{email}}',
   'logout.signing_out': 'Signing out…',
 
@@ -295,6 +307,7 @@ const en = {
     'Keep this window open until sharing is done. It takes a few seconds per vehicle.',
   'share.error.title': 'Couldn’t share your vehicles',
   'share.error.body': 'Nothing was shared. Check your connection and try again.',
+  'share.sign_in_error.body': 'Your vehicles are shared. Try again to finish signing in.',
   'share.load_error.title': 'Couldn’t load your vehicles',
   'share.load_error.body': 'Check your connection and try again.',
   'share.empty.title': 'No vehicles connected yet',
@@ -367,6 +380,7 @@ const en = {
   'manage.error.body': 'Nothing changed. Check your connection and try again.',
   // Cars on the org host
   'cars.grantee': 'Access goes to',
+  'share.signs_in_to': 'Also signs you in to',
   'cars.abilities': 'What it can read',
   'cars.ability.location_precise': 'Precise location',
   'cars.ability.events': 'Vehicle events',
@@ -390,6 +404,62 @@ const en = {
   'cars.save_error': 'Couldn’t save the vehicle’s name',
   'cars.save_error_body':
     'The vehicle was added without it. Try again, or go back to keep it as it is.',
+  'cars.deleted_soft': 'Deleted, history kept',
+  'cars.deleted_hard': 'Deleted',
+  'cars.sold': 'Sold',
+  // Deleting a car on the org host
+  'car_delete.action': 'Delete vehicle',
+  'car_delete.title': 'Delete {{vehicle}}',
+  'car_delete.choose': 'Choose what happens to its data.',
+  'car_delete.soft.title': 'Keep history for apps I shared with',
+  'car_delete.soft.body':
+    'Apps you shared this vehicle with keep its data up to the deletion. Their live access stops.',
+  'car_delete.hard.title': 'Delete everything',
+  'car_delete.hard.body':
+    'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
+  'car_delete.note':
+    'Data from before you owned this vehicle isn’t affected. Deleting can’t be undone, and keeping history can’t be changed to deleting everything later.',
+  'car_delete.prior_eras':
+    'Data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back) won’t be erased.',
+  'car_delete.prior_eras_unknown':
+    'We couldn’t check for data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back). Any there is won’t be erased.',
+  'car_delete.checking': 'Checking…',
+  'car_delete.check_error': 'Couldn’t check this vehicle',
+  'car_delete.confirm.title': 'Delete {{vehicle}}?',
+  'car_delete.confirm.body': 'You chose “{{choice}}”. This can’t be undone.',
+  'car_delete.confirm.keep': 'Keep vehicle',
+  'car_delete.deleting': 'Deleting…',
+  'car_delete.done.title': 'Vehicle deleted',
+  'car_delete.done.soft':
+    'Apps you shared it with keep its history up to now. Their live access has stopped.',
+  'car_delete.done.hard':
+    'No one can reach its data from your ownership, and the stored data will be erased.',
+  'car_delete.done_action': 'Done',
+  'car_delete.already.title': 'This vehicle was already deleted',
+  'car_delete.already.soft':
+    'It was deleted with its history kept for apps you shared it with.',
+  'car_delete.already.hard': 'Everything from your ownership was deleted.',
+  'car_delete.not_controlled.title': 'This vehicle can’t be deleted here',
+  'car_delete.not_controlled.body':
+    'It isn’t yours any more: it was sold or transferred.',
+  'car_delete.incomplete.title': 'The deletion isn’t confirmed yet',
+  'car_delete.incomplete.body':
+    'It was sent but not confirmed, so the vehicle may already be deleted. Try again to finish it.',
+  'car_delete.stale.title': 'The vehicle changed while it was being deleted',
+  'car_delete.stale.body':
+    'This deletion didn’t apply. Continue to check the vehicle again.',
+  'car_delete.clock.title': 'Couldn’t match the time with the server',
+  'car_delete.clock.body':
+    'Nothing was deleted. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
+  'car_delete.error.title': 'Couldn’t delete the vehicle',
+  'car_delete.error.body': 'Nothing was deleted. Check your connection and try again.',
+  'car_delete.not_now': 'Not now',
+  'car_delete.custody_missing.title': 'This vehicle’s key isn’t in your account',
+  'car_delete.custody_missing.body':
+    'It may have been sold, or its key moved to another account. Nothing was deleted.',
+  'car_delete.unknown.title': 'Couldn’t find this vehicle in your account',
+  'car_delete.unknown.body': 'Nothing was deleted.',
+  'car_delete.cancelled': 'Cancelled. Nothing was deleted.',
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

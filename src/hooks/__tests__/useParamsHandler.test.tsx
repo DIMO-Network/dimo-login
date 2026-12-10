@@ -96,7 +96,7 @@ describe('entryState=CONNECTED_APPS', () => {
 });
 
 describe('screens only a sign-in leads to', () => {
-  it.each(['PASSKEY_OFFER', 'SIGNUP_RELAY_NOTICE'])(
+  it.each(['PASSKEY_OFFER', 'SIGNUP_RELAY_NOTICE', 'APP_SIGN_IN'])(
     'drops entryState=%s, as an unknown state',
     (entryState) => {
       const { apply, state } = setup();
@@ -144,4 +144,25 @@ describe('a v2 share request (grantee, abilities)', () => {
     apply({ abilities: ['raw:read', 1] });
     expect(state().abilities).toBe('raw:read');
   });
+});
+
+describe("an app DID's key thumbprint (jkt)", () => {
+  const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
+
+  it('is kept as sent, for the credentials check to judge', () => {
+    const { apply, state } = setup();
+    apply({ jkt: JKT });
+    expect(state().jkt).toBe(JKT);
+    apply({ jkt: 'short' });
+    expect(state().jkt).toBe('short');
+  });
+
+  it.each([[[JKT, JKT]], [{}], [1]])(
+    'is kept as one the check refuses when it is not one string (%j)',
+    (value) => {
+      const { apply, state } = setup();
+      apply({ jkt: value });
+      expect(state().jkt).toBe('');
+    },
+  );
 });

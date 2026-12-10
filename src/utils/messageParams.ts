@@ -74,6 +74,8 @@ export const ALLOWED_MESSAGE_PARAM_KEYS = new Set<string>([
   // and where the session goes on the way back (query or fragment)
   'dimoState',
   'responseMode',
+  // An app DID's sign-in: the thumbprint of the app's DPoP key (LIWD)
+  'jkt',
 ]);
 
 /**
@@ -85,6 +87,8 @@ export const CALLER_PARAM_KEYS = new Set<string>([
   'redirectUri',
   'apiKey',
   'configCID',
+  // The key an app DID's sign-in code is bound to.
+  'jkt',
 ]);
 
 /**
