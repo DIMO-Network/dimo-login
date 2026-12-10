@@ -466,6 +466,38 @@ describe('DevCredentialsContext: who may configure the login', () => {
     expect(probe()).toBe(JSON.stringify(REDIRECT_URI));
   });
 
+  it('takes one answer to its request: a second transaction is ignored', async () => {
+    // Swapping the request under the user's cursor: what they read is the
+    // first, what they'd approve would be the second.
+    const shown = {
+      address: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359',
+      functionName: 'approve',
+    };
+    renderProvider('transactionData');
+    await dispatchAuthInit({ clientId: CLIENT_ID, entryState: 'ADVANCED_TRANSACTION' });
+    await dispatchMessage({
+      eventType: 'EXECUTE_ADVANCED_TRANSACTION',
+      transactionData: shown,
+    });
+    await dispatchMessage({
+      eventType: 'EXECUTE_ADVANCED_TRANSACTION',
+      transactionData: { address: `0x${'ab'.repeat(20)}`, functionName: 'transfer' },
+    });
+
+    expect(probe()).toBe(JSON.stringify(shown));
+  });
+
+  it('ignores action data it never asked for', async () => {
+    renderProvider('transactionData');
+    await dispatchAuthInit({ clientId: CLIENT_ID, entryState: 'EMAIL_INPUT' });
+    await dispatchMessage({
+      eventType: 'EXECUTE_ADVANCED_TRANSACTION',
+      transactionData: { address: `0x${'ab'.repeat(20)}`, functionName: 'transfer' },
+    });
+
+    expect(probe()).toBe('null');
+  });
+
   it('ignores messages from another origin after AUTH_INIT', async () => {
     renderProvider('permissionTemplateId');
     await dispatchAuthInit({ clientId: CLIENT_ID, entryState: 'VEHICLE_MANAGER' });
