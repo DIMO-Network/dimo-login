@@ -58,6 +58,14 @@ const ja: LocaleResources = {
   'error.credentials_unavailable.title': 'このアプリを確認できませんでした',
   'error.credentials_unavailable.message':
     '確認しようとしましたが、DIMOから応答がありませんでした。接続を確認して、アプリからもう一度やり直してください。',
+  'error.app_profile_missing.message':
+    'このアプリはDIMOに名前とリダイレクトURIを公開していないため、ここからサインインや共有はできません。アプリのサポート窓口にお問い合わせください。',
+  'error.app_profile_invalid.message':
+    'このアプリがDIMOに公開している名前またはリダイレクトURIが無効なため、ここからサインインや共有はできません。アプリのサポート窓口にお問い合わせください。',
+  'error.redirect_unpublished.message':
+    'このアプリはDIMOに公開していない戻り先を指定したため、ここからサインインや共有はできません。アプリのサポート窓口にお問い合わせください。',
+  'error.jkt_invalid.message':
+    'このアプリからこのサインイン用の有効なキーが送られなかったため、ここからサインインできません。アプリのサポート窓口にお問い合わせください。',
   'error.missing_transaction_data.title': 'トランザクションデータがありません',
   'error.missing_transaction_data.message':
     'アプリから署名するトランザクションが送信されていません。設定を確認して再読み込みしてください。',
@@ -233,6 +241,11 @@ const ja: LocaleResources = {
     'パスキーを追加できませんでした。引き続きメールのコードでサインインできます。',
 
   'login_done.title': 'サインインしました',
+  'app_sign_in.loading': '{{appName}}にサインインしています…',
+  'app_sign_in.error.title': '{{appName}}にサインインできませんでした',
+  'app_sign_in.error.body': '接続を確認して、もう一度お試しください。',
+  'app_sign_in.refused':
+    'DIMOはこのアプリへのサインインを許可しませんでした。アプリのサポート窓口にお問い合わせください。',
   'account.signed_in_as': '{{email}}でサインイン中',
   'logout.signing_out': 'サインアウトしています…',
 
@@ -279,6 +292,8 @@ const ja: LocaleResources = {
     '共有が完了するまで、このウィンドウを閉じないでください。車両1台につき数秒かかります。',
   'share.error.title': '車両を共有できませんでした',
   'share.error.body': '何も共有されていません。接続を確認して、もう一度お試しください。',
+  'share.sign_in_error.body':
+    '車両は共有済みです。もう一度お試しいただくと、サインインが完了します。',
   'share.load_error.title': '車両を読み込めませんでした',
   'share.load_error.body': '接続を確認して、もう一度お試しください。',
   'share.empty.title': '接続済みの車両はまだありません',
@@ -348,6 +363,7 @@ const ja: LocaleResources = {
   'manage.error.body': '何も変更されていません。接続を確認して、もう一度お試しください。',
   // org host 上の車両
   'cars.grantee': 'アクセス先',
+  'share.signs_in_to': '同時にサインインするアプリ',
   'cars.abilities': '読み取れる情報',
   'cars.ability.location_precise': '正確な位置',
   'cars.ability.events': '車両イベント',
@@ -371,6 +387,62 @@ const ja: LocaleResources = {
   'cars.save_error': '車両の名前を保存できませんでした',
   'cars.save_error_body':
     '車両は名前なしで追加されました。もう一度お試しいただくか、戻ってそのままにしてください。',
+  'cars.deleted_soft': '削除済み（履歴は保持）',
+  'cars.deleted_hard': '削除済み',
+  'cars.sold': '売却済み',
+  // Deleting a car on the org host
+  'car_delete.action': '車両を削除',
+  'car_delete.title': '{{vehicle}}を削除',
+  'car_delete.choose': 'データの扱いを選んでください。',
+  'car_delete.soft.title': '共有したアプリの履歴を残す',
+  'car_delete.soft.body':
+    'この車両を共有したアプリは、削除時点までのデータを引き続き利用できます。リアルタイムのアクセスは停止します。',
+  'car_delete.hard.title': 'すべて削除',
+  'car_delete.hard.body':
+    'あなたが所有していた期間のこの車両のデータに、すべてのアプリとあなた自身がアクセスできなくなり、保存されたデータは消去されます。',
+  'car_delete.note':
+    'あなたが所有する前のデータには影響しません。削除は元に戻せません。また、履歴を残して削除した後で、すべて削除に変更することはできません。',
+  'car_delete.prior_eras':
+    'この車両の以前の所有期間（キーの変更前や、買い戻す前など）のデータは消去されません。',
+  'car_delete.prior_eras_unknown':
+    'この車両の以前の所有期間（キーの変更前や、買い戻す前など）のデータがあるかどうかを確認できませんでした。ある場合、そのデータは消去されません。',
+  'car_delete.checking': '確認しています…',
+  'car_delete.check_error': 'この車両を確認できませんでした',
+  'car_delete.confirm.title': '{{vehicle}}を削除しますか？',
+  'car_delete.confirm.body': '「{{choice}}」を選択しました。この操作は元に戻せません。',
+  'car_delete.confirm.keep': '車両を残す',
+  'car_delete.deleting': '削除しています…',
+  'car_delete.done.title': '車両を削除しました',
+  'car_delete.done.soft':
+    '共有したアプリは、現時点までの履歴を引き続き利用できます。リアルタイムのアクセスは停止しました。',
+  'car_delete.done.hard':
+    'あなたが所有していた期間のデータには誰もアクセスできません。保存されたデータは消去されます。',
+  'car_delete.done_action': '完了',
+  'car_delete.already.title': 'この車両はすでに削除されています',
+  'car_delete.already.soft': '共有したアプリの履歴を残して削除されました。',
+  'car_delete.already.hard': 'あなたが所有していた期間のデータはすべて削除されました。',
+  'car_delete.not_controlled.title': 'この車両はここでは削除できません',
+  'car_delete.not_controlled.body':
+    'この車両はすでにあなたのものではありません。売却または譲渡されています。',
+  'car_delete.incomplete.title': '削除はまだ確認されていません',
+  'car_delete.incomplete.body':
+    '削除は送信されましたが、確認できていません。車両はすでに削除されている可能性があります。再試行して完了してください。',
+  'car_delete.stale.title': '削除中に車両の状態が変わりました',
+  'car_delete.stale.body':
+    'この削除は適用されませんでした。続行して、車両をもう一度確認してください。',
+  'car_delete.clock.title': 'サーバーと時刻を合わせられませんでした',
+  'car_delete.clock.body':
+    '何も削除されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'car_delete.error.title': '車両を削除できませんでした',
+  'car_delete.error.body':
+    '何も削除されていません。接続を確認して、もう一度お試しください。',
+  'car_delete.not_now': '今はしない',
+  'car_delete.custody_missing.title': 'この車両のキーがあなたのアカウントにありません',
+  'car_delete.custody_missing.body':
+    '売却されたか、キーが別のアカウントに移された可能性があります。何も削除されていません。',
+  'car_delete.unknown.title': 'この車両があなたのアカウントに見つかりませんでした',
+  'car_delete.unknown.body': '何も削除されていません。',
+  'car_delete.cancelled': 'キャンセルしました。何も削除されていません。',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',

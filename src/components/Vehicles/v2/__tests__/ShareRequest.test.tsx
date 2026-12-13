@@ -2,7 +2,9 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../services/v2/cars', () => ({
+vi.mock('../../../../services/v2/cars', async (importOriginal) => ({
+  canShare: (await importOriginal<typeof import('../../../../services/v2/cars')>())
+    .canShare,
   ShareCarsError: class extends Error {
     constructor(
       readonly shared: { car: string }[],
@@ -49,6 +51,8 @@ vi.mock('../../../../utils/messageHandler', async (importOriginal) => ({
   sendMessageToReferrer: vi.fn(),
 }));
 vi.mock('../../../../utils/errorUtils', () => ({ sendErrorToParent: vi.fn() }));
+// The sign-in code a share with the app's key (jkt) carries (appSignIn.test).
+vi.mock('../../../../services/v2/appSignIn', () => ({ signInCodeForApp: vi.fn() }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 vi.mock('../../../../services/v2/carDetails', () => ({
   carDetailsEnabled: vi.fn(),
@@ -74,7 +78,17 @@ vi.mock('../AddCarDetails', () => ({
   ),
 }));
 
+// The delete flow (DeleteCar.test), as how it ends.
+vi.mock('../DeleteCar', () => ({
+  DeleteCar: ({ onDone }: { onDone: () => void }) => (
+    <button type="button" onClick={onDone}>
+      stub: deleted
+    </button>
+  ),
+}));
+
 import { captureException } from '@sentry/react';
+import { signInCodeForApp } from '../../../../services/v2/appSignIn';
 import { carDetailsEnabled, loadCarDetails } from '../../../../services/v2/carDetails';
 import {
   addCar,
@@ -118,9 +132,9 @@ beforeEach(() => {
     expirationDate: BigInt(END.getTime() / 1000),
   });
   vi.mocked(loadCars).mockResolvedValue([
-    { did: CAR, finished: true },
-    { did: OTHER, finished: true },
-    { did: UNFINISHED, finished: false },
+    { did: CAR, finished: true, state: 'active' },
+    { did: OTHER, finished: true, state: 'active' },
+    { did: UNFINISHED, finished: false, state: 'unfinished' },
   ]);
   vi.mocked(shareCars).mockImplementation(async (_, { cars }) =>
     cars.map((car) => ({
@@ -405,11 +419,105 @@ it('offers no checkbox for an unfinished car', async () => {
   expect(within(unfinished).queryByRole('checkbox')).not.toBeInTheDocument();
 });
 
+describe('deleted and sold cars', () => {
+  const SOFT = 'did:dimo:softsoftsoftsoftsoftsoft';
+  const HARD = 'did:dimo:hardhardhardhardhardhard';
+  const SOLD = 'did:dimo:soldsoldsoldsoldsoldsold';
+  const gone = [
+    { did: SOFT, finished: true, state: 'deleted-soft' as const, deletedAt: END },
+    { did: HARD, finished: true, state: 'deleted-hard' as const, deletedAt: END },
+    { did: SOLD, finished: true, state: 'sold' as const },
+  ];
+  const rowOf = async (did: string) =>
+    (await screen.findByText(shortDid(did))).closest('div')!;
+
+  it('offers only the active cars: deleted and sold ones are listed to manage, never to share', async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    vi.mocked(loadCars).mockResolvedValue([
+      { did: CAR, finished: true, state: 'active' },
+      ...gone,
+    ]);
+    vi.mocked(carAccess).mockResolvedValue([]);
+    render(<ShareRequest />);
+
+    await choose(CAR);
+    for (const { did } of gone) {
+      const row = await rowOf(did);
+      expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(
+        within(row).getByRole('button', { name: `Manage sharing for ${shortDid(did)}` }),
+      ).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(vi.mocked(shareCars).mock.calls).toHaveLength(1);
+    expect(vi.mocked(shareCars).mock.calls[0][1].cars).toEqual([CAR]);
+  });
+
+  it('offers nothing, and no hint to choose, when every car is deleted or sold', async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    vi.mocked(loadCars).mockResolvedValue(gone);
+    render(<ShareRequest />);
+
+    for (const { did } of gone) await rowOf(did);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByText('Choose at least one vehicle to share.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Select a vehicle' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(shareCars).not.toHaveBeenCalled();
+  });
+
+  it.each(gone.map(({ did, state }) => [state, did] as const))(
+    'drops a chosen car from the share once the list reads it %s',
+    async (state, did) => {
+      Object.assign(mockCreds, { permissions: '1' });
+      vi.mocked(addCar).mockResolvedValue({
+        did: NEW_CAR,
+        finished: true,
+        state: 'active',
+      });
+      vi.mocked(loadCars)
+        .mockResolvedValueOnce([
+          { did: CAR, finished: true, state: 'active' },
+          { did, finished: true, state: 'active' },
+        ])
+        .mockResolvedValueOnce([
+          { did: CAR, finished: true, state: 'active' },
+          gone.find((car) => car.did === did)!,
+        ]);
+      render(<ShareRequest />);
+
+      await choose(CAR);
+      await choose(did);
+      expect(
+        screen.getByRole('button', { name: 'Share 2 vehicles' }),
+      ).toBeInTheDocument();
+      // Adding a car reads the list again: the other car is no longer active.
+      fireEvent.click(screen.getByRole('button', { name: 'Add a vehicle' }));
+      await waitFor(() => expect(loadCars).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(
+          within(screen.getByText(shortDid(did)).closest('div')!).queryByRole('checkbox'),
+        ).toBeNull(),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+      await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+      expect(vi.mocked(shareCars).mock.calls[0][1].cars).toEqual([CAR]);
+    },
+  );
+});
+
 it('reads the list again after a car is added', async () => {
   Object.assign(mockCreds, { permissions: '1' });
   vi.mocked(addCar).mockResolvedValue({
     did: 'did:dimo:newnewnewnewnewnewnewnewn',
     finished: true,
+    state: 'active',
   });
   render(<ShareRequest />);
 
@@ -435,11 +543,78 @@ it('manages a car and comes back to the request', async () => {
   expect(loadCars).toHaveBeenCalledTimes(1);
 });
 
+it('deletes an active car from Manage, then reads the list again', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  vi.mocked(carAccess).mockResolvedValue([]);
+  render(<ShareRequest />);
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: `Manage sharing for ${shortDid(CAR)}` }),
+  );
+  vi.mocked(loadCars).mockResolvedValue([
+    { did: CAR, finished: true, state: 'deleted-hard', deletedAt: new Date() },
+    { did: OTHER, finished: true, state: 'active' },
+  ]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'stub: deleted' }));
+
+  const row = (await screen.findByText('Deleted')).closest('div')!;
+  expect(within(row).getByText(shortDid(CAR))).toBeInTheDocument();
+  expect(loadCars).toHaveBeenCalledTimes(2);
+});
+
+// It may be deleted (or its deletion unconfirmed): never shared from what was
+// chosen before, even when the list can't be read again.
+it('unchooses a car the delete flow handed back, even when the list can’t be read again', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  vi.mocked(carAccess).mockResolvedValue([]);
+  render(<ShareRequest />);
+  await choose(CAR);
+  await choose(OTHER);
+
+  fireEvent.click(
+    screen.getByRole('button', { name: `Manage sharing for ${shortDid(CAR)}` }),
+  );
+  vi.mocked(loadCars).mockRejectedValueOnce(new Error('org host down'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'stub: deleted' }));
+
+  expect(await screen.findByText('Couldn’t load your vehicles')).toBeInTheDocument();
+  // Read again, the car is still active (a deletion that didn't apply): not chosen.
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  const row = (await screen.findByText(shortDid(CAR))).closest('div')!;
+  expect(within(row).getByRole('checkbox')).not.toBeChecked();
+  expect(
+    within((await screen.findByText(shortDid(OTHER))).closest('div')!).getByRole(
+      'checkbox',
+    ),
+  ).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: /^Share/ }));
+  await waitFor(() => expect(shareCars).toHaveBeenCalled());
+  expect(vi.mocked(shareCars).mock.calls[0][1].cars).toEqual([OTHER]);
+});
+
+it('offers no Delete for a car that is already deleted', async () => {
+  Object.assign(mockCreds, { permissions: '1' });
+  vi.mocked(carAccess).mockResolvedValue([]);
+  vi.mocked(loadCars).mockResolvedValue([
+    { did: CAR, finished: true, state: 'deleted-soft', deletedAt: new Date() },
+  ]);
+  render(<ShareRequest />);
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: `Manage sharing for ${shortDid(CAR)}` }),
+  );
+
+  expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Delete vehicle' })).toBeNull();
+});
+
 it('offers to try again when the cars could not be read', async () => {
   Object.assign(mockCreds, { permissions: '1' });
   vi.mocked(loadCars)
     .mockRejectedValueOnce(new Error('org host down'))
-    .mockResolvedValueOnce([{ did: CAR, finished: true }]);
+    .mockResolvedValueOnce([{ did: CAR, finished: true, state: 'active' }]);
   render(<ShareRequest />);
 
   expect(await screen.findByText('Couldn’t load your vehicles')).toBeInTheDocument();
@@ -702,7 +877,11 @@ describe('car details', () => {
 
   it('reads nothing while details are off, and Add a vehicle adds at once', async () => {
     vi.mocked(carDetailsEnabled).mockReturnValue(false);
-    vi.mocked(addCar).mockResolvedValue({ did: NEW_CAR, finished: true });
+    vi.mocked(addCar).mockResolvedValue({
+      did: NEW_CAR,
+      finished: true,
+      state: 'active',
+    });
     render(<ShareRequest />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add a vehicle' }));
@@ -714,10 +893,10 @@ describe('car details', () => {
 
   it('adds a car through the add screen, and lists it by the name it was given, over a read that lags', async () => {
     vi.mocked(loadCars)
-      .mockResolvedValueOnce([{ did: CAR, finished: true }])
+      .mockResolvedValueOnce([{ did: CAR, finished: true, state: 'active' }])
       .mockResolvedValue([
-        { did: CAR, finished: true },
-        { did: NEW_CAR, finished: true },
+        { did: CAR, finished: true, state: 'active' },
+        { did: NEW_CAR, finished: true, state: 'active' },
       ]);
     // din writes in batches: right after the save, dq may still have nothing, or older details.
     vi.mocked(loadCarDetails)
@@ -744,5 +923,206 @@ describe('car details', () => {
 
     expect(await screen.findByText(shortDid(CAR))).toBeInTheDocument();
     expect(loadCars).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The name the app published (its profile, DevCredentialsContext), where the
+// share showed its DID.
+describe("the app's name", () => {
+  it('names the app as it published itself, in the title and once shared', async () => {
+    Object.assign(mockCreds, { permissions: '1', devLicenseAlias: 'Fleet Example' });
+    render(<ShareRequest />);
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Fleet Example wants access to your vehicles',
+      }),
+    ).toBeInTheDocument();
+    await choose(CAR);
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    act(() => vi.mocked(backToThirdParty).mock.calls[0][3]!());
+    expect(
+      screen.getByRole('heading', { name: 'Shared 1 vehicle with Fleet Example' }),
+    ).toBeInTheDocument();
+  });
+
+  it('still shows another grantee by its DID', () => {
+    Object.assign(mockCreds, {
+      permissions: '1',
+      grantee: GRANTEE,
+      devLicenseAlias: 'Fleet Example',
+    });
+    render(<ShareRequest />);
+
+    expect(
+      screen.getByRole('heading', {
+        name: `${shortDid(GRANTEE)} wants access to your vehicles`,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('names the app in a refused request too', () => {
+    Object.assign(mockCreds, { permissions: '11', devLicenseAlias: 'Fleet Example' });
+    render(<ShareRequest />);
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Fleet Example wants access to your vehicles',
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
+// jkt is optional for a share: with it, the answer signs the person in to the
+// app as well (spec §2 steps 3 to 5).
+describe('a share that signs in too (jkt)', () => {
+  const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
+  const DIMO_STATE = 'abcdefABCDEF0123456789';
+
+  beforeEach(() => {
+    Object.assign(mockCreds, {
+      permissions: '1',
+      jkt: JKT,
+      dimoState: DIMO_STATE,
+      devLicenseAlias: 'Fleet Example',
+    });
+    vi.mocked(signInCodeForApp).mockResolvedValue('the-code');
+  });
+
+  const share = async () => {
+    render(<ShareRequest />);
+    await choose(CAR);
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+  };
+
+  it('answers with the cars, their grants and the code; the message has dimoState', async () => {
+    await share();
+
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(signInCodeForApp).toHaveBeenCalledWith(USER, { app: APP, jkt: JKT });
+    // An app DID's redirect answer: the code in the fragment unless the request asked otherwise.
+    expect(vi.mocked(backToThirdParty).mock.calls[0][4]).toEqual({
+      defaultResponseMode: 'fragment',
+    });
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+      sharedVehicles: CAR,
+      grants: grantOf(CAR),
+      signInCode: 'the-code',
+    });
+    expect(sendMessageToReferrer).toHaveBeenCalledWith(
+      {
+        eventType: 'authResponse',
+        sharedVehicles: [CAR],
+        grants: [grantOf(CAR)],
+        signInCode: 'the-code',
+        dimoState: DIMO_STATE,
+      },
+      REDIRECT_URI,
+    );
+    // The code is made once the cars are shared, so it has its whole 5 minutes.
+    expect(vi.mocked(shareCars).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(signInCodeForApp).mock.invocationCallOrder[0],
+    );
+  });
+
+  it('makes no code without a jkt', async () => {
+    delete mockCreds.jkt;
+    await share();
+
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(signInCodeForApp).not.toHaveBeenCalled();
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).not.toHaveProperty('signInCode');
+  });
+
+  it('keeps the cars shared when the code can’t be made, and Try again answers with both', async () => {
+    vi.mocked(signInCodeForApp).mockRejectedValueOnce(new Error('dauth down'));
+    await share();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t sign you in to Fleet Example');
+    expect(alert).toHaveTextContent('Your vehicles are shared.');
+    expect(backToThirdParty).not.toHaveBeenCalled();
+    expect(sendMessageToReferrer).not.toHaveBeenCalled();
+    expect(captureException).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(shareCars).toHaveBeenCalledTimes(1);
+    expect(signInCodeForApp).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+      sharedVehicles: CAR,
+      grants: grantOf(CAR),
+      signInCode: 'the-code',
+    });
+  });
+
+  it('Cancel then answers with the shared cars and no sign-in', async () => {
+    vi.mocked(signInCodeForApp).mockRejectedValueOnce(new Error('dauth down'));
+    await share();
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(sendErrorToParent).not.toHaveBeenCalled();
+    expect(vi.mocked(backToThirdParty).mock.calls[0][0]).toEqual({
+      sharedVehicles: CAR,
+      grants: grantOf(CAR),
+    });
+    expect(signInCodeForApp).toHaveBeenCalledTimes(1);
+  });
+
+  // The sign-in is for the app (clientId), whoever the cars are shared with.
+  it('says which app it signs the person in to: its published name and redirect host', async () => {
+    render(<ShareRequest />);
+
+    expect(screen.getByText('Also signs you in to')).toBeInTheDocument();
+    const row = screen.getByText('Also signs you in to').parentElement!;
+    expect(within(row).getByText('Fleet Example')).toBeInTheDocument();
+    expect(within(row).getByText('app.example')).toBeInTheDocument();
+    await screen.findByText(shortDid(CAR));
+  });
+
+  it('names the app it signs in to when the cars go to another grantee', async () => {
+    Object.assign(mockCreds, { grantee: GRANTEE });
+    render(<ShareRequest />);
+
+    expect(
+      screen.getByRole('heading', {
+        name: `${shortDid(GRANTEE)} wants access to your vehicles`,
+      }),
+    ).toBeInTheDocument();
+    const row = screen.getByText('Also signs you in to').parentElement!;
+    expect(within(row).getByText('Fleet Example')).toBeInTheDocument();
+    expect(within(row).getByText('app.example')).toBeInTheDocument();
+
+    await choose(CAR);
+    fireEvent.click(screen.getByRole('button', { name: 'Share 1 vehicle' }));
+    await waitFor(() => expect(backToThirdParty).toHaveBeenCalled());
+    expect(shareCars).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ to: GRANTEE }),
+    );
+    expect(signInCodeForApp).toHaveBeenCalledWith(USER, { app: APP, jkt: JKT });
+  });
+
+  it("names the client app, not the grantee, when the code can't be made", async () => {
+    Object.assign(mockCreds, { grantee: GRANTEE });
+    vi.mocked(signInCodeForApp).mockRejectedValueOnce(new Error('dauth down'));
+    await share();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t sign you in to Fleet Example',
+    );
+  });
+
+  it('says nothing of a sign-in without a jkt', async () => {
+    delete mockCreds.jkt;
+    render(<ShareRequest />);
+
+    await screen.findByText(shortDid(CAR));
+    expect(screen.queryByText('Also signs you in to')).toBeNull();
   });
 });

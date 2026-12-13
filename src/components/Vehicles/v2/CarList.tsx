@@ -1,9 +1,14 @@
 import React, { useId, useState } from 'react';
 import { captureException } from '@sentry/react';
 
-import { useT } from '../../../i18n';
+import { useT, type TranslationKey } from '../../../i18n';
 import type { CarDetails } from '../../../services/v2/carDetails';
-import { finishCar, type CarEntry } from '../../../services/v2/cars';
+import {
+  canShare,
+  finishCar,
+  type CarEntry,
+  type CarState,
+} from '../../../services/v2/cars';
 import type { V2User } from '../../../services/v2/accountsV2';
 import { Button, Checkbox, ErrorBox, StatusChip } from '../../ui';
 import { cn } from '../../ui/cn';
@@ -43,6 +48,13 @@ export const useMakeModelYear = () => {
       .trim();
     return line.toLowerCase() === details.name.trim().toLowerCase() ? undefined : line;
   };
+};
+
+// A finished car that can't be shared any more says why, as an unfinished one does.
+const STATE_LABEL: Partial<Record<CarState, TranslationKey>> = {
+  'deleted-soft': 'cars.deleted_soft',
+  'deleted-hard': 'cars.deleted_hard',
+  'sold': 'cars.sold',
 };
 
 /**
@@ -110,9 +122,11 @@ const CarRow = ({
 
 /**
  * The person's cars (v2), each by its name with its make, model and year
- * under it, or by its short DID without details. A finished car can be chosen
- * (with `onToggle`) and managed; one whose DID wasn't submitted says so and
- * offers Finish, which submits it and then calls `onChanged`.
+ * under it, or by its short DID without details. A finished car can be
+ * managed, and chosen (with `onToggle`) only while it can be shared (active);
+ * a deleted (soft or hard) or sold one says so. One whose DID wasn't
+ * submitted says so and offers Finish, which submits it and then calls
+ * `onChanged`.
  */
 export const CarList = ({
   user,
@@ -160,16 +174,20 @@ export const CarList = ({
       {failed && (
         <ErrorBox title={t('cars.finish_error')}>{t('share.load_error.body')}</ErrorBox>
       )}
-      {cars.map(({ did, finished }) => {
+      {cars.map((car) => {
+        const { did, finished, state } = car;
         const name = carName(did, details[did]);
+        const selectable = !!onToggle && canShare(car);
+        const label = STATE_LABEL[state];
         return finished ? (
           <CarRow
             key={did}
             did={did}
             details={details[did]}
-            selectable={!!onToggle}
-            selected={selected.includes(did)}
+            selectable={selectable}
+            selected={selectable && selected.includes(did)}
             onToggle={() => onToggle?.(did)}
+            status={label && <StatusChip tone="off">{t(label)}</StatusChip>}
             action={
               <Button
                 variant="secondary"

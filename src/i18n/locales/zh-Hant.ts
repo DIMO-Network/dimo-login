@@ -57,6 +57,14 @@ const zhHant: LocaleResources = {
   'error.credentials_unavailable.title': '我們無法檢查此應用程式',
   'error.credentials_unavailable.message':
     '我們嘗試驗證時，DIMO沒有回應。請檢查你的網路連線，然後從應用程式重新開始。',
+  'error.app_profile_missing.message':
+    '此應用程式尚未在DIMO上發布其名稱和重新導向URI，因此你無法在此登入或共享。請聯絡該應用程式的客服團隊。',
+  'error.app_profile_invalid.message':
+    '此應用程式在DIMO上發布的名稱或重新導向URI無效，因此你無法在此登入或共享。請聯絡該應用程式的客服團隊。',
+  'error.redirect_unpublished.message':
+    '此應用程式要求將你送回一個它未在DIMO上發布的位址，因此你無法在此登入或共享。請聯絡該應用程式的客服團隊。',
+  'error.jkt_invalid.message':
+    '此應用程式未傳送這次登入所需的有效金鑰，因此你無法在此登入。請聯絡該應用程式的客服團隊。',
   'error.missing_transaction_data.title': '缺少交易資料',
   'error.missing_transaction_data.message':
     '應用程式未傳送要簽署的交易。請檢查設定後重新載入。',
@@ -215,6 +223,10 @@ const zhHant: LocaleResources = {
   'passkey_offer.error': '無法新增密碼金鑰。你可以繼續使用電子郵件驗證碼登入。',
 
   'login_done.title': '你已登入',
+  'app_sign_in.loading': '正在登入{{appName}}…',
+  'app_sign_in.error.title': '無法登入{{appName}}',
+  'app_sign_in.error.body': '請檢查你的網路連線，然後再試一次。',
+  'app_sign_in.refused': 'DIMO未允許你登入此應用程式。請聯絡該應用程式的客服團隊。',
   'account.signed_in_as': '已登入：{{email}}',
   'logout.signing_out': '正在登出…',
 
@@ -258,6 +270,7 @@ const zhHant: LocaleResources = {
   'share.keep_open': '共享完成前請勿關閉此視窗。每輛車需要幾秒鐘。',
   'share.error.title': '無法共享你的車輛',
   'share.error.body': '未共享任何內容。請檢查你的網路連線，然後再試一次。',
+  'share.sign_in_error.body': '你的車輛已共享。請再試一次以完成登入。',
   'share.load_error.title': '無法載入你的車輛',
   'share.load_error.body': '請檢查你的網路連線，然後再試一次。',
   'share.empty.title': '尚未連接任何車輛',
@@ -324,6 +337,7 @@ const zhHant: LocaleResources = {
   'manage.error.body': '未做任何變更。請檢查你的網路連線，然後再試一次。',
   // org host 上的車輛
   'cars.grantee': '存取權授予',
+  'share.signs_in_to': '同時登入到',
   'cars.abilities': '可讀取的內容',
   'cars.ability.location_precise': '精確位置',
   'cars.ability.events': '車輛事件',
@@ -346,6 +360,59 @@ const zhHant: LocaleResources = {
   'cars.more': '顯示更多',
   'cars.save_error': '無法儲存車輛名稱',
   'cars.save_error_body': '車輛已新增，但沒有名稱。請再試一次，或返回並維持現狀。',
+  'cars.deleted_soft': '已刪除，保留歷史',
+  'cars.deleted_hard': '已刪除',
+  'cars.sold': '已售出',
+  // Deleting a car on the org host
+  'car_delete.action': '刪除車輛',
+  'car_delete.title': '刪除{{vehicle}}',
+  'car_delete.choose': '選擇要如何處理它的資料。',
+  'car_delete.soft.title': '為我共享過的應用程式保留歷史',
+  'car_delete.soft.body':
+    '你共享過這輛車的應用程式會保留截至刪除時的資料。它們的即時存取將停止。',
+  'car_delete.hard.title': '全部刪除',
+  'car_delete.hard.body':
+    '所有應用程式和你都將無法再存取這輛車在你擁有期間的資料，已儲存的資料會被清除。',
+  'car_delete.note':
+    '你擁有這輛車之前的資料不受影響。刪除無法復原，選擇保留歷史後也無法再改為全部刪除。',
+  'car_delete.prior_eras':
+    '你先前擁有這輛車期間（例如更換金鑰之前，或你買回它之前）的資料不會被清除。',
+  'car_delete.prior_eras_unknown':
+    '我們無法確認你先前擁有這輛車期間（例如更換金鑰之前，或你買回它之前）是否有資料。如果有，這些資料不會被清除。',
+  'car_delete.checking': '正在確認…',
+  'car_delete.check_error': '無法確認這輛車',
+  'car_delete.confirm.title': '要刪除{{vehicle}}嗎？',
+  'car_delete.confirm.body': '你選擇了「{{choice}}」。此操作無法復原。',
+  'car_delete.confirm.keep': '保留車輛',
+  'car_delete.deleting': '正在刪除…',
+  'car_delete.done.title': '車輛已刪除',
+  'car_delete.done.soft':
+    '你共享過的應用程式會保留截至目前的歷史。它們的即時存取已停止。',
+  'car_delete.done.hard':
+    '任何人都無法再存取它在你擁有期間的資料，已儲存的資料將被清除。',
+  'car_delete.done_action': '完成',
+  'car_delete.already.title': '這輛車已被刪除',
+  'car_delete.already.soft': '它在刪除時為你共享過的應用程式保留了歷史。',
+  'car_delete.already.hard': '你擁有期間的所有資料都已刪除。',
+  'car_delete.not_controlled.title': '無法在這裡刪除這輛車',
+  'car_delete.not_controlled.body': '它已不再屬於你：已售出或轉讓。',
+  'car_delete.incomplete.title': '刪除尚未確認',
+  'car_delete.incomplete.body':
+    '刪除要求已送出，但尚未確認，車輛可能已被刪除。請再試一次以完成刪除。',
+  'car_delete.stale.title': '刪除過程中車輛有所變更',
+  'car_delete.stale.body': '這次刪除未生效。請繼續以重新確認車輛。',
+  'car_delete.clock.title': '無法與伺服器校對時間',
+  'car_delete.clock.body':
+    '未刪除任何內容。請再試一次。如果問題持續發生，請確認裝置的日期和時間是否設為自動更新。',
+  'car_delete.error.title': '無法刪除車輛',
+  'car_delete.error.body': '未刪除任何內容。請檢查你的網路連線，然後再試一次。',
+  'car_delete.not_now': '稍後再說',
+  'car_delete.custody_missing.title': '你的帳號中沒有這輛車的金鑰',
+  'car_delete.custody_missing.body':
+    '它可能已售出，或金鑰已移至另一個帳號。未刪除任何內容。',
+  'car_delete.unknown.title': '在你的帳號中找不到這輛車',
+  'car_delete.unknown.body': '未刪除任何內容。',
+  'car_delete.cancelled': '已取消。未刪除任何內容。',
   'stop.title': '要停止共享這輛車嗎？',
   'stop.body': '{{appName}}將無法再存取你的{{vehicle}}。你隨時可以再次共享。',
   'stop.confirm': '停止共享',

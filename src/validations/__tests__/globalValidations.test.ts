@@ -6,6 +6,10 @@ const none = {
   missingClientId: false,
   missingRedirectUri: false,
   credentialsUnavailable: false,
+  appProfileMissing: false,
+  appProfileInvalid: false,
+  redirectUnpublished: false,
+  jktInvalid: false,
   invalidCredentials: false,
 };
 

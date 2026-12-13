@@ -46,8 +46,9 @@ describe('permission strings', () => {
 
 describe('what a request asks for', () => {
   const V2 = {
-    REACT_APP_ENVIRONMENT: 'dev',
     REACT_APP_ORG_HOST_URL: 'https://org-host.example',
+    REACT_APP_DAUTH_URL: 'https://dauth.example',
+    REACT_APP_DID_DIRECTORY_URL: 'https://did.example',
   };
   const APP = 'did:dimo:appappappappappappappapp';
   const asks = (params: Record<string, unknown>) =>
@@ -63,14 +64,14 @@ describe('what a request asks for', () => {
     expect(asks({ clientId: APP, abilities: 'raw:read' })).toBe(true);
   });
 
-  it('still needs permissions from a v1 client ID, or outside development', () => {
+  it('still needs permissions from a v1 client ID, or without the config', () => {
     expect(
       asks({
         clientId: '0x2222222222222222222222222222222222222222',
         abilities: 'raw:read',
       }),
     ).toBe(false);
-    process.env.REACT_APP_ENVIRONMENT = 'prod';
+    delete process.env.REACT_APP_ORG_HOST_URL;
     expect(asks({ clientId: APP, abilities: 'raw:read' })).toBe(false);
   });
 
