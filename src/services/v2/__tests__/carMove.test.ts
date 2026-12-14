@@ -25,6 +25,7 @@ vi.mock('../../walletLoader', () => ({
 }));
 
 import {
+  CarMoveIncompleteError,
   ClockSkewError,
   DeactivatedError,
   DirectoryRejectedError,
@@ -58,7 +59,7 @@ beforeEach(() => {
 
 describe('moveCar', () => {
   it('opens the other account’s repository, then moves the car from this account to it', async () => {
-    const moved = { car: CAR, era: 1, reissued: 2, revoked: 2 };
+    const moved = { car: CAR, era: 1, reissued: 2, revoked: 2, dropped: [] };
     vi.mocked(sdkMoveCar).mockResolvedValue(moved);
     const session = other();
 
@@ -96,6 +97,8 @@ describe('moveCar', () => {
 
   it.each([
     ['a refusal', new DirectoryRejectedError('effectiveAt too far', 400)],
+    // Unknown, but its effectiveAt may have been off too: Try again measures afresh.
+    ['a 409', new HeadMovedError()],
     ['a time refused', new ClockSkewError(90_000_000)],
   ])(
     'forgets the v2 session after %s, so the next try measures the clock again',
@@ -147,5 +150,22 @@ describe('moveFailure', () => {
     [new Error('offline'), 'failed'],
   ])('reads %s as %s', (error, kind) => {
     expect(moveFailure(error)).toEqual({ kind });
+  });
+
+  it('reads a move that landed with app access left to carry over as incomplete', () => {
+    const error = new CarMoveIncompleteError(
+      {
+        car: CAR,
+        from: FROM.person,
+        to: TO.person,
+        era: 1,
+        reissued: 1,
+        revoked: 0,
+        remaining: 2,
+        dropped: [],
+      },
+      new Error('org host down'),
+    );
+    expect(moveFailure(error)).toEqual({ kind: 'incomplete' });
   });
 });

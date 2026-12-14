@@ -476,6 +476,9 @@ const ja: LocaleResources = {
   'car_move.same_account.title': 'それは現在サインインしているアカウントです',
   'car_move.same_account.body':
     '車両を移動するには、別のアカウントにサインインしてください。',
+  'car_move.moved_elsewhere.title': 'それは車両の移動先のアカウントではありません',
+  'car_move.moved_elsewhere.body':
+    'アプリのアクセスの引き継ぎを完了するには、移動先のアカウントにサインインしてください。',
   'car_move.sign_in_error.title': 'そのアカウントにサインインできませんでした',
   'car_move.code_invalid':
     'このコードは使用できませんでした。確認するか、新しいコードを送信してください。',
@@ -512,6 +515,18 @@ const ja: LocaleResources = {
   'car_move.error.body':
     '途中で止まった可能性があります。再試行して完了してください。同じ処理が二重に行われることはありません。',
   'car_move.cancelled': 'キャンセルしました。何も移動されていません。',
+  'car_move.incomplete.title':
+    '車両は移動しましたが、一部のアプリのアクセスはまだ引き継がれていません',
+  'car_move.incomplete.body':
+    'アクセスがまだ引き継がれていないアプリは、完了するまで車両を読み取れません。',
+  'car_move.finish': '完了する',
+  'car_move.dropped.title': 'これらのアプリはアクセスを失いました',
+  'car_move.dropped.body':
+    'アクセスを別のアカウントに引き継げませんでした。まだ必要な場合は、そのアカウントから車両をもう一度共有してください。',
+  'car_move.started.clock.body':
+    '移動が完了したかどうかはわかりません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'car_move.started.cancelled':
+    'キャンセルしました。移動はまだ完了していない可能性があります。再試行して完了してください。',
   // Selling a car, or transferring it to someone else
   'car_sell.action': '他の人に売却または譲渡',
   'car_sell.title': '{{vehicle}}を売却',
@@ -544,13 +559,17 @@ const ja: LocaleResources = {
     '車両は新しい所有者のものになりました。売却前のデータは引き続きあなたのものです。',
   'car_sell.done.erasable':
     '車両は新しい所有者のものになりました。新しい所有者は売却前のあなたのデータを削除できます。',
+  'car_sell.done.earlier':
+    'この売却は、以前の選択「{{choice}}」ですでに完了していました。',
   'car_sell.ended.title': 'この車両はここでは売却できません',
   'car_sell.acceptance_invalid.title': '受諾コードがこの売却と一致しません',
-  'car_sell.acceptance_invalid.body':
-    '何も変更されていません。新しい所有者に新しいコードを依頼してください。',
+  'car_sell.acceptance_invalid.body': '新しい所有者に新しいコードを依頼してください。',
   'car_sell.self.title': 'その受諾コードはあなた自身のものです',
   'car_sell.self.body':
-    '何も変更されていません。新しい所有者は、自分のアカウントにあなたの譲渡コードを貼り付けます。',
+    '新しい所有者は、自分のアカウントにあなたの譲渡コードを貼り付けます。',
+  'car_sell.buyer_unavailable.title': '新しい所有者のアカウントは利用できません',
+  'car_sell.buyer_unavailable.body':
+    'アカウントが削除されたか、車両を受け取れません。有効なアカウントからの受諾コードを新しい所有者に依頼してください。',
   'car_sell.refused.title': '売却は拒否されました',
   'car_sell.refused.body': '車両は引き続きあなたのものです。もう一度お試しください。',
   'car_sell.grant_kept.body':
@@ -563,6 +582,12 @@ const ja: LocaleResources = {
   'car_sell.error.body':
     '完了している可能性があります。再試行して完了してください。同じ処理が二重に行われることはありません。',
   'car_sell.cancelled': 'キャンセルしました。何も変更されていません。',
+  'car_sell.locked.grant_kept.body':
+    '完了したかどうかはわからず、新しい所有者の概要へのアクセスも取り消せませんでした。再試行して完了してください。同じ処理が二重に行われることはありません。',
+  'car_sell.locked.clock.body':
+    '売却が完了したかどうかはわかりません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'car_sell.locked.cancelled':
+    'キャンセルしました。売却が完了したかどうかはわかりません。再試行して完了してください。',
   // Receiving a car someone sells or transfers to the person
   'car_receive.title': '車両を受け取る',
   'car_receive.paste_label': '譲渡コード',

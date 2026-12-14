@@ -186,6 +186,21 @@ describe('deleteCar', () => {
     });
   });
 
+  it('reads a kept deletion without the eras it erases as erasing none', async () => {
+    const car = nextCar();
+    const { priorErasErased: _, ...older } = pendingFor(car, 'hard', [1]);
+    vi.mocked(sdkDeleteCar).mockRejectedValue(
+      new CarDeleteIncompleteError(older, new Error('5xx')),
+    );
+    await expect(deleteCar(USER, car, 'hard')).rejects.toThrow();
+
+    expect(pendingDelete(USER, car)).toEqual({
+      mode: 'hard',
+      priorErasRetained: [1],
+      priorErasErased: [],
+    });
+  });
+
   it('resumes nothing when nothing is kept', async () => {
     await expect(resumeDelete(USER, nextCar())).rejects.toThrow(
       'No car deletion is pending',

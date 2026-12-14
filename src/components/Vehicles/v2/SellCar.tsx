@@ -6,15 +6,18 @@ import { useUIManager } from '../../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../../i18n';
 import type { V2User } from '../../../services/v2/accountsV2';
 import type { CarDetails } from '../../../services/v2/carDetails';
+import { isExpected } from '../../../services/v2/carChange';
 import {
+  forgetUnknownSale,
   readAcceptance,
+  rememberUnknownSale,
   sellCar,
   startSale,
   type TransferAcceptance,
   transferFailure,
   type TransferFailure,
+  unknownSaleChoice,
 } from '../../../services/v2/carTransfer';
-import { isExpected } from '../../../services/v2/carChange';
 import {
   ActionBar,
   Button,
@@ -59,6 +62,10 @@ const ACCEPTANCE: Partial<
     body: 'car_sell.acceptance_invalid.body',
   },
   self: { title: 'car_sell.self.title', body: 'car_sell.self.body' },
+  buyer_unavailable: {
+    title: 'car_sell.buyer_unavailable.title',
+    body: 'car_sell.buyer_unavailable.body',
+  },
 };
 
 // Failures shown on the choice: what failed, and the way on.
@@ -69,6 +76,13 @@ const SHOWN: Partial<
   grant_kept: { title: 'car_sell.refused.title', body: 'car_sell.grant_kept.body' },
   clock_skew: { title: 'car_sell.clock.title', body: 'car_sell.clock.body' },
   failed: { title: 'car_sell.error.title', body: 'car_sell.error.body' },
+};
+
+// The same, once an attempt may have landed (locked): never "Nothing changed".
+const SHOWN_LOCKED: typeof SHOWN = {
+  ...SHOWN,
+  grant_kept: { title: 'car_sell.error.title', body: 'car_sell.locked.grant_kept.body' },
+  clock_skew: { title: 'car_sell.clock.title', body: 'car_sell.locked.clock.body' },
 };
 
 /** One answer to the seller's choice, as a radio card laid out as a car row. */
@@ -132,7 +146,11 @@ const ChoiceOption = ({
  * outcome is unknown (a 409 included: an earlier attempt may have landed) locks
  * the choice until Start again: Try again finishes that sale, never sells
  * twice, and a later refusal reads as unknown too, since it says nothing of the
- * earlier attempt; Not now and Cancel then go back to the list, read again.
+ * earlier attempt, as no copy then says nothing changed; Not now and Cancel
+ * then go back to the list, read again. The lock is kept by car and acceptance
+ * for the page's life (rememberUnknownSale), so a screen opened again with the
+ * same acceptance code keeps it. The done screen states the choice the sale
+ * landed with (`priorEra`), which can be an earlier attempt's: it says so.
  * Every car call runs useCarSession first, as the other car screens do.
  * `onDone` once the car is sold, may have been, or isn't the person's to sell.
  */
@@ -169,7 +187,8 @@ export const SellCar = ({
   const [confirming, setConfirming] = useState(false);
   const [selling, setSelling] = useState(false);
   const [failure, setFailure] = useState<TransferFailure | null>(null);
-  const [sold, setSold] = useState<{ erasable: boolean } | null>(null);
+  // The choice the sale landed with, and the one this attempt sent.
+  const [sold, setSold] = useState<{ landed: boolean; sent: boolean } | null>(null);
   // An attempt may have landed with this choice: it stays until Start again.
   const [locked, setLocked] = useState(false);
   const running = useRef(false);
@@ -207,6 +226,7 @@ export const SellCar = ({
   // A new transfer code (startTransfer withdraws what this attempt left) and
   // the choice back on No, the safe default.
   const startAgain = () => {
+    if (acceptance) forgetUnknownSale(car, acceptance);
     setLocked(false);
     setErasable(false);
     setFailure(null);
@@ -222,7 +242,16 @@ export const SellCar = ({
     setPasteError(null);
     setFailure(null);
     try {
-      setAcceptance(readAcceptance(car, pasted));
+      const next = readAcceptance(car, pasted);
+      // An attempt with this acceptance may have landed (this screen's, or one
+      // opened before): its choice stays, and Try again finishes it.
+      const kept = unknownSaleChoice(car, next);
+      if (kept !== undefined) {
+        setErasable(kept);
+        setLocked(true);
+        setFailure({ kind: 'failed' });
+      }
+      setAcceptance(next);
       setStep('choose');
     } catch (error) {
       setPasteError(
@@ -242,14 +271,20 @@ export const SellCar = ({
     setFailure(null);
     try {
       if (!(await ready())) return;
-      await sellCar(user, car, acceptance, erasable);
-      setSold({ erasable });
+      const sale = await sellCar(user, car, acceptance, erasable);
+      forgetUnknownSale(car, acceptance);
+      setSold({ landed: sale.priorEra === 'erasable', sent: erasable });
     } catch (error) {
       let failed = transferFailure(error);
       // After an attempt that may have landed, this one's refusal says nothing of it.
       if (locked && failed.kind === 'refused') failed = { kind: 'failed' };
       if (!isExpected(failed)) captureException(error);
-      if (failed.kind === 'failed') setLocked(true);
+      if (failed.kind === 'failed') {
+        setLocked(true);
+        rememberUnknownSale(car, acceptance, erasable);
+      } else if (ENDED[failed.kind]) {
+        forgetUnknownSale(car, acceptance);
+      }
       setFailure(failed);
       if (failed.kind === 'wrong_car') {
         setPasteError('car_sell.accept_wrong_car');
@@ -278,8 +313,13 @@ export const SellCar = ({
     content = (
       <Screen actions={doneBar}>
         <DoneHeader title={t('car_sell.done.title')}>
-          {t(sold.erasable ? 'car_sell.done.erasable' : 'car_sell.done.keep')}
+          {t(sold.landed ? 'car_sell.done.erasable' : 'car_sell.done.keep')}
         </DoneHeader>
+        {sold.landed !== sold.sent && (
+          <Notice>
+            {t('car_sell.done.earlier', { choice: t(choiceTitle(sold.landed)) })}
+          </Notice>
+        )}
       </Screen>
     );
   } else if (endedBody) {
@@ -367,9 +407,12 @@ export const SellCar = ({
       </Screen>
     );
   } else {
-    const shown = failure && SHOWN[failure.kind];
-    const again = failure?.kind === 'grant_kept';
-    const retry = !!shown && !again;
+    const shown = failure && (locked ? SHOWN_LOCKED : SHOWN)[failure.kind];
+    // Start again withdraws a kept summary grant with a new transfer code; once
+    // an attempt may have landed, Try again finishes that sale instead.
+    const again = failure?.kind === 'grant_kept' && !locked;
+    // Once locked, the way on is Try again: it finishes that sale, with its choice.
+    const retry = (!!shown || locked) && !again;
     // A sale that may have landed keeps its choice (locked): Try again finishes it.
     const choose = (next: boolean) => {
       if (selling || locked || next === erasable) return;
@@ -413,7 +456,9 @@ export const SellCar = ({
         {header}
         {shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>}
         {failure?.kind === 'cancelled' && (
-          <Notice role="status">{t('car_sell.cancelled')}</Notice>
+          <Notice role="status">
+            {t(locked ? 'car_sell.locked.cancelled' : 'car_sell.cancelled')}
+          </Notice>
         )}
         <fieldset className="flex flex-col gap-1.5" aria-labelledby={legendId}>
           <legend id={legendId} className="mb-2.5 text-body-sm font-medium text-ink">

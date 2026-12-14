@@ -436,6 +436,8 @@ const zhHans: LocaleResources = {
   'car_move.signing_in': '正在登录…',
   'car_move.same_account.title': '这是你当前登录的账号',
   'car_move.same_account.body': '请登录你的另一个账号，把车辆移到那里。',
+  'car_move.moved_elsewhere.title': '这不是车辆移入的账号',
+  'car_move.moved_elsewhere.body': '请登录车辆移入的账号，以完成应用访问权限的转移。',
   'car_move.sign_in_error.title': '无法登录该账号',
   'car_move.code_invalid': '该验证码无效。请检查，或发送新验证码。',
   'car_move.no_account': '没有账号使用此邮箱。',
@@ -465,6 +467,15 @@ const zhHans: LocaleResources = {
   'car_move.error.title': '移动尚未完成',
   'car_move.error.body': '它可能中途停止了。请重试以完成移动：不会重复执行任何操作。',
   'car_move.cancelled': '已取消。未移动任何内容。',
+  'car_move.incomplete.title': '车辆已移动，但部分应用的访问权限尚未转移',
+  'car_move.incomplete.body': '访问权限尚未转移的应用在你完成前无法读取车辆数据。',
+  'car_move.finish': '完成',
+  'car_move.dropped.title': '这些应用已失去访问权限',
+  'car_move.dropped.body':
+    '它们的访问权限无法转移到另一个账号。如果它们仍需要，请从该账号重新共享车辆。',
+  'car_move.started.clock.body':
+    '车辆可能已移动，也可能没有。请重试。如果问题持续出现，请检查设备的日期和时间是否设为自动更新。',
+  'car_move.started.cancelled': '已取消。移动可能尚未完成：请重试以完成移动。',
   // Selling a car, or transferring it to someone else
   'car_sell.action': '出售或转让给他人',
   'car_sell.title': '出售{{vehicle}}',
@@ -491,11 +502,15 @@ const zhHans: LocaleResources = {
   'car_sell.done.title': '车辆已售出',
   'car_sell.done.keep': '它现在归新车主所有。你在出售前的数据仍归你所有。',
   'car_sell.done.erasable': '它现在归新车主所有。对方可以删除你在出售前的数据。',
+  'car_sell.done.earlier': '这笔出售已按你之前的选择完成：“{{choice}}”。',
   'car_sell.ended.title': '无法在这里出售此车辆',
   'car_sell.acceptance_invalid.title': '接受代码与此次出售不符',
-  'car_sell.acceptance_invalid.body': '未做任何更改。请让新车主提供新代码。',
+  'car_sell.acceptance_invalid.body': '请让新车主提供新代码。',
   'car_sell.self.title': '这是你自己的接受代码',
-  'car_sell.self.body': '未做任何更改。新车主需在自己的账号中粘贴你的转让代码。',
+  'car_sell.self.body': '新车主需在自己的账号中粘贴你的转让代码。',
+  'car_sell.buyer_unavailable.title': '新车主的账号不可用',
+  'car_sell.buyer_unavailable.body':
+    '该账号已被删除，或无法接收车辆。请让新车主从有效账号提供接受代码。',
   'car_sell.refused.title': '出售被拒绝',
   'car_sell.refused.body': '车辆仍归你所有。请重试。',
   'car_sell.grant_kept.body':
@@ -507,6 +522,11 @@ const zhHans: LocaleResources = {
   'car_sell.error.title': '出售尚未确认',
   'car_sell.error.body': '它可能已经完成。请重试以完成出售：不会重复执行任何操作。',
   'car_sell.cancelled': '已取消。未做任何更改。',
+  'car_sell.locked.grant_kept.body':
+    '出售可能已完成，也可能没有，且无法撤回新车主的概览访问权限。请重试以完成出售：不会重复执行任何操作。',
+  'car_sell.locked.clock.body':
+    '出售可能已完成，也可能没有。请重试。如果问题持续出现，请检查设备的日期和时间是否设为自动更新。',
+  'car_sell.locked.cancelled': '已取消。出售可能已完成，也可能没有：请重试以完成出售。',
   // Receiving a car someone sells or transfers to the person
   'car_receive.title': '接收车辆',
   'car_receive.paste_label': '转让代码',

@@ -513,6 +513,9 @@ const es: PluralLocaleResources = {
   'car_move.same_account.title': 'Esa es la cuenta con la que ya iniciaste sesión',
   'car_move.same_account.body':
     'Inicia sesión en tu otra cuenta para mover el vehículo allí.',
+  'car_move.moved_elsewhere.title': 'Esa no es la cuenta a la que se movió el vehículo',
+  'car_move.moved_elsewhere.body':
+    'Inicia sesión en la cuenta a la que se movió para terminar de pasar el acceso de las apps.',
   'car_move.sign_in_error.title': 'No se pudo iniciar sesión en esa cuenta',
   'car_move.code_invalid': 'Ese código no funcionó. Revísalo o envía uno nuevo.',
   'car_move.no_account': 'Ninguna cuenta usa este correo electrónico.',
@@ -548,6 +551,18 @@ const es: PluralLocaleResources = {
   'car_move.error.body':
     'Es posible que se haya detenido a medias. Inténtalo de nuevo para terminarlo: nada se hace dos veces.',
   'car_move.cancelled': 'Cancelado. No se movió nada.',
+  'car_move.incomplete.title':
+    'El vehículo se movió, pero aún no se pasó el acceso de algunas apps',
+  'car_move.incomplete.body':
+    'Las apps cuyo acceso aún no se pasó no pueden leer el vehículo hasta que termines.',
+  'car_move.finish': 'Terminar',
+  'car_move.dropped.title': 'Estas apps perdieron el acceso',
+  'car_move.dropped.body':
+    'Su acceso no se pudo pasar a la otra cuenta. Si aún lo necesitan, vuelve a compartir el vehículo con ellas desde esa cuenta.',
+  'car_move.started.clock.body':
+    'Es posible que el vehículo se haya movido o no. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_move.started.cancelled':
+    'Cancelado. Es posible que el movimiento no haya terminado: inténtalo de nuevo para terminarlo.',
   // Selling a car, or transferring it to someone else
   'car_sell.action': 'Vender o transferir a otra persona',
   'car_sell.title': 'Vender {{vehicle}}',
@@ -581,14 +596,19 @@ const es: PluralLocaleResources = {
     'Ahora es del nuevo propietario. Tus datos de antes de la venta siguen siendo tuyos.',
   'car_sell.done.erasable':
     'Ahora es del nuevo propietario. Puede eliminar tus datos de antes de la venta.',
+  'car_sell.done.earlier':
+    'Esta venta ya se había completado con tu elección anterior: “{{choice}}”.',
   'car_sell.ended.title': 'Este vehículo no se puede vender aquí',
   'car_sell.acceptance_invalid.title':
     'El código de aceptación no corresponde a esta venta',
-  'car_sell.acceptance_invalid.body':
-    'No cambió nada. Pide al nuevo propietario un código nuevo.',
+  'car_sell.acceptance_invalid.body': 'Pide al nuevo propietario un código nuevo.',
   'car_sell.self.title': 'Ese código de aceptación es tuyo',
   'car_sell.self.body':
-    'No cambió nada. El nuevo propietario pega tu código de transferencia en su propia cuenta.',
+    'El nuevo propietario pega tu código de transferencia en su propia cuenta.',
+  'car_sell.buyer_unavailable.title':
+    'La cuenta del nuevo propietario no está disponible',
+  'car_sell.buyer_unavailable.body':
+    'Se eliminó o no puede recibir un vehículo. Pide al nuevo propietario un código de aceptación de una cuenta activa.',
   'car_sell.refused.title': 'La venta fue rechazada',
   'car_sell.refused.body': 'El vehículo sigue siendo tuyo. Inténtalo de nuevo.',
   'car_sell.grant_kept.body':
@@ -601,6 +621,12 @@ const es: PluralLocaleResources = {
   'car_sell.error.body':
     'Es posible que se haya completado. Inténtalo de nuevo para terminarla: nada se hace dos veces.',
   'car_sell.cancelled': 'Cancelado. No cambió nada.',
+  'car_sell.locked.grant_kept.body':
+    'Es posible que se haya completado o no, y no se pudo retirar el acceso del nuevo propietario al resumen. Inténtalo de nuevo para terminarla: nada se hace dos veces.',
+  'car_sell.locked.clock.body':
+    'Es posible que la venta se haya completado o no. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_sell.locked.cancelled':
+    'Cancelado. Es posible que la venta se haya completado o no: inténtalo de nuevo para terminarla.',
   // Receiving a car someone sells or transfers to the person
   'car_receive.title': 'Recibir un vehículo',
   'car_receive.paste_label': 'Código de transferencia',

@@ -33,6 +33,9 @@ const enCars = {
   'car_move.same_account.title': 'That’s the account you’re signed in to',
   'car_move.same_account.body':
     'Sign in to your other account to move the vehicle there.',
+  'car_move.moved_elsewhere.title': 'That’s not the account the vehicle moved to',
+  'car_move.moved_elsewhere.body':
+    'Sign in to the account it moved to, to finish carrying over app access.',
   'car_move.sign_in_error.title': 'Couldn’t sign in to that account',
   'car_move.code_invalid': 'That code didn’t work. Check it, or send a new one.',
   'car_move.no_account': 'No account uses this email.',
@@ -66,6 +69,18 @@ const enCars = {
   'car_move.error.body':
     'It may have stopped partway. Try again to finish it: nothing is done twice.',
   'car_move.cancelled': 'Cancelled. Nothing was moved.',
+  'car_move.incomplete.title':
+    'The vehicle moved, but some app access wasn’t carried over yet',
+  'car_move.incomplete.body':
+    'Apps whose access isn’t carried over yet can’t read the vehicle until you finish.',
+  'car_move.finish': 'Finish',
+  'car_move.dropped.title': 'These apps lost access',
+  'car_move.dropped.body':
+    'Their access couldn’t be carried over to the other account. If they still need it, share the vehicle with them again from that account.',
+  'car_move.started.clock.body':
+    'The move may or may not have gone through. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
+  'car_move.started.cancelled':
+    'Cancelled. The move may not be finished: try again to finish it.',
   // Selling a car, or transferring it to someone else
   'car_sell.action': 'Sell or transfer to someone else',
   'car_sell.title': 'Sell {{vehicle}}',
@@ -98,13 +113,16 @@ const enCars = {
     'It’s the new owner’s now. Your data from before the sale stays yours.',
   'car_sell.done.erasable':
     'It’s the new owner’s now. They can delete your data from before the sale.',
+  'car_sell.done.earlier':
+    'This sale had already gone through with your earlier choice: “{{choice}}”.',
   'car_sell.ended.title': 'This vehicle can’t be sold here',
   'car_sell.acceptance_invalid.title': 'The acceptance code doesn’t match this sale',
-  'car_sell.acceptance_invalid.body':
-    'Nothing changed. Ask the new owner for a new code.',
+  'car_sell.acceptance_invalid.body': 'Ask the new owner for a new code.',
   'car_sell.self.title': 'That acceptance code is your own',
-  'car_sell.self.body':
-    'Nothing changed. The new owner pastes your transfer code in their own account.',
+  'car_sell.self.body': 'The new owner pastes your transfer code in their own account.',
+  'car_sell.buyer_unavailable.title': 'The new owner’s account isn’t available',
+  'car_sell.buyer_unavailable.body':
+    'It was deleted, or it can’t take a vehicle. Ask the new owner for an acceptance code from an active account.',
   'car_sell.refused.title': 'The sale was refused',
   'car_sell.refused.body': 'The vehicle is still yours. Try again.',
   'car_sell.grant_kept.body':
@@ -117,6 +135,12 @@ const enCars = {
   'car_sell.error.body':
     'It may have gone through. Try again to finish it: nothing is done twice.',
   'car_sell.cancelled': 'Cancelled. Nothing changed.',
+  'car_sell.locked.grant_kept.body':
+    'It may or may not have gone through, and the new owner’s summary access couldn’t be withdrawn. Try again to finish it: nothing is done twice.',
+  'car_sell.locked.clock.body':
+    'The sale may or may not have gone through. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
+  'car_sell.locked.cancelled':
+    'Cancelled. The sale may or may not have gone through: try again to finish it.',
   // Receiving a car someone sells or transfers to the person
   'car_receive.title': 'Receive a vehicle',
   'car_receive.paste_label': 'Transfer code',

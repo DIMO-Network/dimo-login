@@ -37,12 +37,15 @@ import { isExpected } from '../carChange';
 import { openContext } from '../cars';
 import {
   claimCar,
+  forgetUnknownSale,
   readAcceptance,
   readTransferStart,
+  rememberUnknownSale,
   receiveCar,
   sellCar,
   startSale,
   transferFailure,
+  unknownSaleChoice,
 } from '../carTransfer';
 
 const USER = { subOrganizationId: 'sub-jun' };
@@ -102,7 +105,12 @@ describe('the seller', () => {
   it.each([false, true])(
     'sells with the seller’s choice (erasable: %s)',
     async (erasable) => {
-      const sale = { car: CAR, era: 2, summaryGrant: 'at://p/network.dimo.delegation/1' };
+      const sale = {
+        car: CAR,
+        era: 2,
+        summaryGrant: 'at://p/network.dimo.delegation/1',
+        priorEra: erasable ? ('erasable' as const) : ('protected' as const),
+      };
       vi.mocked(sdkSellCar).mockResolvedValue(sale);
 
       await expect(sellCar(USER, CAR, ACCEPTANCE, erasable)).resolves.toEqual(sale);
@@ -121,6 +129,8 @@ describe('the seller', () => {
         new Error('org host down'),
       ),
     ],
+    // Unknown, but its effectiveAt may have been off too: Try again measures afresh.
+    ['a 409', new HeadMovedError()],
   ])('forgets the v2 session after %s', async (_, error) => {
     vi.mocked(sdkSellCar).mockRejectedValue(error);
 
@@ -179,6 +189,7 @@ describe('transferFailure', () => {
     [new UsageError('transfer_car_mismatch', 'other car'), 'wrong_car'],
     [new UsageError('transfer_stale', 'old era'), 'stale'],
     [new UsageError('self_transfer', 'own car'), 'self'],
+    [new UsageError('buyer_unavailable', 'deleted account'), 'buyer_unavailable'],
     [new UsageError('not_yet', 'not landed'), 'not_yet'],
     [new PolicyError('custody_acceptance_invalid', 'bad proof'), 'acceptance_invalid'],
     [
@@ -210,16 +221,53 @@ describe('isExpected', () => {
     'stale',
     'self',
     'acceptance_invalid',
+    'buyer_unavailable',
     'not_yet',
     'signed_out',
   ])('keeps %s, the person’s outcome, from Sentry', (kind) => {
     expect(isExpected({ kind })).toBe(true);
   });
 
-  it.each(['failed', 'grant_kept', 'clock_skew', 'custody_missing', 'not_controlled'])(
-    'reports %s',
-    (kind) => {
-      expect(isExpected({ kind })).toBe(false);
-    },
-  );
+  it.each([
+    'failed',
+    'grant_kept',
+    'clock_skew',
+    'custody_missing',
+    'not_controlled',
+    'incomplete',
+  ])('reports %s', (kind) => {
+    expect(isExpected({ kind })).toBe(false);
+  });
+});
+
+describe('a sale whose outcome is unknown', () => {
+  afterEach(() => forgetUnknownSale(CAR, ACCEPTANCE));
+
+  it('keeps the choice it was sent with, by car and acceptance', () => {
+    expect(unknownSaleChoice(CAR, ACCEPTANCE)).toBeUndefined();
+
+    rememberUnknownSale(CAR, ACCEPTANCE, true);
+
+    expect(unknownSaleChoice(CAR, ACCEPTANCE)).toBe(true);
+    // The same buyer's opening, whatever its custody key: the same sale.
+    expect(
+      unknownSaleChoice(CAR, {
+        ...ACCEPTANCE,
+        custodyKey: 'did:key:zother',
+        proof: 'b3RoZXI',
+      }),
+    ).toBe(true);
+    expect(
+      unknownSaleChoice(CAR, { ...ACCEPTANCE, commitment: `sha256:${'B'.repeat(43)}` }),
+    ).toBeUndefined();
+    expect(
+      unknownSaleChoice(OTHER_CAR, { ...ACCEPTANCE, car: OTHER_CAR }),
+    ).toBeUndefined();
+  });
+
+  it('forgets it', () => {
+    rememberUnknownSale(CAR, ACCEPTANCE, false);
+    forgetUnknownSale(CAR, ACCEPTANCE);
+    expect(unknownSaleChoice(CAR, ACCEPTANCE)).toBeUndefined();
+  });
 });

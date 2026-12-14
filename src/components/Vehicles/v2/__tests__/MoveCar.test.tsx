@@ -40,6 +40,8 @@ const mockUi = { setUiState: vi.fn(), setBusy: vi.fn() };
 vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
 import {
+  CarMoveIncompleteError,
+  ClockSkewError,
   DirectoryRejectedError,
   HeadMovedError,
   moveCar as sdkMoveCar,
@@ -69,6 +71,29 @@ const APP = 'did:dimo:appappappappappappappapp';
 const PARTNER = 'did:dimo:partnerpartnerpartnerpa';
 const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
 const EMAIL = 'other@example.com';
+const MOVED = { car: CAR, era: 1, reissued: 1, revoked: 1, dropped: [] };
+const LOST = 'did:dimo:lostlostlostlostlostlostl';
+const dropped = (to: string) => ({
+  uri: `at://${FROM.person}/network.dimo.delegation/${to.slice(-4)}`,
+  to,
+  abilities: ['telemetry:read' as const],
+  code: 'client_is_grantee' as const,
+  message: 'its clients include its grantee',
+});
+const incomplete = (drops: ReturnType<typeof dropped>[] = []) =>
+  new CarMoveIncompleteError(
+    {
+      car: CAR,
+      from: FROM.person,
+      to: TO.person,
+      era: 1,
+      reissued: 0,
+      revoked: drops.length,
+      remaining: 1,
+      dropped: drops,
+    },
+    new Error('org host down'),
+  );
 
 const session = (person = TO.person) =>
   ({ person, expiresAt: Date.now() + 900_000 }) as OtherAccountSession;
@@ -100,7 +125,7 @@ beforeEach(() => {
   });
   vi.mocked(signInOtherAccount).mockResolvedValue(session());
   vi.mocked(carAccess).mockResolvedValue([grant, redelegated]);
-  vi.mocked(sdkMoveCar).mockResolvedValue({ car: CAR, era: 1, reissued: 1, revoked: 1 });
+  vi.mocked(sdkMoveCar).mockResolvedValue(MOVED);
 });
 
 const renderFlow = () => {
@@ -168,8 +193,148 @@ it('signs in to the other account, reviews the shares that carry over, confirms,
   ).toBeInTheDocument();
   expect(sdkMoveCar).toHaveBeenCalledWith(FROM, TO, CAR);
   expect(sdkMoveCar).toHaveBeenCalledTimes(1);
+  // Every share carried over: no list of apps that lost access.
+  expect(screen.queryByText('These apps lost access')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(onDone).toHaveBeenCalled();
+});
+
+it('lists the apps whose access couldn’t be carried over', async () => {
+  vi.mocked(sdkMoveCar).mockResolvedValue({ ...MOVED, dropped: [dropped(LOST)] });
+  renderFlow();
+  await signIn();
+  await screen.findByText('No data moves.', { exact: false });
+
+  confirm();
+
+  expect(
+    await screen.findByRole('heading', { name: 'Vehicle moved' }),
+  ).toBeInTheDocument();
+  const lost = screen.getByRole('list', { name: 'These apps lost access' });
+  expect(within(lost).getByText(LOST)).toBeInTheDocument();
+  expect(within(lost).getByText('Vehicle data')).toBeInTheDocument();
+});
+
+describe('a move that landed with app access left to carry over', () => {
+  it('says so, reports it, and Finish carries the rest over without asking again', async () => {
+    const first = dropped(LOST);
+    const second = dropped(PARTNER);
+    vi.mocked(sdkMoveCar)
+      .mockRejectedValueOnce(incomplete([first]))
+      .mockResolvedValueOnce({ ...MOVED, dropped: [second] });
+    const { onCancel } = renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The vehicle moved, but some app access wasn’t carried over yet',
+    );
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Move vehicle' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle moved' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sdkMoveCar).toHaveBeenCalledTimes(2);
+    expect(sdkMoveCar).toHaveBeenLastCalledWith(FROM, TO, CAR);
+    // Both calls' dropped shares: the first call already revoked its own.
+    const lost = screen.getByRole('list', { name: 'These apps lost access' });
+    expect(within(lost).getByText(LOST)).toBeInTheDocument();
+    expect(within(lost).getByText(PARTNER)).toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('lists each lost app once across every Finish, by grant', async () => {
+    const lost = dropped(LOST);
+    const partner = dropped(PARTNER);
+    vi.mocked(sdkMoveCar)
+      .mockRejectedValueOnce(incomplete([lost]))
+      .mockRejectedValueOnce(incomplete([lost, partner]))
+      .mockResolvedValueOnce({ ...MOVED, dropped: [partner] });
+    renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+    confirm();
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    await waitFor(() => expect(sdkMoveCar).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle moved' }),
+    ).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'These apps lost access' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).getAllByText(LOST)).toHaveLength(1);
+    expect(within(list).getAllByText(PARTNER)).toHaveLength(1);
+  });
+
+  it('goes back to the list, read again, with Not now', async () => {
+    vi.mocked(sdkMoveCar).mockRejectedValueOnce(incomplete());
+    const { onCancel, onDone } = renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+    confirm();
+    await screen.findByText(
+      'The vehicle moved, but some app access wasn’t carried over yet',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+
+    expect(onDone).toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('signs in to the account it moved to again once its session ended, then finishes', async () => {
+    vi.mocked(sdkMoveCar)
+      .mockRejectedValueOnce(incomplete())
+      .mockResolvedValueOnce(MOVED);
+    renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+    confirm();
+    await screen.findByText(
+      'The vehicle moved, but some app access wasn’t carried over yet',
+    );
+    // The other account's session runs out meanwhile.
+    const now = Date.now() + 1_000_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    // A sign-in from then on gives a fresh session.
+    vi.mocked(signInOtherAccount).mockResolvedValue(session());
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+      expect(
+        await screen.findByText(
+          'Your sign-in to the other account ended. Sign in to it again.',
+        ),
+      ).toBeInTheDocument();
+      expect(sdkMoveCar).toHaveBeenCalledTimes(1);
+
+      // Another account than the one it moved to is refused.
+      vi.mocked(signInOtherAccount).mockResolvedValueOnce(session(LOST));
+      await signIn();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That’s not the account the vehicle moved to',
+      );
+
+      await signIn();
+      expect(
+        await screen.findByText(
+          'The vehicle moved, but some app access wasn’t carried over yet',
+        ),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Vehicle moved' }),
+      ).toBeInTheDocument();
+      expect(sdkMoveCar).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
 
 it('refuses the account the person is signed in to, and stays on the sign-in', async () => {
@@ -209,7 +374,7 @@ it('shows a refused move and doesn’t say it moved', async () => {
   // The directory's answer, not an error to report.
   expect(captureException).not.toHaveBeenCalled();
   // Try again moves again (moveCar finishes what it started).
-  vi.mocked(sdkMoveCar).mockResolvedValue({ car: CAR, era: 1, reissued: 0, revoked: 0 });
+  vi.mocked(sdkMoveCar).mockResolvedValue({ ...MOVED, reissued: 0, revoked: 0 });
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(
     await screen.findByRole('heading', { name: 'Vehicle moved' }),
@@ -233,6 +398,33 @@ describe('a move that may have landed', () => {
     await waitFor(() => expect(sdkMoveCar).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('alert')).toHaveTextContent('The move isn’t finished');
     expect(screen.queryByText('The move didn’t apply')).toBeNull();
+  });
+
+  it('never says nothing moved once it may have: a time mismatch, a closed prompt', async () => {
+    vi.mocked(sdkMoveCar)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ClockSkewError(90_000_000));
+    renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+    confirm();
+    await screen.findByText('The move isn’t finished');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByText(
+        'The move may or may not have gone through. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
+      ),
+    ).toBeInTheDocument();
+
+    mockValidateSession.mockRejectedValueOnce(
+      Object.assign(new Error('closed'), { name: 'NotAllowedError' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Cancelled. The move may not be finished: try again to finish it.',
+    );
+    expect(screen.queryByText(/Nothing was moved/)).toBeNull();
   });
 
   it('goes back to the list, read again, with Not now', async () => {

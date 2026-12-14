@@ -33,7 +33,12 @@ import {
 } from '@dimo-network/transactions/accounts';
 
 import type { V2User } from './accountsV2';
-import { changeFailure, type ChangeFailure, measuringClock } from './carChange';
+import {
+  changeFailure,
+  type ChangeFailure,
+  clockMayBeOff,
+  measuringClock,
+} from './carChange';
 import { openContext } from './cars';
 
 export type { CarSale, TransferAcceptance, TransferStart };
@@ -58,7 +63,12 @@ export const readAcceptance = (car: string, code: string): TransferAcceptance =>
   return acceptance;
 };
 
-/** Sells `car` to the acceptance's buyer, with the seller's choice. Throws as sellCar. */
+/**
+ * Sells `car` to the acceptance's buyer, with the seller's choice. The sale
+ * it returns records the choice that landed (`priorEra`), which can be an
+ * earlier attempt's, and `summaryGrant` null when the buyer's summary access
+ * is gone since. Throws as sellCar.
+ */
 export const sellCar = async (
   user: V2User,
   car: string,
@@ -68,9 +78,39 @@ export const sellCar = async (
   const ctx = await openContext(user);
   return measuringClock(
     () => sdkSellCar(ctx, car, acceptance, { erasable }),
-    (error) =>
-      ['refused', 'grant_kept', 'clock_skew'].includes(transferFailure(error).kind),
+    (error) => {
+      const failure = transferFailure(error);
+      return failure.kind === 'grant_kept' || clockMayBeOff(error, failure);
+    },
   );
+};
+
+// The choice an attempt was sent with whose outcome is unknown, by car and the
+// buyer's opening (its commitment: what sellCar finds a landed sale by), for
+// as long as the page lives: a screen opened again (or remounted) with the
+// same acceptance code keeps that choice.
+const unknownSales = new Map<string, boolean>();
+const saleKey = (car: string, acceptance: TransferAcceptance) =>
+  `${car} ${acceptance.commitment}`;
+
+/** The choice an unknown-outcome sale of `car` to this acceptance was sent with, if any. */
+export const unknownSaleChoice = (
+  car: string,
+  acceptance: TransferAcceptance,
+): boolean | undefined => unknownSales.get(saleKey(car, acceptance));
+
+/** Keeps the choice of a sale whose outcome is unknown, until forgetUnknownSale. */
+export const rememberUnknownSale = (
+  car: string,
+  acceptance: TransferAcceptance,
+  erasable: boolean,
+): void => {
+  unknownSales.set(saleKey(car, acceptance), erasable);
+};
+
+/** Forgets it: the sale landed, can't happen, or starts again. */
+export const forgetUnknownSale = (car: string, acceptance: TransferAcceptance): void => {
+  unknownSales.delete(saleKey(car, acceptance));
 };
 
 /**
@@ -106,6 +146,8 @@ export const claimCar = async (user: V2User, car: string): Promise<CarEntry> =>
  * - `not_yet`: the sale hasn't landed (claimCar: poll again);
  * - `acceptance_invalid`: the acceptance doesn't match this sale (another
  *   era, buyer or proof): the buyer makes a new one;
+ * - `buyer_unavailable`: the buyer's account is gone (not in the directory,
+ *   or deactivated): the buyer makes an acceptance from an active account;
  * - `grant_kept`: the sale was refused and the buyer's summary grant couldn't
  *   be withdrawn: a new transfer code (startTransfer) withdraws it.
  * `refused` (a 4xx other than 409) may have kept the summary grant (the SDK
@@ -119,6 +161,7 @@ export type TransferFailure =
   | { kind: 'self' }
   | { kind: 'not_yet' }
   | { kind: 'acceptance_invalid' }
+  | { kind: 'buyer_unavailable' }
   | { kind: 'grant_kept' }
   | ChangeFailure;
 
@@ -127,6 +170,7 @@ const USAGE: Partial<Record<UsageError['code'], TransferFailure['kind']>> = {
   transfer_car_mismatch: 'wrong_car',
   transfer_stale: 'stale',
   self_transfer: 'self',
+  buyer_unavailable: 'buyer_unavailable',
   not_yet: 'not_yet',
 };
 

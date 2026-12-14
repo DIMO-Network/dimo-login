@@ -11,10 +11,16 @@
  * the SDK refuses it (self_move): the directory can't tell two accounts of one
  * person from two people, so both accounts' consent is the check. moveCar is
  * resumable: after any failure, calling it again finishes what it started and
- * never repeats a share. Loaded with the move screen only.
+ * never repeats a share. Once the move landed, a failure is
+ * CarMoveIncompleteError (`incomplete`): the car is the other account's, and
+ * calling moveCar again with both sessions carries the rest of the shares
+ * over. A share the SDK can never carry over is revoked and listed in
+ * `dropped`: those apps lost access. Loaded with the move screen only.
  */
 import {
   type CarMove,
+  CarMoveIncompleteError,
+  type DroppedShare,
   moveCar as sdkMoveCar,
   openRepository,
   PolicyError,
@@ -24,7 +30,12 @@ import {
 import { SEND_MARGIN_MS } from '../sessionStamper';
 import { signInStepsWithSigner } from '../walletLoader';
 import type { V2User } from './accountsV2';
-import { changeFailure, type ChangeFailure, measuringClock } from './carChange';
+import {
+  changeFailure,
+  type ChangeFailure,
+  clockMayBeOff,
+  measuringClock,
+} from './carChange';
 import { carsContextFor, openContext } from './cars';
 import type { V2Code } from './codeSignIn';
 import {
@@ -33,7 +44,8 @@ import {
   signInOtherAccount,
 } from './otherAccount';
 
-export type { CarMove, OtherAccountSession };
+export type { CarMove, DroppedShare, OtherAccountSession };
+export { CarMoveIncompleteError };
 export { requestOtherAccountCode };
 
 /** The other account's session ends too soon for a move: sign in to it again. */
@@ -82,23 +94,24 @@ export const moveCar = async (
       await openRepository(to);
       return sdkMoveCar(from, to, car);
     },
-    (error) => {
-      const { kind } = moveFailure(error);
-      return kind === 'refused' || kind === 'clock_skew';
-    },
+    (error) => clockMayBeOff(error, moveFailure(error)),
   );
 };
 
 /**
  * Why a move didn't finish, for the screen (ChangeFailure, and):
  * - `self`: the other account is the signed-in one;
- * - `signed_out`: the other account's session ended: sign in to it again.
+ * - `signed_out`: the other account's session ended: sign in to it again;
+ * - `incomplete`: the move landed, but not every share was carried over yet
+ *   (CarMoveIncompleteError): moving again with both sessions finishes it.
  * A custody acceptance the old account couldn't verify is `refused`: nothing
  * was signed. `failed` may have stopped partway: moving again finishes it.
  */
-export type MoveFailure = { kind: 'self' } | { kind: 'signed_out' } | ChangeFailure;
+export type MoveFailure =
+  { kind: 'self' } | { kind: 'signed_out' } | { kind: 'incomplete' } | ChangeFailure;
 
 export const moveFailure = (error: unknown): MoveFailure => {
+  if (error instanceof CarMoveIncompleteError) return { kind: 'incomplete' };
   if (error instanceof OtherAccountSignedOutError) return { kind: 'signed_out' };
   if (error instanceof UsageError && error.code === 'self_move') return { kind: 'self' };
   if (error instanceof PolicyError && error.code === 'custody_acceptance_invalid') {

@@ -441,6 +441,8 @@ const zhHant: LocaleResources = {
   'car_move.signing_in': '登入中…',
   'car_move.same_account.title': '這是你目前登入的帳號',
   'car_move.same_account.body': '請登入你的另一個帳號，把車輛移到那裡。',
+  'car_move.moved_elsewhere.title': '這不是車輛移入的帳號',
+  'car_move.moved_elsewhere.body': '請登入車輛移入的帳號，以完成應用程式存取權的轉移。',
   'car_move.sign_in_error.title': '無法登入該帳號',
   'car_move.code_invalid': '此驗證碼無效。請檢查，或傳送新的驗證碼。',
   'car_move.no_account': '沒有帳號使用此電子郵件。',
@@ -470,6 +472,15 @@ const zhHant: LocaleResources = {
   'car_move.error.title': '移動尚未完成',
   'car_move.error.body': '它可能中途停止了。請再試一次以完成移動：不會重複執行任何操作。',
   'car_move.cancelled': '已取消。未移動任何內容。',
+  'car_move.incomplete.title': '車輛已移動，但部分應用程式的存取權尚未轉移',
+  'car_move.incomplete.body': '存取權尚未轉移的應用程式在你完成前無法讀取車輛資料。',
+  'car_move.finish': '完成',
+  'car_move.dropped.title': '這些應用程式已失去存取權',
+  'car_move.dropped.body':
+    '它們的存取權無法轉移到另一個帳號。如果它們仍需要，請從該帳號重新共享車輛。',
+  'car_move.started.clock.body':
+    '車輛可能已移動，也可能沒有。請再試一次。如果問題持續發生，請確認裝置的日期和時間是否設為自動更新。',
+  'car_move.started.cancelled': '已取消。移動可能尚未完成：請再試一次以完成移動。',
   // Selling a car, or transferring it to someone else
   'car_sell.action': '出售或轉讓給他人',
   'car_sell.title': '出售{{vehicle}}',
@@ -496,11 +507,15 @@ const zhHant: LocaleResources = {
   'car_sell.done.title': '車輛已售出',
   'car_sell.done.keep': '它現在歸新車主所有。你在出售前的資料仍屬於你。',
   'car_sell.done.erasable': '它現在歸新車主所有。對方可以刪除你在出售前的資料。',
+  'car_sell.done.earlier': '這筆出售已按你先前的選擇完成：「{{choice}}」。',
   'car_sell.ended.title': '無法在這裡出售這輛車',
   'car_sell.acceptance_invalid.title': '接受代碼與此次出售不符',
-  'car_sell.acceptance_invalid.body': '未做任何變更。請新車主提供新的代碼。',
+  'car_sell.acceptance_invalid.body': '請新車主提供新的代碼。',
   'car_sell.self.title': '這是你自己的接受代碼',
-  'car_sell.self.body': '未做任何變更。新車主需在自己的帳號中貼上你的轉讓代碼。',
+  'car_sell.self.body': '新車主需在自己的帳號中貼上你的轉讓代碼。',
+  'car_sell.buyer_unavailable.title': '新車主的帳號無法使用',
+  'car_sell.buyer_unavailable.body':
+    '該帳號已刪除，或無法接收車輛。請新車主從有效的帳號提供接受代碼。',
   'car_sell.refused.title': '出售遭到拒絕',
   'car_sell.refused.body': '車輛仍屬於你。請再試一次。',
   'car_sell.grant_kept.body':
@@ -512,6 +527,12 @@ const zhHant: LocaleResources = {
   'car_sell.error.title': '出售尚未確認',
   'car_sell.error.body': '它可能已經完成。請再試一次以完成出售：不會重複執行任何操作。',
   'car_sell.cancelled': '已取消。未做任何變更。',
+  'car_sell.locked.grant_kept.body':
+    '出售可能已完成，也可能沒有，且無法撤回新車主的摘要存取權。請再試一次以完成出售：不會重複執行任何操作。',
+  'car_sell.locked.clock.body':
+    '出售可能已完成，也可能沒有。請再試一次。如果問題持續發生，請確認裝置的日期和時間是否設為自動更新。',
+  'car_sell.locked.cancelled':
+    '已取消。出售可能已完成，也可能沒有：請再試一次以完成出售。',
   // Receiving a car someone sells or transfers to the person
   'car_receive.title': '接收車輛',
   'car_receive.paste_label': '轉讓代碼',

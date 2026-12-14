@@ -76,7 +76,8 @@ export const changeFailure = (error: unknown): ChangeFailure => {
  * Outcomes of the person's doing or the directory's answer, which the screens
  * show and never report to Sentry: a closed passkey prompt, a refusal, a code
  * that isn't one or is out of date, the person's own car or account, an
- * acceptance that doesn't match, a sale not landed yet, a second session ended.
+ * acceptance that doesn't match, a buyer whose account is gone, a sale not
+ * landed yet, a second session ended.
  */
 const EXPECTED = new Set([
   'cancelled',
@@ -86,12 +87,21 @@ const EXPECTED = new Set([
   'stale',
   'self',
   'acceptance_invalid',
+  'buyer_unavailable',
   'not_yet',
   'signed_out',
 ]);
 
 /** Whether a failure kind (ChangeFailure, MoveFailure, TransferFailure) is an expected outcome. */
 export const isExpected = ({ kind }: { kind: string }): boolean => EXPECTED.has(kind);
+
+/**
+ * Whether a custody change's failure may come from the clock, so the next try
+ * should measure it again: a refusal, a 409 (an unknown outcome, but its
+ * effectiveAt may have been off too), or a sign-in that found the clock off.
+ */
+export const clockMayBeOff = (error: unknown, failure: { kind: string }): boolean =>
+  error instanceof HeadMovedError || ['refused', 'clock_skew'].includes(failure.kind);
 
 /**
  * Runs a custody change; when `remeasure` says its failure may come from the

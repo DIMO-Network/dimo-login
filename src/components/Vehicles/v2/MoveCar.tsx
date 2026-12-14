@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { captureException } from '@sentry/react';
 import { InformationCircleIcon } from '@heroicons/react/24/outline';
 
@@ -9,6 +9,8 @@ import type { V2User } from '../../../services/v2/accountsV2';
 import type { CarDetails } from '../../../services/v2/carDetails';
 import {
   type CarMove,
+  CarMoveIncompleteError,
+  type DroppedShare,
   isSignedInAccount,
   moveCar,
   moveFailure,
@@ -46,7 +48,13 @@ import { useStepFocus } from './useStepFocus';
 
 // Why the other account couldn't be used, shown on its sign-in.
 type SignInProblem =
-  'same_account' | 'code_invalid' | 'no_account' | 'unavailable' | 'send' | 'failed';
+  | 'same_account'
+  | 'moved_elsewhere'
+  | 'code_invalid'
+  | 'no_account'
+  | 'unavailable'
+  | 'send'
+  | 'failed';
 
 const SIGN_IN_PROBLEM: Record<
   SignInProblem,
@@ -55,6 +63,10 @@ const SIGN_IN_PROBLEM: Record<
   same_account: {
     title: 'car_move.same_account.title',
     body: 'car_move.same_account.body',
+  },
+  moved_elsewhere: {
+    title: 'car_move.moved_elsewhere.title',
+    body: 'car_move.moved_elsewhere.body',
   },
   code_invalid: { title: 'car_move.sign_in_error.title', body: 'car_move.code_invalid' },
   no_account: { title: 'car_move.sign_in_error.title', body: 'car_move.no_account' },
@@ -91,7 +103,24 @@ const SHOWN: Partial<
   refused: { title: 'car_move.refused.title', body: 'car_move.refused.body' },
   clock_skew: { title: 'car_move.clock.title', body: 'car_move.clock.body' },
   failed: { title: 'car_move.error.title', body: 'car_move.error.body' },
+  incomplete: { title: 'car_move.incomplete.title', body: 'car_move.incomplete.body' },
 };
+
+// The same, once a move may have started: never "Nothing was moved".
+const SHOWN_STARTED: typeof SHOWN = {
+  ...SHOWN,
+  clock_skew: { title: 'car_move.clock.title', body: 'car_move.started.clock.body' },
+};
+
+// Shares the SDK revoked without carrying them over, across calls (each call
+// lists its own), once each.
+const withDropped = (
+  kept: readonly DroppedShare[],
+  more: readonly DroppedShare[],
+): DroppedShare[] => [
+  ...kept,
+  ...more.filter((share) => !kept.some((known) => known.uri === share.uri)),
+];
 
 const emptyCode = () => Array<string>(CODE_LENGTH).fill('');
 
@@ -104,10 +133,15 @@ const emptyCode = () => Array<string>(CODE_LENGTH).fill('');
  * over (made again from the other account). Then a confirmation naming the
  * car and the account; only that moves it. A move that stopped partway is
  * finished by Try again, which never repeats a share; after one, a refusal
- * says nothing of what it did, so it reads as unfinished too, and leaving goes
- * back to the list, read again. Every car call runs useCarSession first, as
- * the other car screens do. `onDone` once the car moved, may have, or isn't the
- * person's to move.
+ * says nothing of what it did, so it reads as unfinished too, no copy says
+ * nothing moved, and leaving goes back to the list, read again. A move that
+ * landed with shares left to carry over (CarMoveIncompleteError) says so, is
+ * reported, and Finish carries them over, after signing in to the account it
+ * moved to again if that session ended (any other account is refused). The
+ * done screen lists the apps whose access couldn't be carried over (`dropped`,
+ * from every call). Every car call runs useCarSession first, as the other car
+ * screens do. `onDone` once the car moved, may have, or isn't the person's to
+ * move.
  */
 export const MoveCar = ({
   user,
@@ -151,6 +185,12 @@ export const MoveCar = ({
   const [moved, setMoved] = useState<CarMove | null>(null);
   // A move that may have started: leaving reads the list again.
   const [started, setStarted] = useState(false);
+  // A move that landed with shares left to carry over: where it went (the
+  // other account's person DID) and the shares dropped so far.
+  const [landed, setLanded] = useState<{ to: string; dropped: DroppedShare[] } | null>(
+    null,
+  );
+  const droppedId = useId();
   const running = useRef(false);
   const closeConfirm = useCallback(() => setConfirming(false), []);
 
@@ -205,6 +245,11 @@ export const MoveCar = ({
         backToSignIn('same_account');
         return;
       }
+      // Finishing a move that landed: only the account it moved to.
+      if (landed && session.person !== landed.to) {
+        backToSignIn('moved_elsewhere');
+        return;
+      }
       setOther(session);
     } catch (error) {
       const why = signInProblem(error);
@@ -247,13 +292,24 @@ export const MoveCar = ({
     setFailure(null);
     try {
       if (!(await ready())) return;
-      setMoved(await moveCar(user, other, car));
+      const result = await moveCar(user, other, car);
+      setMoved({
+        ...result,
+        dropped: withDropped(landed?.dropped ?? [], result.dropped),
+      });
     } catch (error) {
       let failed = moveFailure(error);
       // After a move that may have started, this attempt's refusal says nothing of it.
       if (started && failed.kind === 'refused') failed = { kind: 'failed' };
       if (!isExpected(failed)) captureException(error);
       if (failed.kind === 'failed') setStarted(true);
+      if (error instanceof CarMoveIncompleteError) {
+        setStarted(true);
+        setLanded((kept) => ({
+          to: error.to,
+          dropped: withDropped(kept?.dropped ?? [], error.dropped),
+        }));
+      }
       if (failed.kind === 'self') backToSignIn('same_account');
       else if (failed.kind === 'signed_out') backToSignIn('signed_out');
       else setFailure(failed);
@@ -272,6 +328,13 @@ export const MoveCar = ({
   const header = (
     <ScreenHeader title={t('car_move.title', { vehicle })} subtitle={makeModelYear} />
   );
+  const abilityList = (abilities: readonly string[]) =>
+    formatList(
+      abilities.map((ability) => {
+        const key = abilityLabelKey(ability);
+        return key ? t(key) : ability;
+      }),
+    );
 
   let content: React.ReactNode;
   if (moved) {
@@ -280,6 +343,31 @@ export const MoveCar = ({
         <DoneHeader title={t('car_move.done.title')}>
           {t('car_move.done.body', { email: address })}
         </DoneHeader>
+        {moved.dropped.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <div className="flex flex-col gap-0.5">
+              <h2 id={droppedId} className="text-card-title text-ink">
+                {t('car_move.dropped.title')}
+              </h2>
+              <p className="text-body-sm text-muted">{t('car_move.dropped.body')}</p>
+            </div>
+            <ul aria-labelledby={droppedId} className="flex flex-col gap-1.5">
+              {moved.dropped.map((share) => (
+                <li
+                  key={share.uri}
+                  className="flex min-w-0 flex-col gap-1 rounded-control bg-card px-3 py-2.5"
+                >
+                  <span className="text-body-sm font-medium text-ink wrap-anywhere">
+                    {share.to}
+                  </span>
+                  <span className="text-label font-normal text-muted">
+                    {abilityList(share.abilities)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </Screen>
     );
   } else if (endedBody) {
@@ -376,15 +464,13 @@ export const MoveCar = ({
       </Screen>
     );
   } else {
-    const shown = failure && SHOWN[failure.kind];
-    const retry = !!shown;
-    const abilities = (entry: CarAccessEntry) =>
-      formatList(
-        entry.abilities.map((ability) => {
-          const key = abilityLabelKey(ability);
-          return key ? t(key) : ability;
-        }),
-      );
+    // A move that landed keeps saying so until Finish carries the rest over.
+    const shown =
+      (failure && (started ? SHOWN_STARTED : SHOWN)[failure.kind]) ??
+      (landed ? SHOWN.incomplete : undefined);
+    // Once a move may have started, the way on finishes it, never asks again.
+    const retry = !!shown || started;
+    const abilities = (entry: CarAccessEntry) => abilityList(entry.abilities);
     content = (
       <Screen
         actions={
@@ -397,7 +483,11 @@ export const MoveCar = ({
               loading={moving}
               loadingLabel={t('car_move.moving')}
             >
-              {retry ? t('common.try_again') : t('car_move.move_action')}
+              {landed
+                ? t('car_move.finish')
+                : retry
+                  ? t('common.try_again')
+                  : t('car_move.move_action')}
             </Button>
           </ActionBar>
         }
@@ -405,7 +495,9 @@ export const MoveCar = ({
         {header}
         {shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>}
         {failure?.kind === 'cancelled' && (
-          <Notice role="status">{t('car_move.cancelled')}</Notice>
+          <Notice role="status">
+            {t(started ? 'car_move.started.cancelled' : 'car_move.cancelled')}
+          </Notice>
         )}
         <div className="flex flex-col gap-0.5 rounded-card bg-card px-4 py-3.5">
           <p className="text-label text-muted">{t('car_move.to')}</p>

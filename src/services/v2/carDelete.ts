@@ -56,20 +56,23 @@ const pendingKey = (user: V2User, car: string) => `${user.subOrganizationId} ${c
  * A deletion of `car` signed here but not confirmed, if any (resumeDelete
  * finishes it): its mode, and what it found of earlier eras (the ones it also
  * erases, and the person's own it keeps), for the screen that offers to finish
- * it. Never the signed tombstone.
+ * it. Never the signed tombstone. One an older SDK kept, without the eras it
+ * erases, erases none (as resuming it reads).
  */
 export const pendingDelete = (
   user: V2User,
   car: string,
 ):
-  | Pick<PendingCarDeletion, 'mode' | 'priorErasRetained' | 'priorErasErased'>
+  | (Pick<PendingCarDeletion, 'mode' | 'priorErasRetained'> & {
+      priorErasErased: number[];
+    })
   | undefined => {
   const kept = pending.get(pendingKey(user, car));
   return (
     kept && {
       mode: kept.mode,
       priorErasRetained: kept.priorErasRetained,
-      priorErasErased: kept.priorErasErased,
+      priorErasErased: kept.priorErasErased ?? [],
     }
   );
 };

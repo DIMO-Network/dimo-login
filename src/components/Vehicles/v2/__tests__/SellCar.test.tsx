@@ -5,7 +5,15 @@
  * classes), so what reaches the SDK is what the screen asked for.
  */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 
 vi.mock('@dimo-network/transactions/accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@dimo-network/transactions/accounts')>()),
@@ -28,6 +36,7 @@ const mockUi = { setUiState: vi.fn(), setBusy: vi.fn() };
 vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
 import {
+  ClockSkewError,
   DirectoryRejectedError,
   encodeTransferAcceptance,
   encodeTransferStart,
@@ -41,6 +50,8 @@ import {
 
 import { captureException } from '@sentry/react';
 
+import { changeLanguage } from '../../../../i18n';
+import { forgetUnknownSale } from '../../../../services/v2/carTransfer';
 import { emailSessionForCars, openContext } from '../../../../services/v2/cars';
 import { SellCar } from '../SellCar';
 
@@ -70,10 +81,19 @@ beforeEach(() => {
   vi.mocked(emailSessionForCars).mockResolvedValue(true);
   vi.mocked(openContext).mockResolvedValue(CTX as never);
   vi.mocked(startTransfer).mockResolvedValue({ car: CAR, era: 1 });
-  vi.mocked(sdkSellCar).mockResolvedValue({
-    car: CAR,
+  // The sale lands with the choice it was sent.
+  vi.mocked(sdkSellCar).mockImplementation(async (_ctx, car, _acceptance, opts) => ({
+    car,
     era: 2,
     summaryGrant: `at://${CTX.person}/network.dimo.delegation/3ksum`,
+    priorEra: opts.erasable ? 'erasable' : 'protected',
+  }));
+});
+
+afterEach(async () => {
+  forgetUnknownSale(CAR, ACCEPTANCE);
+  await act(async () => {
+    await changeLanguage('en');
   });
 });
 
@@ -136,13 +156,88 @@ it('shows the transfer code, takes the acceptance code, offers the choice, confi
   expect(sdkSellCar).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Sell vehicle' }));
 
-  // 5. Done.
+  // 5. Done, with the choice that landed.
   expect(
     await screen.findByRole('heading', { name: 'Vehicle sold' }),
   ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      'It’s the new owner’s now. Your data from before the sale stays yours.',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/earlier choice/)).toBeNull();
   expect(sdkSellCar).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(onDone).toHaveBeenCalled();
+});
+
+describe('the sale that landed', () => {
+  it('states the choice it landed with, and says so when it isn’t the one just picked', async () => {
+    // An earlier attempt landed with Yes; its answer was lost.
+    vi.mocked(sdkSellCar).mockResolvedValue({
+      car: CAR,
+      era: 2,
+      summaryGrant: 'at://g',
+      priorEra: 'erasable',
+    });
+    renderFlow();
+    await toChoice();
+
+    confirm();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle sold' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `This sale had already gone through with your earlier choice: “${ERASABLE}”.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'It’s the new owner’s now. They can delete your data from before the sale.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stays yours/)).toBeNull();
+  });
+
+  it('claims no summary for the new owner once their summary access is gone', async () => {
+    vi.mocked(sdkSellCar).mockResolvedValue({
+      car: CAR,
+      era: 2,
+      summaryGrant: null,
+      priorEra: 'protected',
+    });
+    renderFlow();
+    await toChoice();
+
+    confirm();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle sold' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/summary/)).toBeNull();
+  });
+});
+
+it('asks for an acceptance code from an active account when the new owner’s is gone', async () => {
+  vi.mocked(sdkSellCar).mockRejectedValue(
+    new UsageError('buyer_unavailable', 'the buyer is not in the directory'),
+  );
+  renderFlow();
+  await toChoice();
+
+  confirm();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The new owner’s account isn’t available',
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Ask the new owner for an acceptance code from an active account.',
+  );
+  expect(screen.getByLabelText('The new owner’s acceptance code')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+  expect(captureException).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -333,6 +428,8 @@ describe('a sale that may have landed', () => {
     expect(
       await screen.findByText('The acceptance code doesn’t match this sale'),
     ).toBeInTheDocument();
+    // An earlier attempt may have landed: never "Nothing changed".
+    expect(screen.queryByText(/Nothing changed/)).toBeNull();
     pasteAcceptance();
     await screen.findByRole('group', { name: CHOICE });
 
@@ -345,7 +442,12 @@ describe('a sale that may have landed', () => {
     vi.mocked(sdkSellCar)
       .mockRejectedValueOnce(new HeadMovedError())
       .mockRejectedValueOnce(new DirectoryRejectedError('stale', 400))
-      .mockResolvedValueOnce({ car: CAR, era: 2, summaryGrant: 'at://g' });
+      .mockResolvedValueOnce({
+        car: CAR,
+        era: 2,
+        summaryGrant: 'at://g',
+        priorEra: 'erasable',
+      });
     renderFlow();
     await toChoice();
     fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
@@ -372,6 +474,106 @@ describe('a sale that may have landed', () => {
       ),
     ).toBeInTheDocument();
     expect(sdkSellCar).toHaveBeenLastCalledWith(CTX, CAR, ACCEPTANCE, { erasable: true });
+  });
+
+  it('never says nothing changed once it may have: summary access kept, a time mismatch, a closed prompt', async () => {
+    vi.mocked(sdkSellCar)
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(
+        new SummaryGrantNotRevokedError(
+          'at://g',
+          new HeadMovedError(),
+          new Error('down'),
+        ),
+      )
+      .mockRejectedValueOnce(new ClockSkewError(90_000_000));
+    renderFlow();
+    await toChoice();
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByText(
+        'It may or may not have gone through, and the new owner’s summary access couldn’t be withdrawn. Try again to finish it: nothing is done twice.',
+      ),
+    ).toBeInTheDocument();
+    // Try again finishes that sale; Start again would drop the lock.
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByText(
+        'The sale may or may not have gone through. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
+      ),
+    ).toBeInTheDocument();
+
+    mockValidateSession.mockRejectedValueOnce(
+      Object.assign(new Error('closed'), { name: 'NotAllowedError' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Cancelled. The sale may or may not have gone through: try again to finish it.',
+    );
+    expect(screen.queryByText(/Nothing changed/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeChecked();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+    expect(sdkSellCar).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the choice locked through a language switch', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(offline());
+    renderFlow();
+    await toChoice();
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+
+    await act(async () => {
+      await changeLanguage('es');
+    });
+
+    // The screen re-renders in Spanish, the same screen: nothing remounted.
+    expect(screen.queryByText('The sale isn’t confirmed yet')).toBeNull();
+    const [keep, erasable] = screen.getAllByRole('radio');
+    expect(erasable).toBeChecked();
+    expect(keep).toBeDisabled();
+    expect(erasable).toBeDisabled();
+  });
+
+  it('keeps the choice for the same acceptance code when the screen opens again', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(offline());
+    const first = renderFlow();
+    await toChoice();
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(first.onDone).toHaveBeenCalled();
+    cleanup();
+
+    // Opened again (or remounted): the same acceptance code finds the lock.
+    renderFlow();
+    await toChoice();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The sale isn’t confirmed yet');
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeChecked();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle sold' }),
+    ).toBeInTheDocument();
+    expect(sdkSellCar).toHaveBeenLastCalledWith(CTX, CAR, ACCEPTANCE, { erasable: true });
+    cleanup();
+
+    // Sold: nothing is kept for it.
+    renderFlow();
+    await toChoice();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeChecked();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeEnabled();
   });
 
   it('goes back to the list, read again, with Not now', async () => {
