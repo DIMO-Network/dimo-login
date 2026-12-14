@@ -486,6 +486,42 @@ describe('a sale that may have landed', () => {
     expect(captureException).toHaveBeenCalledTimes(1);
   });
 
+  it('reopened on a kept sale, Start again opens the new sale on No, unlocked, with an empty paste', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(new Error('offline'));
+    renderFlow();
+    await toChoice();
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    cleanup();
+
+    // Reopened: a code that isn't the kept one, Yes, then Back.
+    renderFlow();
+    await screen.findByText(/Paste the same acceptance code to finish it/);
+    const other = encodeTransferAcceptance({
+      ...ACCEPTANCE,
+      commitment: `sha256:${'Q'.repeat(43)}`,
+    });
+    pasteAcceptance(other);
+    await screen.findByRole('group', { name: CHOICE });
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start again' }));
+
+    expect(await screen.findByText(START)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByLabelText('The new owner’s acceptance code')).toHaveValue('');
+    pasteAcceptance(other);
+    const group = await screen.findByRole('group', { name: CHOICE });
+    expect(group).not.toHaveAccessibleDescription();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeChecked();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('reopened on a kept sale, leaves without a sweep, and starts a new sale only on Start again', async () => {
     vi.mocked(sdkSellCar).mockRejectedValueOnce(new Error('offline'));
     renderFlow();

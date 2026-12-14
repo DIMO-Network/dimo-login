@@ -240,8 +240,9 @@ export const SellCar = ({
 
   // A new transfer code (startTransfer withdraws what this attempt left) and
   // the choice back on No, the safe default.
-  const startAgain = () => {
-    if (acceptance) forgetUnknownSale(car, acceptance);
+  // A new sale from scratch: no lock, no acceptance or paste, and the choice
+  // back on No, the safe default; the code step then takes a new transfer code.
+  const resetForNewSale = () => {
     setLocked(false);
     setErasable(false);
     setFailure(null);
@@ -249,6 +250,11 @@ export const SellCar = ({
     setPasted('');
     setStartCode(null);
     setStep('code');
+  };
+
+  const startAgain = () => {
+    if (acceptance) forgetUnknownSale(car, acceptance);
+    resetForNewSale();
     void start();
   };
 
@@ -257,7 +263,7 @@ export const SellCar = ({
   const startOver = () => {
     forgetUnknownSales(car);
     setResuming(false);
-    setStep('code');
+    resetForNewSale();
   };
 
   // The acceptance code is read here, without a call.
