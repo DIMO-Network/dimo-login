@@ -187,7 +187,10 @@ export const createKernelSigner = (
   domain: string,
   redirectUri: string,
 ): KernelSigner => {
+  // A local run's Turnkey (a stand-in), by config alone; unset is Turnkey's own.
+  const turnkeyApiBaseUrl = process.env.REACT_APP_TURNKEY_API_BASE_URL?.trim();
   const kernelSignerConfig = newKernelConfig({
+    ...(turnkeyApiBaseUrl ? { turnkeyApiBaseUrl } : {}),
     rpcUrl: process.env.REACT_APP_POLYGON_RPC_URL!,
     bundlerUrl: process.env.REACT_APP_ZERODEV_BUNDLER_URL!,
     paymasterUrl: process.env.REACT_APP_ZERODEV_PAYMASTER_URL!,

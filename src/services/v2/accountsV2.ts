@@ -203,7 +203,14 @@ const claimWalletDid = (cfg: SdkConfig, wallet: TurnkeyWalletSigner, dpopKey: Dp
 const openSession = async (
   cfg: SdkConfig,
   stamper: ApiKeyStamper,
-  account: { subOrganizationId: string; walletAddress: Hex; smartContractAddress: Hex },
+  account: {
+    subOrganizationId: string;
+    walletAddress: Hex;
+    /** The kernel the account records; unchecked when a fresh sign-in doesn't know it. */
+    smartContractAddress?: Hex | null;
+  },
+  /** Whether the stamper is still the session to use (the signed-in one's logout ends it). */
+  isCurrent: () => boolean = () => getSessionStamper() === stamper,
 ): Promise<V2Ready | V2Unavailable> => {
   const { subOrganizationId, walletAddress, smartContractAddress } = account;
   let claiming = false;
@@ -222,7 +229,7 @@ const openSession = async (
       walletViemAccount: walletAccount,
       chainId: chain,
     });
-    if (!sameAddress(kernel, smartContractAddress))
+    if (smartContractAddress && !sameAddress(kernel, smartContractAddress))
       return unavailable('address_mismatch');
 
     const wallet = new TurnkeyWalletSigner({
@@ -259,7 +266,7 @@ const openSession = async (
       return unavailable('address_mismatch');
     }
     // Logged out (or signed in again) meanwhile: the session isn't this user's to use.
-    if (getSessionStamper() !== stamper) return unavailable('no_session');
+    if (!isCurrent()) return unavailable('no_session');
     return { kind: 'ready', session, walletAccount, chainId: chain };
   } catch (error) {
     const reason = claiming && !noAnswer(error) ? 'claim_refused' : 'v2_down';
@@ -331,6 +338,50 @@ export const ensureV2Session = async (
       cached = { key, stamper, ready: result };
     return result;
   });
+  try {
+    return await Promise.race([opened, outOfTime]);
+  } finally {
+    clearTimeout(budget);
+  }
+};
+
+/**
+ * A dauth session for a second account the person signed in to inside a flow
+ * (otherAccount.ts), with that sign-in's own stamper. Nothing is cached or
+ * stored: the module's ready session and the signed-in session stamper are
+ * left as they are. Signing in gets `signInBudgetMs`, then is v2_down; each
+ * request gets `requestTimeoutMs`. Never throws.
+ */
+export const openV2SessionFor = async (
+  stamper: ApiKeyStamper,
+  account: { subOrganizationId: string; walletAddress: Hex },
+  {
+    signInBudgetMs = SIGN_IN_BUDGET_MS,
+    requestTimeoutMs = REQUEST_TIMEOUT_MS,
+  }: { signInBudgetMs?: number; requestTimeoutMs?: number } = {},
+): Promise<V2Ready | V2Unavailable> => {
+  let cfg: SdkConfig;
+  try {
+    cfg = v2Config();
+  } catch {
+    return unavailable('config_missing');
+  }
+  const stop = new AbortController();
+  let budget: ReturnType<typeof setTimeout> | undefined;
+  const outOfTime = new Promise<V2Unavailable>((resolve) => {
+    budget = setTimeout(() => {
+      stop.abort(
+        new DOMException('Signing in to accounts v2 took too long', 'TimeoutError'),
+      );
+      resolve(unavailable('v2_down'));
+    }, signInBudgetMs);
+  });
+  const opened = openSession(
+    withTimeouts(cfg, stop.signal, requestTimeoutMs),
+    stamper,
+    account,
+    () => !stop.signal.aborted,
+  );
   try {
     return await Promise.race([opened, outOfTime]);
   } finally {

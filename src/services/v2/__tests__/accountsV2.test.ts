@@ -72,6 +72,7 @@ import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
 import {
   ensureV2Session,
   forgetV2Session,
+  openV2SessionFor,
   sendCallsV2,
   v2Config,
   type V2Ready,
@@ -1010,5 +1011,61 @@ describe('sendCallsV2', () => {
     vi.mocked(waitForUserOperationReceipt).mockRejectedValue(error);
 
     await expect(sendCallsV2(ready(), calls)).rejects.toBe(error);
+  });
+});
+
+describe('openV2SessionFor', () => {
+  const OTHER_WALLET: Hex = '0x2222222222222222222222222222222222222222';
+  const OTHER_KERNEL: Hex = '0xBbBbBb000000000000000000000000000000BbBb';
+  const otherStamper = { stamp: vi.fn() } as unknown as ApiKeyStamper;
+  const other = { subOrganizationId: 'sub-other', walletAddress: OTHER_WALLET };
+
+  beforeEach(() => {
+    vi.mocked(smartAccountAddress).mockResolvedValue(OTHER_KERNEL);
+    vi.mocked(getMe).mockImplementation(async () =>
+      accountView({
+        walletAddress: OTHER_WALLET,
+        smartAccount: { address: OTHER_KERNEL.toLowerCase(), chain: 'POLYGON' },
+      }),
+    );
+  });
+
+  it("signs the other account in with its own stamper, not the signed-in session's", async () => {
+    const ready = await openV2SessionFor(otherStamper, other);
+
+    expect(ready).toMatchObject({ kind: 'ready', chainId: 80002 });
+    expect(turnkey.clients).toEqual([
+      { config: { baseUrl: 'https://api.turnkey.example' }, stamper: otherStamper },
+    ]);
+    expect(createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'sub-other', signWith: OTHER_WALLET }),
+    );
+  });
+
+  it('works with no signed-in session and leaves the ready session uncached', async () => {
+    clearSessionStamper();
+
+    expect(await openV2SessionFor(otherStamper, other)).toMatchObject({ kind: 'ready' });
+    expect(await openV2SessionFor(otherStamper, other)).toMatchObject({ kind: 'ready' });
+    // Neither was cached: each signed in.
+    expect(signIn).toHaveBeenCalledTimes(2);
+    // And the signed-in account's own ensureV2Session is still no_session.
+    expect(await ensureV2Session(JUN)).toMatchObject({ reason: 'no_session' });
+  });
+
+  it('is address_mismatch when the proxy would not take the kernel', async () => {
+    vi.mocked(getMe).mockImplementation(async () =>
+      accountView({ walletAddress: WALLET, smartAccount: null }),
+    );
+    expect(await openV2SessionFor(otherStamper, other)).toMatchObject({
+      reason: 'address_mismatch',
+    });
+  });
+
+  it('is config_missing without the accounts settings', async () => {
+    delete process.env.REACT_APP_DAUTH_URL;
+    expect(await openV2SessionFor(otherStamper, other)).toMatchObject({
+      reason: 'config_missing',
+    });
   });
 });

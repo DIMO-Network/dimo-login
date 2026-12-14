@@ -46,6 +46,7 @@ import {
 } from '../sessionStamper';
 import { getKernelSigner, getSessionKeyStamper } from '../turnkeyService';
 import { ensureV2Session, v2Config, type V2Unavailable, type V2User } from './accountsV2';
+import type { OtherAccountSession } from './otherAccount';
 
 export type { CarEntry, CarState, ReadAbility };
 
@@ -131,6 +132,8 @@ const buildContext = async (
   person: string,
   dpopKey: Session['dpopKey'],
   stamper: ApiKeyStamper,
+  // The v2 session's offset from dauth's clock, read when the context is used.
+  offsetMs: () => number | undefined = () => clockOffsetMs,
 ): Promise<CarsContext> => {
   const cfg = v2Config();
   const url = orgHostUrl();
@@ -164,7 +167,7 @@ const buildContext = async (
     orgHost: new OrgHostClient({ url, sessions }),
     orgHostUrl: url,
     custody: new TurnkeyCarCustody({ client, organizationId }),
-    now: () => new Date(Date.now() + (clockOffsetMs ?? 0)),
+    now: () => new Date(Date.now() + (offsetMs() ?? 0)),
   };
   exchangeSessions.set(ctx, sessionsFor(`${normalizeUrl(cfg.dauthUrl)}/exchange`));
   return ctx;
@@ -205,6 +208,27 @@ export const carsContext = async (user: V2User): Promise<CarsContext> => {
     if (cached === entry) cached = null;
   });
   return ctx;
+};
+
+/**
+ * The cars context of a second account the person signed in to inside a flow
+ * (otherAccount.ts: a move), built as carsContext builds the signed-in one's
+ * but from that sign-in's own stamper and v2 session. Nothing is cached or
+ * stored: the signed-in account's context, stamper and clock are untouched.
+ * Throws CarsUnavailableError where cars aren't allowed.
+ */
+export const carsContextFor = async (
+  other: OtherAccountSession,
+): Promise<CarsContext> => {
+  if (!v2CarsAllowed()) throw new CarsUnavailableError('not_allowed');
+  const { clockOffsetMs: offset } = other.session;
+  return buildContext(
+    other.user,
+    other.person,
+    other.session.dpopKey,
+    other.stamper,
+    () => offset,
+  );
 };
 
 /**
