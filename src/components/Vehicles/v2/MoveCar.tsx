@@ -1,0 +1,475 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { captureException } from '@sentry/react';
+import { InformationCircleIcon } from '@heroicons/react/24/outline';
+
+import { useUIManager } from '../../../context/UIManagerContext';
+import { useT, type TranslationKey } from '../../../i18n';
+import { formatList } from '../../../i18n/format';
+import type { V2User } from '../../../services/v2/accountsV2';
+import type { CarDetails } from '../../../services/v2/carDetails';
+import {
+  type CarMove,
+  isSignedInAccount,
+  moveCar,
+  moveFailure,
+  type MoveFailure,
+  type OtherAccountSession,
+  requestOtherAccountCode,
+  signInToOtherAccount,
+} from '../../../services/v2/carMove';
+import { carAccess, type CarAccessEntry } from '../../../services/v2/cars';
+import {
+  AccountNeedsSupportError,
+  NoAccountForEmailError,
+  V2CodeError,
+} from '../../../services/v2/codeSignIn';
+import { OtherAccountError } from '../../../services/v2/otherAccount';
+import { abilityLabelKey } from '../../../utils/v2Abilities';
+import { CODE_LENGTH, CodeBoxes, hasNewDigit } from '../../Auth/CodeBoxes';
+import {
+  ActionBar,
+  Button,
+  Dialog,
+  DoneHeader,
+  ErrorBox,
+  Notice,
+  Screen,
+  ScreenHeader,
+  TextField,
+} from '../../ui';
+import { VehicleSkeleton } from '../VehicleList';
+import './carCopy';
+import { carName, useMakeModelYear } from './CarList';
+import { useCarSession } from './useCarSession';
+import { useStepFocus } from './useStepFocus';
+
+// Why the other account couldn't be used, shown on its sign-in.
+type SignInProblem =
+  'same_account' | 'code_invalid' | 'no_account' | 'unavailable' | 'send' | 'failed';
+
+const SIGN_IN_PROBLEM: Record<
+  SignInProblem,
+  { title: TranslationKey; body: TranslationKey }
+> = {
+  same_account: {
+    title: 'car_move.same_account.title',
+    body: 'car_move.same_account.body',
+  },
+  code_invalid: { title: 'car_move.sign_in_error.title', body: 'car_move.code_invalid' },
+  no_account: { title: 'car_move.sign_in_error.title', body: 'car_move.no_account' },
+  unavailable: { title: 'car_move.sign_in_error.title', body: 'car_move.unavailable' },
+  send: { title: 'car_move.sign_in_error.title', body: 'car_move.send_error' },
+  failed: { title: 'car_move.sign_in_error.title', body: 'share.load_error.body' },
+};
+
+const signInProblem = (error: unknown): SignInProblem => {
+  if (error instanceof V2CodeError) {
+    return error.kind === 'invalid' || error.kind === 'locked'
+      ? 'code_invalid'
+      : 'failed';
+  }
+  if (error instanceof NoAccountForEmailError) return 'no_account';
+  if (error instanceof OtherAccountError || error instanceof AccountNeedsSupportError) {
+    return 'unavailable';
+  }
+  return 'failed';
+};
+
+// Failures that end the flow: the car isn't the person's to move (any more).
+const ENDED: Partial<Record<MoveFailure['kind'], TranslationKey>> = {
+  not_controlled: 'cars.ended.not_controlled',
+  deleted: 'cars.ended.deleted',
+  custody_missing: 'cars.ended.custody_missing',
+  unknown_car: 'cars.ended.unknown',
+};
+
+// Failures shown on the review, with Try again (moveCar finishes what it started).
+const SHOWN: Partial<
+  Record<MoveFailure['kind'], { title: TranslationKey; body: TranslationKey }>
+> = {
+  refused: { title: 'car_move.refused.title', body: 'car_move.refused.body' },
+  clock_skew: { title: 'car_move.clock.title', body: 'car_move.clock.body' },
+  failed: { title: 'car_move.error.title', body: 'car_move.error.body' },
+};
+
+const emptyCode = () => Array<string>(CODE_LENGTH).fill('');
+
+/**
+ * Move a car to another account of the person's (v2, design L1). Signing in
+ * to that account comes first, inside the flow (a code to its email; the
+ * signed-in account stays as it is): the signed-in account itself is refused,
+ * by its person DID. Then a review, the move's only read: the account it goes
+ * to, that no data moves, and the person's own shares of the car, which carry
+ * over (made again from the other account). Then a confirmation naming the
+ * car and the account; only that moves it. A move that stopped partway is
+ * finished by Try again, which never repeats a share. Every car call runs
+ * useCarSession first, as the other car screens do. `onDone` once the car
+ * moved, or isn't the person's to move.
+ */
+export const MoveCar = ({
+  user,
+  car,
+  details,
+  onCancel,
+  onDone,
+}: {
+  user: V2User;
+  car: string;
+  details?: CarDetails;
+  /** Nothing was moved: back to the car. */
+  onCancel: () => void;
+  /** The car moved, or isn't the person's: back to the list. */
+  onDone: () => void;
+}) => {
+  const t = useT();
+  const ready = useCarSession();
+  const { setBusy } = useUIManager();
+  const vehicle = carName(car, details);
+  const makeModelYear = useMakeModelYear()(details);
+
+  // The other account's sign-in.
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState<{ otpId: string; encryptionTarget: string } | null>(
+    null,
+  );
+  const [digits, setDigits] = useState(emptyCode);
+  const [sending, setSending] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [problem, setProblem] = useState<SignInProblem | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  const [other, setOther] = useState<OtherAccountSession | null>(null);
+
+  // The review and the move.
+  const [shares, setShares] = useState<CarAccessEntry[] | null>(null);
+  const [sharesFailed, setSharesFailed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [failure, setFailure] = useState<MoveFailure | null>(null);
+  const [moved, setMoved] = useState<CarMove | null>(null);
+  const running = useRef(false);
+  const closeConfirm = useCallback(() => setConfirming(false), []);
+
+  const endedBody = failure ? ENDED[failure.kind] : undefined;
+  const view = moved ? 'done' : endedBody ? 'ended' : other ? 'review' : 'sign_in';
+  const root = useStepFocus(view);
+
+  const backToSignIn = (why: SignInProblem | 'signed_out') => {
+    setOther(null);
+    setShares(null);
+    setSent(null);
+    setDigits(emptyCode());
+    setFailure(null);
+    setSignedOut(why === 'signed_out');
+    setProblem(why === 'signed_out' ? null : why);
+  };
+
+  const address = email.trim();
+  const emailReady = /^[^\s@]+@[^\s@]+$/.test(address);
+
+  const send = async () => {
+    if (!emailReady || running.current) return;
+    running.current = true;
+    setSending(true);
+    setProblem(null);
+    setSignedOut(false);
+    try {
+      const { codeId, encryptionTarget } = await requestOtherAccountCode(address);
+      setSent({ otpId: codeId, encryptionTarget });
+      setDigits(emptyCode());
+    } catch (error) {
+      captureException(error);
+      setProblem('send');
+    } finally {
+      running.current = false;
+      setSending(false);
+    }
+  };
+
+  const signIn = async () => {
+    const otpCode = digits.join('');
+    if (!sent || otpCode.length !== CODE_LENGTH || running.current) return;
+    running.current = true;
+    setSigningIn(true);
+    setProblem(null);
+    try {
+      if (!(await ready())) return;
+      const session = await signInToOtherAccount(address, { ...sent, otpCode });
+      // Never the account the person is signed in to (the SDK refuses it too).
+      if (await isSignedInAccount(user, session)) {
+        backToSignIn('same_account');
+        return;
+      }
+      setOther(session);
+    } catch (error) {
+      const why = signInProblem(error);
+      // A wrong code is the person's doing; anything else Sentry hears of.
+      if (why === 'failed') captureException(error);
+      setProblem(why);
+    } finally {
+      running.current = false;
+      setSigningIn(false);
+    }
+  };
+
+  // The person's own shares of the car, which the move makes again from the other account.
+  const loadShares = async () => {
+    setSharesFailed(false);
+    try {
+      if (!(await ready())) return;
+      setShares(
+        (await carAccess(user, car)).filter(
+          (entry) => entry.revocable && entry.refused === undefined,
+        ),
+      );
+    } catch (error) {
+      captureException(error);
+      setSharesFailed(true);
+    }
+  };
+
+  useEffect(() => {
+    if (other) void loadShares();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [other]);
+
+  const run = async () => {
+    if (!other || running.current) return;
+    running.current = true;
+    setConfirming(false);
+    setMoving(true);
+    setBusy(true);
+    setFailure(null);
+    try {
+      if (!(await ready())) return;
+      setMoved(await moveCar(user, other, car));
+    } catch (error) {
+      captureException(error);
+      const failed = moveFailure(error);
+      if (failed.kind === 'self') backToSignIn('same_account');
+      else if (failed.kind === 'signed_out') backToSignIn('signed_out');
+      else setFailure(failed);
+    } finally {
+      running.current = false;
+      setMoving(false);
+      setBusy(false);
+    }
+  };
+
+  const doneBar = (
+    <ActionBar>
+      <Button onClick={onDone}>{t('cars.done')}</Button>
+    </ActionBar>
+  );
+  const header = (
+    <ScreenHeader title={t('car_move.title', { vehicle })} subtitle={makeModelYear} />
+  );
+
+  let content: React.ReactNode;
+  if (moved) {
+    content = (
+      <Screen actions={doneBar}>
+        <DoneHeader title={t('car_move.done.title')}>
+          {t('car_move.done.body', { email: address })}
+        </DoneHeader>
+      </Screen>
+    );
+  } else if (endedBody) {
+    content = (
+      <Screen actions={doneBar}>
+        <DoneHeader
+          tone="neutral"
+          icon={<InformationCircleIcon className="size-[26px]" />}
+          title={t('car_move.ended.title')}
+        >
+          {t(endedBody)}
+        </DoneHeader>
+      </Screen>
+    );
+  } else if (!other) {
+    const shown = problem && SIGN_IN_PROBLEM[problem];
+    const codeComplete = digits.join('').length === CODE_LENGTH;
+    content = (
+      <Screen
+        actions={
+          <ActionBar>
+            <Button
+              variant="secondary"
+              onClick={onCancel}
+              disabled={sending || signingIn}
+            >
+              {t('common.cancel')}
+            </Button>
+            {sent ? (
+              <Button
+                onClick={() => void signIn()}
+                loading={signingIn}
+                loadingLabel={t('car_move.signing_in')}
+                disabled={!codeComplete}
+              >
+                {t('car_move.sign_in_action')}
+              </Button>
+            ) : (
+              <Button
+                onClick={() => void send()}
+                loading={sending}
+                loadingLabel={t('car_move.sending')}
+                disabled={!emailReady}
+              >
+                {t('car_move.send_code')}
+              </Button>
+            )}
+          </ActionBar>
+        }
+      >
+        {header}
+        {shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>}
+        {signedOut && <Notice role="status">{t('car_move.signed_out')}</Notice>}
+        <p className="text-body-sm text-muted">{t('car_move.sign_in')}</p>
+        <TextField
+          label={t('car_move.email')}
+          type="email"
+          autoComplete="off"
+          value={email}
+          onValueChange={(value) => {
+            setEmail(value);
+            // A code goes to one address: a new address needs a new code.
+            if (sent) {
+              setSent(null);
+              setDigits(emptyCode());
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !sent) void send();
+          }}
+          disabled={sending || signingIn}
+        />
+        {sent && (
+          <>
+            <p className="text-body-sm text-muted">
+              {t('car_move.code_sent', { email: address })}
+            </p>
+            <CodeBoxes
+              digits={digits}
+              onDigitsChange={(next) => {
+                if (hasNewDigit(digits, next)) setProblem(null);
+                setDigits(next);
+              }}
+              invalid={problem === 'code_invalid'}
+              onSubmit={() => void signIn()}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              onClick={() => void send()}
+              disabled={sending || signingIn}
+            >
+              {t('otp.resend')}
+            </Button>
+          </>
+        )}
+      </Screen>
+    );
+  } else {
+    const shown = failure && SHOWN[failure.kind];
+    const retry = !!shown;
+    const abilities = (entry: CarAccessEntry) =>
+      formatList(
+        entry.abilities.map((ability) => {
+          const key = abilityLabelKey(ability);
+          return key ? t(key) : ability;
+        }),
+      );
+    content = (
+      <Screen
+        actions={
+          <ActionBar>
+            <Button variant="secondary" onClick={onCancel} disabled={moving}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => (retry ? void run() : setConfirming(true))}
+              loading={moving}
+              loadingLabel={t('car_move.moving')}
+            >
+              {retry ? t('common.try_again') : t('car_move.move_action')}
+            </Button>
+          </ActionBar>
+        }
+      >
+        {header}
+        {shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>}
+        {failure?.kind === 'cancelled' && (
+          <Notice role="status">{t('car_move.cancelled')}</Notice>
+        )}
+        <div className="flex flex-col gap-0.5 rounded-card bg-card px-4 py-3.5">
+          <p className="text-label text-muted">{t('car_move.to')}</p>
+          <p className="text-body-sm font-medium text-ink wrap-anywhere">{address}</p>
+        </div>
+        <Notice>{t('car_move.no_data')}</Notice>
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-card-title text-ink">{t('car_move.shares_heading')}</h2>
+            <p className="text-body-sm text-muted">{t('car_move.shares_body')}</p>
+          </div>
+          {sharesFailed ? (
+            <div className="flex flex-col items-start gap-2">
+              <ErrorBox title={t('car_move.shares_error')}>
+                {t('share.load_error.body')}
+              </ErrorBox>
+              <Button variant="secondary" size="sm" onClick={() => void loadShares()}>
+                {t('common.try_again')}
+              </Button>
+            </div>
+          ) : shares === null ? (
+            <VehicleSkeleton rows={2} />
+          ) : shares.length === 0 ? (
+            <p className="text-body-sm text-muted">{t('car_move.shares_none')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {shares.map((entry) => (
+                <li
+                  key={entry.uri}
+                  className="flex min-w-0 flex-col gap-1 rounded-control bg-card px-3 py-2.5"
+                >
+                  <span className="text-body-sm font-medium text-ink wrap-anywhere">
+                    {entry.to}
+                  </span>
+                  <span className="text-label font-normal text-muted">
+                    {abilities(entry)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <Dialog
+          open={confirming}
+          onClose={closeConfirm}
+          role="alertdialog"
+          title={t('car_move.confirm.title', { vehicle, email: address })}
+          description={t('car_move.confirm.body')}
+        >
+          <div className="flex flex-col gap-2">
+            <Button fullWidth onClick={() => void run()}>
+              {t('car_move.move_action')}
+            </Button>
+            <Button variant="secondary" fullWidth onClick={closeConfirm} data-autofocus>
+              {t('car_move.confirm.keep')}
+            </Button>
+          </div>
+        </Dialog>
+      </Screen>
+    );
+  }
+
+  // Keyed by the step, so no control carries over to the next, and its heading
+  // takes the focus.
+  return (
+    <div key={view} ref={root} className="contents">
+      {content}
+    </div>
+  );
+};
+
+export default MoveCar;

@@ -58,12 +58,14 @@ const deletion = (
   car: string,
   mode: CarDeleteMode,
   priorErasRetained: number[] | null = [],
+  priorErasErased: number[] = [],
 ) => ({
   car,
   mode,
   cid: 'bafytomb',
   deletedAt: new Date('2026-12-09T12:00:00Z'),
   priorErasRetained,
+  priorErasErased,
 });
 const incomplete = (
   car: string,
@@ -78,6 +80,7 @@ const incomplete = (
       prevCid: 'bafyprev',
       signedTombstone: {} as PendingCarDeletion['signedTombstone'],
       priorErasRetained,
+      priorErasErased: [],
     },
     new Error('directory down'),
     code,
@@ -91,6 +94,7 @@ beforeEach(() => {
   vi.mocked(previewCarDelete).mockResolvedValue({
     state: 'active',
     priorErasRetained: [],
+    priorErasErased: [],
   });
 });
 
@@ -131,9 +135,9 @@ describe('choosing', () => {
     expect(screen.getByRole('radio', { name: HARD })).toHaveAccessibleDescription(
       'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
     );
-    expect(
-      screen.getByText(/Data from before you owned this vehicle isn’t affected/),
-    ).toBeInTheDocument();
+    // What it does to earlier data waits for the preview.
+    expect(screen.getByText(/Deleting can’t be undone/)).toBeInTheDocument();
+    expect(screen.queryByText(/Data from before you owned this vehicle/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute(
       'aria-disabled',
     );
@@ -264,12 +268,13 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [1, 3],
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
 
     expect(screen.getByText(PRIOR)).toHaveTextContent(
-      'Data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back) won’t be erased.',
+      'Data from your earlier ownership periods of this vehicle (from before you sold it and bought it back) won’t be erased.',
     );
     expect(screen.queryByText(UNKNOWN)).toBeNull();
   });
@@ -278,6 +283,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -297,6 +303,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(SOFT);
@@ -305,11 +312,65 @@ describe('earlier ownership periods (hard)', () => {
   });
 });
 
+describe('data from before the person’s ownership', () => {
+  const NOT_AFFECTED = 'Data from before you owned this vehicle isn’t affected.';
+  const ERASED =
+    'This also erases data from earlier periods of this vehicle: from before a key change on your account, or from a previous owner who let you delete it when they sold it.';
+
+  it('says it isn’t affected by a hard delete that reaches no earlier period', async () => {
+    renderFlow();
+    await choose(HARD);
+
+    expect(screen.getByText(NOT_AFFECTED)).toBeInTheDocument();
+    expect(screen.queryByText(ERASED)).toBeNull();
+  });
+
+  it('says it isn’t affected by a soft delete', async () => {
+    renderFlow();
+    await choose(SOFT);
+
+    expect(screen.getByText(NOT_AFFECTED)).toBeInTheDocument();
+  });
+
+  it('warns of the earlier periods a hard delete also erases, and never says it isn’t affected', async () => {
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state: 'active',
+      priorErasRetained: [],
+      priorErasErased: [0, 1],
+    });
+    vi.mocked(sdkDeleteCar).mockResolvedValue(deletion('x', 'hard', [], [0, 1]));
+    renderFlow();
+    await choose(HARD);
+
+    expect(screen.getByText(ERASED)).toBeInTheDocument();
+    expect(screen.queryByText(NOT_AFFECTED)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vehicle' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      `You chose “Delete everything”. This can’t be undone. ${ERASED}`,
+    );
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Delete vehicle',
+      }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle deleted' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(ERASED)).toBeInTheDocument();
+    expect(screen.queryByText(NOT_AFFECTED)).toBeNull();
+  });
+});
+
 describe('the preview', () => {
   it('offers to try again when the car could not be checked', async () => {
     vi.mocked(previewCarDelete)
       .mockRejectedValueOnce(new Error('org host down'))
-      .mockResolvedValueOnce({ state: 'active', priorErasRetained: [] });
+      .mockResolvedValueOnce({
+        state: 'active',
+        priorErasRetained: [],
+        priorErasErased: [],
+      });
     renderFlow();
 
     fireEvent.click(screen.getByRole('radio', { name: SOFT }));
@@ -328,7 +389,11 @@ describe('the preview', () => {
     ['deleted-soft', 'It was deleted with its history kept for apps you shared it with.'],
     ['deleted-hard', 'Everything from your ownership was deleted.'],
   ] as const)('says a %s car was already deleted, and how', async (state, how) => {
-    vi.mocked(previewCarDelete).mockResolvedValue({ state, priorErasRetained: [] });
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state,
+      priorErasRetained: [],
+      priorErasErased: [],
+    });
     const { onDone } = renderFlow();
 
     fireEvent.click(screen.getByRole('radio', { name: HARD }));
@@ -346,6 +411,7 @@ describe('the preview', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'sold',
       priorErasRetained: [],
+      priorErasErased: [],
     });
     renderFlow();
 
@@ -620,14 +686,15 @@ describe('focus', () => {
 
 describe('earlier ownership periods, announced', () => {
   const PRIOR =
-    'Data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back) won’t be erased.';
+    'Data from your earlier ownership periods of this vehicle (from before you sold it and bought it back) won’t be erased.';
   const UNKNOWN =
-    'We couldn’t check for data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back). Any there is won’t be erased.';
+    'We couldn’t check for data from your earlier ownership periods of this vehicle (from before you sold it and bought it back). Any there is won’t be erased.';
 
   it('as a status, and in the confirmation’s description', async () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [1],
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -643,6 +710,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -707,6 +775,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockImplementation(async (_, { mode }) => ({
       state: 'active',
       priorErasRetained: mode === 'hard' ? [1] : [],
+      priorErasErased: [],
     }));
     vi.mocked(sdkDeleteCar).mockResolvedValue(deletion('x', 'soft'));
     const { car } = renderFlow();
@@ -813,7 +882,11 @@ describe('setup errors', () => {
     renderFlow();
     vi.mocked(previewCarDelete)
       .mockRejectedValueOnce(new ClockSkewError(90_000_000))
-      .mockResolvedValueOnce({ state: 'active', priorErasRetained: [] });
+      .mockResolvedValueOnce({
+        state: 'active',
+        priorErasRetained: [],
+        priorErasErased: [],
+      });
 
     fireEvent.click(screen.getByRole('radio', { name: SOFT }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));

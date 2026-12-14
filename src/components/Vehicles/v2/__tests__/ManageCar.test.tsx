@@ -30,6 +30,23 @@ vi.mock('../DeleteCar', () => ({
   ),
 }));
 
+// The move and sale flows (MoveCar.test, SellCar.test), as how they end.
+const flowStub =
+  (name: string) =>
+  ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+    <div>
+      <p>stub: {name} flow</p>
+      <button type="button" onClick={onCancel}>
+        stub: cancel
+      </button>
+      <button type="button" onClick={onDone}>
+        stub: done
+      </button>
+    </div>
+  );
+vi.mock('../MoveCar', () => ({ MoveCar: flowStub('move') }));
+vi.mock('../SellCar', () => ({ SellCar: flowStub('sale') }));
+
 import { captureException } from '@sentry/react';
 import { carAccess, emailSessionForCars, revoke } from '../../../../services/v2/cars';
 import { ManageCar } from '../ManageCar';
@@ -322,4 +339,99 @@ describe('deleting the car', () => {
 
     expect(onDeleted).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('moving or selling the car', () => {
+  const MOVE = 'Move to another account of mine';
+  const SELL = 'Sell or transfer to someone else';
+
+  it('offers both beside Delete for an active car', async () => {
+    vi.mocked(carAccess).mockResolvedValue([]);
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: MOVE })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: SELL })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete vehicle' })).toBeInTheDocument();
+    expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+  });
+
+  it.each([
+    'deleted-soft',
+    'deleted-hard',
+    'moved',
+    'incoming',
+    'sold',
+    'unfinished',
+    undefined,
+  ] as const)('offers neither for a %s car', async (state) => {
+    vi.mocked(carAccess).mockResolvedValue([]);
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state={state}
+        onBack={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('No one else has access.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: MOVE })).toBeNull();
+    expect(screen.queryByRole('button', { name: SELL })).toBeNull();
+  });
+
+  it.each([
+    [MOVE, 'move'],
+    [SELL, 'sale'],
+  ])('“%s” opens the %s flow, and Cancel comes back to the car', async (action, flow) => {
+    vi.mocked(carAccess).mockResolvedValue([grant]);
+    const onDeleted = vi.fn();
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    );
+    await screen.findByText(APP);
+
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    expect(await screen.findByText(`stub: ${flow} flow`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'stub: cancel' }));
+
+    expect(await screen.findByText(APP)).toBeInTheDocument();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it.each([MOVE, SELL])(
+    'hands back once “%s” is done, for the list to be read again',
+    async (action) => {
+      vi.mocked(carAccess).mockResolvedValue([]);
+      const onDeleted = vi.fn();
+      render(
+        <ManageCar
+          user={USER}
+          car={CAR}
+          state="active"
+          onBack={vi.fn()}
+          onDeleted={onDeleted}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: action }));
+      fireEvent.click(await screen.findByRole('button', { name: 'stub: done' }));
+
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    },
+  );
 });

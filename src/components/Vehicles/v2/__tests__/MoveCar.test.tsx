@@ -1,0 +1,252 @@
+/* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
+/**
+ * The move flow over the real car move service (carMove.ts), with the SDK's
+ * move, the other account's sign-in and the cars contexts as stand-ins (the
+ * real error classes), so what reaches the SDK is what the screen asked for.
+ */
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+
+vi.mock('@dimo-network/transactions/accounts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dimo-network/transactions/accounts')>()),
+  moveCar: vi.fn(),
+  openRepository: vi.fn(),
+}));
+const FROM = vi.hoisted(() => ({ person: 'did:dimo:personpersonpersonperson' }));
+const TO = vi.hoisted(() => ({ person: 'did:dimo:otherotherotherotherot' }));
+vi.mock('../../../../services/v2/cars', () => ({
+  openContext: vi.fn(),
+  carsContextFor: vi.fn(),
+  carAccess: vi.fn(),
+  emailSessionForCars: vi.fn(),
+}));
+vi.mock('../../../../services/v2/otherAccount', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../services/v2/otherAccount')>()),
+  requestOtherAccountCode: vi.fn(),
+  signInOtherAccount: vi.fn(),
+}));
+const STEPS = vi.hoisted(() => ({ steps: true }));
+vi.mock('../../../../services/walletLoader', () => ({
+  signInStepsWithSigner: vi.fn(),
+}));
+vi.mock('../../../../services/v2/accountsV2', () => ({ forgetV2Session: vi.fn() }));
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+// useCarSession is the real one, over these.
+const mockValidateSession = vi.fn();
+vi.mock('../../../../context/AuthContext', () => ({
+  useAuthContext: () => ({ user: USER, validateSession: mockValidateSession }),
+}));
+const mockUi = { setUiState: vi.fn(), setBusy: vi.fn() };
+vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
+
+import {
+  DirectoryRejectedError,
+  moveCar as sdkMoveCar,
+  openRepository,
+  UsageError,
+} from '@dimo-network/transactions/accounts';
+
+import {
+  carAccess,
+  carsContextFor,
+  emailSessionForCars,
+  openContext,
+} from '../../../../services/v2/cars';
+import { V2CodeError } from '../../../../services/v2/codeSignIn';
+import {
+  type OtherAccountSession,
+  requestOtherAccountCode,
+  signInOtherAccount,
+} from '../../../../services/v2/otherAccount';
+import { signInStepsWithSigner } from '../../../../services/walletLoader';
+import { MoveCar } from '../MoveCar';
+
+const USER = { subOrganizationId: 'sub-jun' };
+const CAR = 'did:dimo:weekendcarweekendcarweek';
+const APP = 'did:dimo:appappappappappappappapp';
+const PARTNER = 'did:dimo:partnerpartnerpartnerpa';
+const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
+const EMAIL = 'other@example.com';
+
+const session = (person = TO.person) =>
+  ({ person, expiresAt: Date.now() + 900_000 }) as OtherAccountSession;
+const grant = {
+  to: APP,
+  from: FROM.person,
+  abilities: ['telemetry:read', 'location:precise'],
+  uri: `at://${FROM.person}/network.dimo.delegation/3kabc`,
+  revocable: true,
+};
+const redelegated = {
+  to: PARTNER,
+  from: APP,
+  abilities: ['telemetry:read'],
+  uri: `at://${APP}/network.dimo.delegation/3kdef`,
+  revocable: false,
+};
+
+beforeEach(() => {
+  mockValidateSession.mockResolvedValue(true);
+  vi.mocked(emailSessionForCars).mockResolvedValue(true);
+  vi.mocked(openContext).mockResolvedValue(FROM as never);
+  vi.mocked(carsContextFor).mockResolvedValue(TO as never);
+  vi.mocked(openRepository).mockResolvedValue({ dimoOrgKey: 'did:key:zorg' });
+  vi.mocked(signInStepsWithSigner).mockResolvedValue(STEPS as never);
+  vi.mocked(requestOtherAccountCode).mockResolvedValue({
+    codeId: 'code-1',
+    encryptionTarget: 'target',
+  });
+  vi.mocked(signInOtherAccount).mockResolvedValue(session());
+  vi.mocked(carAccess).mockResolvedValue([grant, redelegated]);
+  vi.mocked(sdkMoveCar).mockResolvedValue({ car: CAR, era: 1, reissued: 1, revoked: 1 });
+});
+
+const renderFlow = () => {
+  const handlers = { onCancel: vi.fn(), onDone: vi.fn() };
+  render(<MoveCar user={USER} car={CAR} details={WEEKEND} {...handlers} />);
+  return handlers;
+};
+
+/** The other account's email, its code, then Sign in. */
+const signIn = async () => {
+  fireEvent.change(screen.getByLabelText('Email of your other account'), {
+    target: { value: EMAIL },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+  const first = await screen.findByRole('textbox', { name: 'Digit 1 of 6' });
+  fireEvent.change(first, { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+};
+
+const confirm = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Move vehicle' }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Move vehicle' }),
+  );
+};
+
+it('signs in to the other account, reviews the shares that carry over, confirms, then moves', async () => {
+  const { onDone } = renderFlow();
+
+  // 1. The other account.
+  expect(screen.getByRole('heading', { name: 'Move Weekend car' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Move vehicle' })).toBeNull();
+  await signIn();
+
+  // 2. The review: where it goes, the person's own shares, and no data moves.
+  expect(await screen.findByText('No data moves.', { exact: false })).toBeInTheDocument();
+  expect(requestOtherAccountCode).toHaveBeenCalledWith(EMAIL);
+  expect(signInOtherAccount).toHaveBeenCalledWith(
+    EMAIL,
+    { otpId: 'code-1', otpCode: '123456', encryptionTarget: 'target' },
+    STEPS,
+  );
+  expect(screen.getByText(EMAIL)).toBeInTheDocument();
+  const shares = await screen.findByRole('list');
+  expect(within(shares).getByText(APP)).toBeInTheDocument();
+  expect(
+    within(shares).getByText('Vehicle data and Precise location'),
+  ).toBeInTheDocument();
+  // A grant made below the person's (an app sharing on) isn't theirs to carry.
+  expect(within(shares).queryByText(PARTNER)).toBeNull();
+  expect(sdkMoveCar).not.toHaveBeenCalled();
+
+  // 3. The confirmation, naming the car and the account.
+  fireEvent.click(screen.getByRole('button', { name: 'Move vehicle' }));
+  const dialog = screen.getByRole('alertdialog', {
+    name: `Move Weekend car to ${EMAIL}?`,
+  });
+  expect(within(dialog).getByRole('button', { name: 'Keep it here' })).toHaveFocus();
+  expect(sdkMoveCar).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move vehicle' }));
+
+  // 4. Done.
+  expect(
+    await screen.findByRole('heading', { name: 'Vehicle moved' }),
+  ).toBeInTheDocument();
+  expect(sdkMoveCar).toHaveBeenCalledWith(FROM, TO, CAR);
+  expect(sdkMoveCar).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onDone).toHaveBeenCalled();
+});
+
+it('refuses the account the person is signed in to, and stays on the sign-in', async () => {
+  vi.mocked(signInOtherAccount).mockResolvedValue(session(FROM.person));
+  renderFlow();
+
+  await signIn();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'That’s the account you’re signed in to',
+  );
+  expect(screen.queryByText('No data moves.', { exact: false })).toBeNull();
+  expect(screen.getByLabelText('Email of your other account')).toBeInTheDocument();
+  expect(sdkMoveCar).not.toHaveBeenCalled();
+});
+
+it('says a wrong code was wrong', async () => {
+  vi.mocked(signInOtherAccount).mockRejectedValue(new V2CodeError('invalid', 'wrong'));
+  renderFlow();
+
+  await signIn();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('That code didn’t work');
+  expect(screen.queryByText('No data moves.', { exact: false })).toBeNull();
+});
+
+it('shows a refused move and doesn’t say it moved', async () => {
+  vi.mocked(sdkMoveCar).mockRejectedValue(new DirectoryRejectedError('stale', 400));
+  renderFlow();
+  await signIn();
+  await screen.findByText('No data moves.', { exact: false });
+
+  confirm();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('The move didn’t apply');
+  expect(screen.queryByRole('heading', { name: 'Vehicle moved' })).toBeNull();
+  // Try again moves again (moveCar finishes what it started).
+  vi.mocked(sdkMoveCar).mockResolvedValue({ car: CAR, era: 1, reissued: 0, revoked: 0 });
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Vehicle moved' }),
+  ).toBeInTheDocument();
+  expect(sdkMoveCar).toHaveBeenCalledTimes(2);
+});
+
+it('ends the flow for a car that isn’t the person’s any more', async () => {
+  vi.mocked(sdkMoveCar).mockRejectedValue(new UsageError('car_not_controlled', 'sold'));
+  const { onDone } = renderFlow();
+  await signIn();
+  await screen.findByText('No data moves.', { exact: false });
+
+  confirm();
+
+  expect(
+    await screen.findByRole('heading', { name: 'This vehicle can’t be moved here' }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onDone).toHaveBeenCalled();
+});
+
+it('checks the session first, and moves nothing once the person is sent to sign in', async () => {
+  renderFlow();
+  await signIn();
+  await screen.findByText('No data moves.', { exact: false });
+  mockValidateSession.mockResolvedValue(null);
+
+  confirm();
+
+  await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(3));
+  await act(async () => {});
+  expect(sdkMoveCar).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('cancels from the sign-in without a call', () => {
+  const { onCancel } = renderFlow();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(onCancel).toHaveBeenCalled();
+  expect(requestOtherAccountCode).not.toHaveBeenCalled();
+});

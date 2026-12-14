@@ -1,4 +1,5 @@
-import en from '../locales/en';
+import enFirst from '../locales/en';
+import enCars from '../locales/enCars';
 import es from '../locales/es';
 import ja from '../locales/ja';
 import zhHans from '../locales/zh-Hans';
@@ -6,6 +7,8 @@ import zhHant from '../locales/zh-Hant';
 import { formatDate, formatList } from '../format';
 import { normalizeLanguage, resolveLanguage, storeLanguage } from '../language';
 
+// English: the first screen's copy and the car changes' (loaded with their screens).
+const en = { ...enFirst, ...enCars };
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 const baseKeys = (table: Record<string, string>) =>
   Array.from(new Set(Object.keys(table).map((k) => k.replace(PLURAL, '')))).sort();
@@ -25,6 +28,10 @@ const TRANSLATIONS = [
 ] as const;
 
 describe('locales', () => {
+  it('keeps the car changes’ English apart from the first screen’s', () => {
+    expect(Object.keys(enCars).filter((key) => key in enFirst)).toEqual([]);
+  });
+
   it.each(TRANSLATIONS)('%s has a string for every English key', (_, table) => {
     expect(baseKeys(table)).toEqual(baseKeys(en));
   });

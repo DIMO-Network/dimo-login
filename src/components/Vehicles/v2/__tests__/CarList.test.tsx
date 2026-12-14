@@ -138,6 +138,8 @@ it.each([
   ['deleted-soft', 'Deleted, history kept'],
   ['deleted-hard', 'Deleted'],
   ['sold', 'Sold'],
+  ['moved', 'Moved'],
+  ['incoming', 'Incoming'],
 ] as const)('labels a %s car “%s”', (state, label) => {
   const CAR = 'did:dimo:ffffffffffffffffffffffff';
   renderList({
@@ -169,7 +171,9 @@ describe('in every language', () => {
     ['zh-Hans', zhHans],
     ['zh-Hant', zhHant],
   ] as const)('labels each state in %s', async (language, table) => {
-    const [SOFT, HARD, SOLD] = ['c', 'd', 'e'].map((c) => `did:dimo:${c.repeat(24)}`);
+    const [SOFT, HARD, SOLD, MOVED, INCOMING] = ['c', 'd', 'e', 'f', 'g'].map(
+      (c) => `did:dimo:${c.repeat(24)}`,
+    );
     await act(async () => {
       await changeLanguage(language);
     });
@@ -178,6 +182,8 @@ describe('in every language', () => {
         { did: SOFT, finished: true, state: 'deleted-soft' },
         { did: HARD, finished: true, state: 'deleted-hard' },
         { did: SOLD, finished: true, state: 'sold' },
+        { did: MOVED, finished: true, state: 'moved' },
+        { did: INCOMING, finished: true, state: 'incoming' },
         { did: OPEN, finished: false, state: 'unfinished' },
       ],
     });
@@ -186,12 +192,27 @@ describe('in every language', () => {
       [SOFT, 'cars.deleted_soft'],
       [HARD, 'cars.deleted_hard'],
       [SOLD, 'cars.sold'],
+      [MOVED, 'cars.moved'],
+      [INCOMING, 'cars.incoming'],
       [OPEN, 'cars.unfinished'],
     ] as const) {
       expect(table[key]).not.toBe(en[key]);
       expect(within(row(did)).getByText(table[key])).toBeInTheDocument();
     }
   });
+});
+
+it('offers to receive a vehicle when asked to', () => {
+  const onReceive = vi.fn();
+  renderList({ onReceive });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Receive a vehicle' }));
+  expect(onReceive).toHaveBeenCalled();
+});
+
+it('offers no Receive without a handler', () => {
+  renderList();
+  expect(screen.queryByRole('button', { name: 'Receive a vehicle' })).toBeNull();
 });
 
 it('checks the session first, and finishes nothing once the person is sent to sign in', async () => {

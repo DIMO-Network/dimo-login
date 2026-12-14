@@ -55,13 +55,18 @@ import { useCarSession } from './useCarSession';
 const AddCarDetails = lazyScreen(() =>
   import('./AddCarDetails').then((m) => ({ default: m.AddCarDetails })),
 );
+// Receiving a car (a sale or transfer to the person) loads only when opened.
+const ReceiveCar = lazyScreen(() =>
+  import('./ReceiveCar').then((m) => ({ default: m.ReceiveCar })),
+);
 
 /**
  * A share request from an app DID (design 4.6): the
  * grantee (`grantee`, else the app itself), what it may read (`abilities`,
  * else the v1 `permissions` mapped), until when, and the person's cars to
  * choose, by name while car details are configured (carDetails.ts: Add a
- * vehicle then asks for the make, model, VIN and name). Each chosen car gets a delegation on the org host, ending at the
+ * vehicle then asks for the make, model, VIN and name), and Receive a vehicle
+ * (ReceiveCar: one someone sells or transfers to the person). Each chosen car gets a delegation on the org host, ending at the
  * request's expirationDate when it names one, and limited to the app when the
  * grantee is another DID; then the app hears which cars and their grants, and
  * the login returns to it as a v1 share does. Cancel after a share that
@@ -130,6 +135,7 @@ export const ShareRequest: React.FC = () => {
   const detailsOn = carDetailsEnabled();
   const { details, refresh: refreshDetails, remember } = useCarDetails(person);
   const [adding, setAdding] = useState(false);
+  const [receiving, setReceiving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [managing, setManaging] = useState<string | null>(null);
@@ -201,6 +207,27 @@ export const ShareRequest: React.FC = () => {
           void load();
         }}
       />
+    );
+  }
+
+  if (receiving) {
+    return (
+      <Suspense
+        fallback={
+          <Screen>
+            <VehicleSkeleton />
+          </Screen>
+        }
+      >
+        <ReceiveCar
+          user={person}
+          onCancel={() => setReceiving(false)}
+          onDone={() => {
+            setReceiving(false);
+            void load();
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -478,6 +505,7 @@ export const ShareRequest: React.FC = () => {
               onToggle={toggle}
               onManage={setManaging}
               onChanged={() => void load()}
+              onReceive={() => setReceiving(true)}
               disabled={sharing}
             />
             <AddCar

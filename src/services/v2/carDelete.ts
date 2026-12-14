@@ -5,8 +5,13 @@
  * deleteCar: soft ends live access and keeps the car's history up to the
  * deletion for the apps it was shared with; hard refuses everyone, the person
  * included, everything from the person's ownership (the final era), and its
- * stored data is erased. Both are final, and soft can't become hard later. An
- * earlier owner's eras aren't touched. Loaded with the delete screen only.
+ * stored data is erased. Both are final, and soft can't become hard later.
+ * Hard also reaches back across the person's own earlier eras (a revoke_since)
+ * and across a sale whose seller let the new owner delete their data, and
+ * stops at an era a protected sale or the genesis opened: the preview and the
+ * result list those eras (priorErasErased), which may be an earlier owner's,
+ * and the person's own earlier eras it doesn't reach (priorErasRetained).
+ * Loaded with the delete screen only.
  *
  * The tombstone's time follows dauth's clock already: the context's `now` is
  * the device clock plus the v2 session's clockOffsetMs (cars.ts), and deleteCar
@@ -49,15 +54,24 @@ const pendingKey = (user: V2User, car: string) => `${user.subOrganizationId} ${c
 
 /**
  * A deletion of `car` signed here but not confirmed, if any (resumeDelete
- * finishes it): its mode, and what it found of the person's earlier ownership
- * periods, for the screen that offers to finish it. Never the signed tombstone.
+ * finishes it): its mode, and what it found of earlier eras (the ones it also
+ * erases, and the person's own it keeps), for the screen that offers to finish
+ * it. Never the signed tombstone.
  */
 export const pendingDelete = (
   user: V2User,
   car: string,
-): Pick<PendingCarDeletion, 'mode' | 'priorErasRetained'> | undefined => {
+):
+  | Pick<PendingCarDeletion, 'mode' | 'priorErasRetained' | 'priorErasErased'>
+  | undefined => {
   const kept = pending.get(pendingKey(user, car));
-  return kept && { mode: kept.mode, priorErasRetained: kept.priorErasRetained };
+  return (
+    kept && {
+      mode: kept.mode,
+      priorErasRetained: kept.priorErasRetained,
+      priorErasErased: kept.priorErasErased,
+    }
+  );
 };
 
 /** Runs a car call; a time refused forgets the v2 session, so the next try measures the clock again. */
@@ -99,8 +113,9 @@ const settle = async (
 
 /**
  * What deleting `car` in `mode` would do, read-only: the car's state (only
- * `active` can be deleted) and, for hard, the person's earlier eras of it that
- * keep their history (null when that couldn't be checked).
+ * `active` can be deleted) and, for hard, the earlier eras it also erases and
+ * the person's earlier eras of it that keep their history (null when that
+ * couldn't be checked).
  */
 export const previewDelete = async (
   user: V2User,
@@ -190,8 +205,9 @@ export const deleteFailure = (error: unknown): DeleteFailure => {
 
 /**
  * A preview whose car can't be deleted, as the failure deleteCar would meet:
- * deleted already (in the mode its state says), sold, or unknown to the
- * directory (`failed`: the preview can be read again). Null for an active car.
+ * deleted already (in the mode its state says), sold, moved to another of the
+ * person's accounts or not theirs yet (incoming), or unknown to the directory
+ * (`failed`: the preview can be read again). Null for an active car.
  */
 export const previewFailure = ({ state }: CarDeletePreview): DeleteFailure | null => {
   switch (state) {
@@ -202,6 +218,8 @@ export const previewFailure = ({ state }: CarDeletePreview): DeleteFailure | nul
     case 'deleted-hard':
       return { kind: 'already', mode: 'hard' };
     case 'sold':
+    case 'moved':
+    case 'incoming':
       return { kind: 'not_controlled' };
     default:
       return { kind: 'failed' };

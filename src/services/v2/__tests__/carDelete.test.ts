@@ -45,6 +45,7 @@ const pendingFor = (
   car: string,
   mode: 'soft' | 'hard' = 'hard',
   priorErasRetained: number[] | null = [],
+  priorErasErased: number[] = [],
 ): PendingCarDeletion => ({
   car,
   mode,
@@ -53,6 +54,7 @@ const pendingFor = (
     type: 'plc_tombstone',
   } as unknown as PendingCarDeletion['signedTombstone'],
   priorErasRetained,
+  priorErasErased,
 });
 const deletion = (car: string, mode: 'soft' | 'hard' = 'hard') => ({
   car,
@@ -60,6 +62,7 @@ const deletion = (car: string, mode: 'soft' | 'hard' = 'hard') => ({
   cid: 'bafytomb',
   deletedAt: new Date('2026-12-09T12:00:00Z'),
   priorErasRetained: [],
+  priorErasErased: [],
 });
 const incomplete = (
   car: string,
@@ -83,11 +86,13 @@ describe('previewDelete', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [2],
+      priorErasErased: [0],
     });
 
     expect(await previewDelete(USER, car, 'hard')).toEqual({
       state: 'active',
       priorErasRetained: [2],
+      priorErasErased: [0],
     });
     expect(openContext).toHaveBeenCalledWith(USER);
     expect(previewCarDelete).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
@@ -167,11 +172,18 @@ describe('deleteCar', () => {
   it('tells what the kept deletion found of earlier ownership periods, for the resume screen', async () => {
     const car = nextCar();
     vi.mocked(sdkDeleteCar).mockRejectedValue(
-      new CarDeleteIncompleteError(pendingFor(car, 'hard', [1, 2]), new Error('5xx')),
+      new CarDeleteIncompleteError(
+        pendingFor(car, 'hard', [1, 2], [0]),
+        new Error('5xx'),
+      ),
     );
     await expect(deleteCar(USER, car, 'hard')).rejects.toThrow();
 
-    expect(pendingDelete(USER, car)).toEqual({ mode: 'hard', priorErasRetained: [1, 2] });
+    expect(pendingDelete(USER, car)).toEqual({
+      mode: 'hard',
+      priorErasRetained: [1, 2],
+      priorErasErased: [0],
+    });
   });
 
   it('resumes nothing when nothing is kept', async () => {
@@ -255,8 +267,12 @@ describe('previewFailure', () => {
     ['deleted-soft', { kind: 'already', mode: 'soft' }],
     ['deleted-hard', { kind: 'already', mode: 'hard' }],
     ['sold', { kind: 'not_controlled' }],
+    ['moved', { kind: 'not_controlled' }],
+    ['incoming', { kind: 'not_controlled' }],
     ['unfinished', { kind: 'failed' }],
   ] as const)('reads a %s car', (state, failure) => {
-    expect(previewFailure({ state, priorErasRetained: [] })).toEqual(failure);
+    expect(previewFailure({ state, priorErasRetained: [], priorErasErased: [] })).toEqual(
+      failure,
+    );
   });
 });

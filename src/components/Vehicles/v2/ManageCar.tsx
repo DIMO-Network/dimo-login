@@ -15,15 +15,24 @@ import type { V2User } from '../../../services/v2/accountsV2';
 import { abilityLabelKey } from '../../../utils/v2Abilities';
 import { ActionBar, Button, ErrorBox, Screen, ScreenHeader } from '../../ui';
 import { VehicleSkeleton } from '../VehicleList';
+import './carCopy';
 import { carName, useMakeModelYear } from './CarList';
 import { useCarSession } from './useCarSession';
 import { useStepFocus } from './useStepFocus';
 
-// The delete flow and the SDK calls only it makes load when it's opened, and
-// are preloaded while an active car is managed.
+// The delete, move and sale flows and the SDK calls only they make load when
+// one is opened, and are preloaded while an active car is managed.
 const DeleteCar = lazyScreen(() =>
   import('./DeleteCar').then((m) => ({ default: m.DeleteCar })),
 );
+const MoveCar = lazyScreen(() =>
+  import('./MoveCar').then((m) => ({ default: m.MoveCar })),
+);
+const SellCar = lazyScreen(() =>
+  import('./SellCar').then((m) => ({ default: m.SellCar })),
+);
+const FLOWS = { delete: DeleteCar, move: MoveCar, sell: SellCar } as const;
+type Flow = keyof typeof FLOWS;
 
 /**
  * Manage a car (v2), titled by its name (its short DID without details): who
@@ -32,8 +41,10 @@ const DeleteCar = lazyScreen(() =>
  * are listed without Stop sharing. A grant the host marks `refused` gives
  * nothing now (one past its end, say), so it isn't listed. The list is read
  * again after every revoke, one that failed included: it may have ended the
- * grant all the same. An active car (listCars' `state`) can be deleted
- * (DeleteCar); `onDeleted` once that changed the car, for the list to be read
+ * grant all the same. An active car (listCars' `state`) can be moved to
+ * another account of the person's (MoveCar), sold or transferred to someone
+ * else (SellCar), or deleted (DeleteCar), each flow shown in place;
+ * `onDeleted` once one changed the car (or may have), for the list to be read
  * again.
  */
 export const ManageCar = ({
@@ -47,9 +58,10 @@ export const ManageCar = ({
   user: V2User;
   car: string;
   details?: CarDetails;
-  /** The car's state as listed: only an active car offers Delete. */
+  /** The car's state as listed: only an active car offers Move, Sell and Delete. */
   state?: CarState;
   onBack: () => void;
+  /** The car was deleted, moved or sold, or may have been: back to the list, read again. */
   onDeleted?: () => void;
 }) => {
   const t = useT();
@@ -59,14 +71,15 @@ export const ManageCar = ({
   const [loadFailed, setLoadFailed] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [revokeFailed, setRevokeFailed] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const deletable = state === 'active' && !!onDeleted;
-  // Back from the delete flow, the car's heading takes the focus again.
-  const root = useStepFocus(deleting, { onMount: false });
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const changeable = state === 'active' && !!onDeleted;
+  // Back from a flow, the car's heading takes the focus again.
+  const root = useStepFocus(flow, { onMount: false });
 
   useEffect(() => {
-    if (deletable) DeleteCar.preload().catch(() => undefined);
-  }, [deletable]);
+    if (!changeable) return;
+    for (const lazy of Object.values(FLOWS)) lazy.preload().catch(() => undefined);
+  }, [changeable]);
 
   const load = async () => {
     setLoadFailed(false);
@@ -110,7 +123,8 @@ export const ManageCar = ({
       }),
     );
 
-  if (deleting && onDeleted) {
+  if (flow && onDeleted) {
+    const FlowScreen = FLOWS[flow];
     return (
       <div ref={root} className="contents">
         <Suspense
@@ -120,11 +134,11 @@ export const ManageCar = ({
             </Screen>
           }
         >
-          <DeleteCar
+          <FlowScreen
             user={user}
             car={car}
             details={details}
-            onCancel={() => setDeleting(false)}
+            onCancel={() => setFlow(null)}
             onDone={onDeleted}
           />
         </Suspense>
@@ -137,10 +151,10 @@ export const ManageCar = ({
       <Screen
         actions={
           <ActionBar>
-            {deletable && (
+            {changeable && (
               <Button
                 variant="destructive-ghost"
-                onClick={() => setDeleting(true)}
+                onClick={() => setFlow('delete')}
                 disabled={!!revoking}
               >
                 {t('car_delete.action')}
@@ -164,6 +178,28 @@ export const ManageCar = ({
 
         {revokeFailed && (
           <ErrorBox title={t('manage.error.title')}>{t('manage.error.body')}</ErrorBox>
+        )}
+
+        {/* Changing hands, beside Delete: to another account of theirs, or a sale. */}
+        {changeable && (
+          <div className="flex flex-col gap-1.5">
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={() => setFlow('move')}
+              disabled={!!revoking}
+            >
+              {t('car_move.action')}
+            </Button>
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={() => setFlow('sell')}
+              disabled={!!revoking}
+            >
+              {t('car_sell.action')}
+            </Button>
+          </div>
         )}
 
         <section className="flex flex-col gap-3">

@@ -29,6 +29,15 @@ export const ABILITY_OF_PERMISSION: Partial<Record<PermissionKey, ReadAbility>> 
 const isReadAbility = (value: string): value is ReadAbility =>
   (READ_ABILITIES as readonly string[]).includes(value);
 
+/**
+ * Only a sale grants `summary:read` (sellCar, to the buyer): a share request
+ * naming it is refused, so no app is ever offered it here.
+ */
+const SALE_ONLY: readonly ReadAbility[] = ['summary:read'];
+
+const isRequestable = (value: string): value is ReadAbility =>
+  isReadAbility(value) && !SALE_ONLY.includes(value);
+
 /** How each read ability is named on screen: the v1 label where one fits. */
 const ABILITY_LABEL: Record<ReadAbility, TranslationKey> = {
   'telemetry:read': 'permission.GetNonLocationHistory.label',
@@ -37,6 +46,8 @@ const ABILITY_LABEL: Record<ReadAbility, TranslationKey> = {
   'events:read': 'cars.ability.events',
   'documents:read': 'document.vehicle',
   'raw:read': 'permission.GetRawData.label',
+  // Listed under a car the buyer of which holds it; never offered on a request.
+  'summary:read': 'cars.ability.summary',
 };
 
 /** The label key of a read ability; anything else (granted elsewhere) is shown as sent. */
@@ -53,8 +64,8 @@ const inOrder = (abilities: ReadAbility[]): ReadAbility[] =>
  * The abilities a share request names: `abilities` (comma-separated) when it
  * names any, else the v1 `permissions` bits mapped by ABILITY_OF_PERMISSION.
  * The first ability or permission that can't be granted is refused by name
- * (an ability as sent, a permission by its key); a request for nothing is
- * refused with an empty name.
+ * (an ability as sent, `summary:read` included, which only a sale grants; a
+ * permission by its key); a request for nothing is refused with an empty name.
  */
 export const abilitiesFromRequest = (params: {
   abilities?: string;
@@ -65,7 +76,7 @@ export const abilitiesFromRequest = (params: {
     .map((ability) => ability.trim())
     .filter(Boolean);
   if (named.length) {
-    const refused = named.find((ability) => !isReadAbility(ability));
+    const refused = named.find((ability) => !isRequestable(ability));
     return refused !== undefined
       ? { refused }
       : { abilities: inOrder(named as ReadAbility[]) };

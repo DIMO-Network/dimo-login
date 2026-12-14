@@ -1,6 +1,8 @@
 import type en from './locales/en';
+import type enCars from './locales/enCars';
 
-type EnglishKey = keyof typeof en;
+// English copy is en's, plus the car changes' (enCars, loaded with their screens).
+type EnglishKey = keyof typeof en | keyof typeof enCars;
 type PluralSuffix = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other';
 
 /** A key as code uses it: plural keys are named without their suffix. */

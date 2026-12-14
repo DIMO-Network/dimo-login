@@ -367,6 +367,7 @@ const ja: LocaleResources = {
   'cars.abilities': '読み取れる情報',
   'cars.ability.location_precise': '正確な位置',
   'cars.ability.events': '車両イベント',
+  'cars.ability.summary': '車両の概要',
   'cars.unfinished': '未完了',
   'cars.finish': '完了する',
   'cars.finish_label': '{{vehicle}}を完了する',
@@ -390,6 +391,8 @@ const ja: LocaleResources = {
   'cars.deleted_soft': '削除済み（履歴は保持）',
   'cars.deleted_hard': '削除済み',
   'cars.sold': '売却済み',
+  'cars.moved': '移動済み',
+  'cars.incoming': '受け取り待ち',
   // Deleting a car on the org host
   'car_delete.action': '車両を削除',
   'car_delete.title': '{{vehicle}}を削除',
@@ -401,11 +404,14 @@ const ja: LocaleResources = {
   'car_delete.hard.body':
     'あなたが所有していた期間のこの車両のデータに、すべてのアプリとあなた自身がアクセスできなくなり、保存されたデータは消去されます。',
   'car_delete.note':
-    'あなたが所有する前のデータには影響しません。削除は元に戻せません。また、履歴を残して削除した後で、すべて削除に変更することはできません。',
+    '削除は元に戻せません。また、履歴を残して削除した後で、すべて削除に変更することはできません。',
+  'car_delete.before_you': 'あなたが所有する前のデータには影響しません。',
+  'car_delete.prior_eras_erased':
+    'この車両の以前の期間のデータも消去されます。あなたのアカウントでキーを変更する前のデータや、売却時に削除を許可した以前の所有者のデータです。',
   'car_delete.prior_eras':
-    'この車両の以前の所有期間（キーの変更前や、買い戻す前など）のデータは消去されません。',
+    'この車両の以前の所有期間（売却して買い戻す前）のデータは消去されません。',
   'car_delete.prior_eras_unknown':
-    'この車両の以前の所有期間（キーの変更前や、買い戻す前など）のデータがあるかどうかを確認できませんでした。ある場合、そのデータは消去されません。',
+    'この車両の以前の所有期間（売却して買い戻す前）のデータがあるかどうかを確認できませんでした。ある場合、そのデータは消去されません。',
   'car_delete.checking': '確認しています…',
   'car_delete.check_error': 'この車両を確認できませんでした',
   'car_delete.confirm.title': '{{vehicle}}を削除しますか？',
@@ -443,6 +449,149 @@ const ja: LocaleResources = {
   'car_delete.unknown.title': 'この車両があなたのアカウントに見つかりませんでした',
   'car_delete.unknown.body': '何も削除されていません。',
   'car_delete.cancelled': 'キャンセルしました。何も削除されていません。',
+  // Shared by the car change screens
+  'cars.active': '有効',
+  'cars.receive': '車両を受け取る',
+  'cars.done': '完了',
+  'cars.copy_code': 'コードをコピー',
+  'cars.copied': 'コピーしました',
+  'cars.ended.not_controlled':
+    'この車両はすでにあなたのものではありません。売却、移動、または譲渡されています。',
+  'cars.ended.deleted': '削除されています。',
+  'cars.ended.custody_missing':
+    'この車両のキーがあなたのアカウントにありません。売却されたか、キーが別のアカウントに移された可能性があります。',
+  'cars.ended.unknown': 'あなたのアカウントにありません。',
+  // Moving a car to another account of the person's
+  'car_move.action': '自分の別のアカウントに移動',
+  'car_move.title': '{{vehicle}}を移動',
+  'car_move.sign_in':
+    '移動先のアカウントにサインインしてください。ここでのサインインはそのまま続きます。',
+  'car_move.email': '別のアカウントのメールアドレス',
+  'car_move.send_code': 'コードを送信',
+  'car_move.sending': '送信しています…',
+  'car_move.code_sent': '{{email}}に6桁のコードを送信しました。',
+  'car_move.sign_in_action': 'サインイン',
+  'car_move.signing_in': 'サインインしています…',
+  'car_move.same_account.title': 'それは現在サインインしているアカウントです',
+  'car_move.same_account.body':
+    '車両を移動するには、別のアカウントにサインインしてください。',
+  'car_move.sign_in_error.title': 'そのアカウントにサインインできませんでした',
+  'car_move.code_invalid':
+    'このコードは使用できませんでした。確認するか、新しいコードを送信してください。',
+  'car_move.no_account': 'このメールアドレスを使用しているアカウントはありません。',
+  'car_move.unavailable': 'そのアカウントはまだここで車両を受け取れません。',
+  'car_move.send_error':
+    'コードを送信できませんでした。接続を確認して、もう一度お試しください。',
+  'car_move.signed_out':
+    '別のアカウントへのサインインが終了しました。もう一度サインインしてください。',
+  'car_move.to': '移動先',
+  'car_move.no_data':
+    'データは移動しません。車両とその履歴はすべて、別のアカウントから引き続き読み取れます。',
+  'car_move.shares_heading': '引き継がれる共有',
+  'car_move.shares_body':
+    'それぞれ別のアカウントから改めて共有されるため、アプリのアクセスは維持されます。',
+  'car_move.shares_none': 'この車両は誰とも共有されていません。',
+  'car_move.shares_error': '共有を読み込めませんでした',
+  'car_move.move_action': '車両を移動',
+  'car_move.confirm.title': '{{vehicle}}を{{email}}に移動しますか？',
+  'car_move.confirm.body':
+    'このアカウントから車両がなくなります。アプリのアクセスは維持されます。',
+  'car_move.confirm.keep': 'このままにする',
+  'car_move.moving': '移動しています…',
+  'car_move.done.title': '車両を移動しました',
+  'car_move.done.body': '履歴もすべて含めて、{{email}}に移動しました。',
+  'car_move.ended.title': 'この車両はここでは移動できません',
+  'car_move.refused.title': '移動は適用されませんでした',
+  'car_move.refused.body':
+    '車両が変更されたか、時刻がサーバーと一致しませんでした。何も移動されていません。もう一度お試しください。',
+  'car_move.clock.title': 'サーバーと時刻を合わせられませんでした',
+  'car_move.clock.body':
+    '何も移動されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'car_move.error.title': '移動が完了していません',
+  'car_move.error.body':
+    '途中で止まった可能性があります。再試行して完了してください。同じ処理が二重に行われることはありません。',
+  'car_move.cancelled': 'キャンセルしました。何も移動されていません。',
+  // Selling a car, or transferring it to someone else
+  'car_sell.action': '他の人に売却または譲渡',
+  'car_sell.title': '{{vehicle}}を売却',
+  'car_sell.code_heading': '譲渡コード',
+  'car_sell.code_body':
+    'このコードを新しい所有者に渡してください。新しい所有者は自分のアカウントの「車両を受け取る」に貼り付けます。',
+  'car_sell.code_error': '売却を開始できませんでした',
+  'car_sell.accept_label': '新しい所有者の受諾コード',
+  'car_sell.accept_hint': 'あなたの譲渡コードを貼り付けた後に表示されます。',
+  'car_sell.accept_invalid':
+    'これは受諾コードではありません。確認して、もう一度貼り付けてください。',
+  'car_sell.accept_wrong_car': 'この受諾コードは別の車両のものです。',
+  'car_sell.choice': '売却前のあなたのデータを、新しい所有者が削除できるようにしますか？',
+  'car_sell.keep.title': 'いいえ、データを残す',
+  'car_sell.keep.body':
+    '売却前のあなたのデータは残ります。新しい所有者が車両を削除しても、削除されるのはその所有者自身のデータだけです。',
+  'car_sell.erasable.title': 'はい、削除できるようにする',
+  'car_sell.erasable.body':
+    '新しい所有者が車両とそのすべてのデータを削除すると、売却前のあなたのデータも削除されます。',
+  'car_sell.summary_note':
+    '新しい所有者には、この車両の概要が表示されます。あなたの走行履歴や位置情報が表示されることはありません。',
+  'car_sell.sell_action': '車両を売却',
+  'car_sell.confirm.title': '{{vehicle}}を売却しますか？',
+  'car_sell.confirm.body':
+    '「{{choice}}」を選択しました。車両は新しい所有者のものになります。この操作は元に戻せません。',
+  'car_sell.confirm.keep': '車両を残す',
+  'car_sell.selling': '売却しています…',
+  'car_sell.done.title': '車両を売却しました',
+  'car_sell.done.keep':
+    '車両は新しい所有者のものになりました。売却前のデータは引き続きあなたのものです。',
+  'car_sell.done.erasable':
+    '車両は新しい所有者のものになりました。新しい所有者は売却前のあなたのデータを削除できます。',
+  'car_sell.ended.title': 'この車両はここでは売却できません',
+  'car_sell.acceptance_invalid.title': '受諾コードがこの売却と一致しません',
+  'car_sell.acceptance_invalid.body':
+    '何も変更されていません。新しい所有者に新しいコードを依頼してください。',
+  'car_sell.self.title': 'その受諾コードはあなた自身のものです',
+  'car_sell.self.body':
+    '何も変更されていません。新しい所有者は、自分のアカウントにあなたの譲渡コードを貼り付けます。',
+  'car_sell.refused.title': '売却は拒否されました',
+  'car_sell.refused.body':
+    '何も変更されておらず、新しい所有者の概要へのアクセスは取り消されました。もう一度お試しください。',
+  'car_sell.grant_kept.body':
+    '何も変更されていませんが、新しい所有者の概要へのアクセスを取り消せませんでした。取り消すには、最初からやり直してください。',
+  'car_sell.start_again': '最初からやり直す',
+  'car_sell.clock.title': 'サーバーと時刻を合わせられませんでした',
+  'car_sell.clock.body':
+    '何も変更されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'car_sell.error.title': '売却はまだ確認されていません',
+  'car_sell.error.body':
+    '完了している可能性があります。再試行して完了してください。同じ処理が二重に行われることはありません。',
+  'car_sell.cancelled': 'キャンセルしました。何も変更されていません。',
+  // Receiving a car someone sells or transfers to the person
+  'car_receive.title': '車両を受け取る',
+  'car_receive.paste_label': '譲渡コード',
+  'car_receive.paste_hint': '売り手が車両を売却するときに表示されます。',
+  'car_receive.code_invalid':
+    'これは譲渡コードではありません。確認して、もう一度貼り付けてください。',
+  'car_receive.checking': '確認しています…',
+  'car_receive.code_heading': 'あなたの受諾コード',
+  'car_receive.code_body':
+    'このコードを売り手に渡してください。売り手が売却を完了すると、車両が届きます。',
+  'car_receive.waiting': '売り手を待っています…',
+  'car_receive.leave_note':
+    'この画面は閉じてもかまいません。売り手が完了するまで、車両は「受け取り待ち」と表示されます。',
+  'car_receive.done.title': '車両を受け取りました',
+  'car_receive.done.body': 'あなたの車両に追加されました。',
+  'car_receive.stale.title': 'この譲渡コードは古くなっています',
+  'car_receive.stale.body': '売り手に新しいコードを依頼してください。',
+  'car_receive.self.title': 'この車両はすでにあなたのものです',
+  'car_receive.unknown.title': 'この車両が見つかりませんでした',
+  'car_receive.unknown.body':
+    'コードを確認するか、売り手に新しいコードを依頼してください。',
+  'car_receive.deleted.title': '売り手がこの車両を削除しました',
+  'car_receive.deleted.body': 'この車両は届きません。',
+  'car_receive.not_controlled.title': 'この車両は別の人に渡りました',
+  'car_receive.not_controlled.body':
+    '売り手は別のアカウントに売却しました。この車両は届きません。',
+  'car_receive.error.title': '車両を受け取れませんでした',
+  'car_receive.error.body': '接続を確認して、もう一度お試しください。',
+  'car_receive.cancelled': 'キャンセルしました。何も変更されていません。',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',

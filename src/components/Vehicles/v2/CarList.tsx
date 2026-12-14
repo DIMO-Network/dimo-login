@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { captureException } from '@sentry/react';
+import { InboxArrowDownIcon } from '@heroicons/react/24/outline';
 
 import { useT, type TranslationKey } from '../../../i18n';
 import type { CarDetails } from '../../../services/v2/carDetails';
@@ -13,6 +14,7 @@ import type { V2User } from '../../../services/v2/accountsV2';
 import { Button, Checkbox, ErrorBox, StatusChip } from '../../ui';
 import { cn } from '../../ui/cn';
 import { VehicleTile } from '../VehicleRow';
+import './carCopy';
 import { useCarSession } from './useCarSession';
 
 /**
@@ -50,11 +52,15 @@ export const useMakeModelYear = () => {
   };
 };
 
-// A finished car that can't be shared any more says why, as an unfinished one does.
+// A finished car that can't be shared (any more, or yet) says why, as an
+// unfinished one does: moved to another of the person's accounts, or on its
+// way to them (a sale or move that hasn't landed).
 const STATE_LABEL: Partial<Record<CarState, TranslationKey>> = {
   'deleted-soft': 'cars.deleted_soft',
   'deleted-hard': 'cars.deleted_hard',
   'sold': 'cars.sold',
+  'moved': 'cars.moved',
+  'incoming': 'cars.incoming',
 };
 
 /**
@@ -124,9 +130,10 @@ const CarRow = ({
  * The person's cars (v2), each by its name with its make, model and year
  * under it, or by its short DID without details. A finished car can be
  * managed, and chosen (with `onToggle`) only while it can be shared (active);
- * a deleted (soft or hard) or sold one says so. One whose DID wasn't
- * submitted says so and offers Finish, which submits it and then calls
- * `onChanged`.
+ * a deleted (soft or hard), sold, moved or incoming one says so. One whose
+ * DID wasn't submitted says so and offers Finish, which submits it and then
+ * calls `onChanged`. With `onReceive`, the list ends with Receive a vehicle
+ * (a car someone sells or transfers to the person).
  */
 export const CarList = ({
   user,
@@ -135,6 +142,7 @@ export const CarList = ({
   onToggle,
   onManage,
   onChanged,
+  onReceive,
   details = {},
   disabled = false,
 }: {
@@ -146,6 +154,8 @@ export const CarList = ({
   onToggle?: (car: string) => void;
   onManage: (car: string) => void;
   onChanged: () => void;
+  /** Opens the receive flow (ReceiveCar). */
+  onReceive?: () => void;
   disabled?: boolean;
 }) => {
   const t = useT();
@@ -187,7 +197,13 @@ export const CarList = ({
             selectable={selectable}
             selected={selectable && selected.includes(did)}
             onToggle={() => onToggle?.(did)}
-            status={label && <StatusChip tone="off">{t(label)}</StatusChip>}
+            status={
+              label && (
+                <StatusChip tone={state === 'incoming' ? 'pending' : 'off'}>
+                  {t(label)}
+                </StatusChip>
+              )
+            }
             action={
               <Button
                 variant="secondary"
@@ -224,6 +240,20 @@ export const CarList = ({
           />
         );
       })}
+      {/* Laid out as Add a vehicle (AddCar), which follows the list. */}
+      {onReceive && (
+        <button
+          type="button"
+          onClick={() => !disabled && onReceive()}
+          aria-disabled={disabled || undefined}
+          className="flex items-center gap-3 rounded-control border border-dashed border-outline px-3 py-2.5 text-left text-body-sm font-medium text-ink transition-colors hover:bg-card aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-card">
+            <InboxArrowDownIcon className="size-[18px]" aria-hidden="true" />
+          </span>
+          {t('cars.receive')}
+        </button>
+      )}
     </div>
   );
 };

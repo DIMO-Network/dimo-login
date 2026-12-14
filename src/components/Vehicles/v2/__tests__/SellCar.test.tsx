@@ -1,0 +1,332 @@
+/* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
+/**
+ * The sale flow over the real sale service (carTransfer.ts), with the SDK's
+ * transfer calls and the cars context as stand-ins (the real codes and error
+ * classes), so what reaches the SDK is what the screen asked for.
+ */
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+
+vi.mock('@dimo-network/transactions/accounts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dimo-network/transactions/accounts')>()),
+  startTransfer: vi.fn(),
+  sellCar: vi.fn(),
+}));
+const CTX = vi.hoisted(() => ({ person: 'did:dimo:personpersonpersonperson' }));
+vi.mock('../../../../services/v2/cars', () => ({
+  openContext: vi.fn(),
+  emailSessionForCars: vi.fn(),
+}));
+vi.mock('../../../../services/v2/accountsV2', () => ({ forgetV2Session: vi.fn() }));
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+// useCarSession is the real one, over these.
+const mockValidateSession = vi.fn();
+vi.mock('../../../../context/AuthContext', () => ({
+  useAuthContext: () => ({ user: USER, validateSession: mockValidateSession }),
+}));
+const mockUi = { setUiState: vi.fn(), setBusy: vi.fn() };
+vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
+
+import {
+  DirectoryRejectedError,
+  encodeTransferAcceptance,
+  encodeTransferStart,
+  HeadMovedError,
+  PolicyError,
+  sellCar as sdkSellCar,
+  startTransfer,
+  SummaryGrantNotRevokedError,
+  UsageError,
+} from '@dimo-network/transactions/accounts';
+
+import { emailSessionForCars, openContext } from '../../../../services/v2/cars';
+import { SellCar } from '../SellCar';
+
+const USER = { subOrganizationId: 'sub-jun' };
+const CAR = 'did:dimo:weekendcarweekendcarweek';
+const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
+const START = encodeTransferStart({ car: CAR, era: 1 });
+const ACCEPTANCE = {
+  car: CAR,
+  to: 'did:dimo:buyerbuyerbuyerbuyerbuye',
+  era: 2,
+  custodyKey: 'did:key:zQ3shVc2UkAfJCdc1TR8E66J85h48P43r93q8jGPkPpjF9Ef9',
+  commitment: `sha256:${'A'.repeat(43)}`,
+  proof: 'cHJvb2Y',
+};
+const ACCEPTANCE_CODE = encodeTransferAcceptance(ACCEPTANCE);
+
+// Exact copy (Global Constraints).
+const CHOICE = 'Let the new owner delete your data from before the sale?';
+const KEEP = 'No, keep my data';
+const ERASABLE = 'Yes, they can delete it';
+const SUMMARY_NOTE =
+  'The new owner will see a summary of this vehicle, never your trips or locations.';
+
+beforeEach(() => {
+  mockValidateSession.mockResolvedValue(true);
+  vi.mocked(emailSessionForCars).mockResolvedValue(true);
+  vi.mocked(openContext).mockResolvedValue(CTX as never);
+  vi.mocked(startTransfer).mockResolvedValue({ car: CAR, era: 1 });
+  vi.mocked(sdkSellCar).mockResolvedValue({
+    car: CAR,
+    era: 2,
+    summaryGrant: `at://${CTX.person}/network.dimo.delegation/3ksum`,
+  });
+});
+
+const renderFlow = () => {
+  const handlers = { onCancel: vi.fn(), onDone: vi.fn() };
+  render(<SellCar user={USER} car={CAR} details={WEEKEND} {...handlers} />);
+  return handlers;
+};
+
+const pasteAcceptance = (code = ACCEPTANCE_CODE) => {
+  fireEvent.change(screen.getByLabelText('The new owner’s acceptance code'), {
+    target: { value: code },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+};
+
+/** The transfer code, the acceptance code, then the choice. */
+const toChoice = async () => {
+  expect(await screen.findByText(START)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  pasteAcceptance();
+  await screen.findByRole('group', { name: CHOICE });
+};
+
+const confirm = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Sell vehicle' }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sell vehicle' }),
+  );
+};
+
+it('shows the transfer code, takes the acceptance code, offers the choice, confirms, then sells', async () => {
+  const { onDone } = renderFlow();
+
+  // 1. The transfer code, for the new owner.
+  expect(screen.getByRole('heading', { name: 'Sell Weekend car' })).toBeInTheDocument();
+  expect(await screen.findByText(START)).toBeInTheDocument();
+  expect(startTransfer).toHaveBeenCalledWith(CTX, CAR);
+  expect(screen.queryByRole('group', { name: CHOICE })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  // 2. Their acceptance code.
+  expect(screen.queryByText(START)).toBeNull();
+  pasteAcceptance();
+
+  // 3. The choice, No by default, and the summary note.
+  const choice = await screen.findByRole('group', { name: CHOICE });
+  expect(within(choice).getByRole('radio', { name: KEEP })).toBeChecked();
+  expect(within(choice).getByRole('radio', { name: ERASABLE })).not.toBeChecked();
+  expect(screen.getByText(SUMMARY_NOTE)).toBeInTheDocument();
+  expect(sdkSellCar).not.toHaveBeenCalled();
+
+  // 4. The confirmation names the car and the choice.
+  fireEvent.click(screen.getByRole('button', { name: 'Sell vehicle' }));
+  const dialog = screen.getByRole('alertdialog', { name: 'Sell Weekend car?' });
+  expect(dialog).toHaveAccessibleDescription(
+    `You chose “${KEEP}”. The vehicle becomes the new owner’s. This can’t be undone.`,
+  );
+  expect(within(dialog).getByRole('button', { name: 'Keep vehicle' })).toHaveFocus();
+  expect(sdkSellCar).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Sell vehicle' }));
+
+  // 5. Done.
+  expect(
+    await screen.findByRole('heading', { name: 'Vehicle sold' }),
+  ).toBeInTheDocument();
+  expect(sdkSellCar).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onDone).toHaveBeenCalled();
+});
+
+it.each([
+  [KEEP, false],
+  [ERASABLE, true],
+])('passes “%s” to sellCar as erasable: %s', async (label, erasable) => {
+  renderFlow();
+  await toChoice();
+
+  fireEvent.click(screen.getByRole('radio', { name: label }));
+  confirm();
+
+  await screen.findByRole('heading', { name: 'Vehicle sold' });
+  expect(sdkSellCar).toHaveBeenCalledWith(CTX, CAR, ACCEPTANCE, { erasable });
+});
+
+it('says what each answer means', async () => {
+  renderFlow();
+  await toChoice();
+
+  expect(screen.getByRole('radio', { name: KEEP })).toHaveAccessibleDescription(
+    'Your data from before the sale stays. If the new owner deletes the vehicle, only their own data is deleted.',
+  );
+  expect(screen.getByRole('radio', { name: ERASABLE })).toHaveAccessibleDescription(
+    'If the new owner deletes the vehicle and everything in it, your data from before the sale is deleted too.',
+  );
+});
+
+describe('the acceptance code', () => {
+  it('refuses one that isn’t a code, and stays', async () => {
+    renderFlow();
+    expect(await screen.findByText(START)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    pasteAcceptance('not-a-code');
+
+    expect(
+      await screen.findByText(
+        'This isn’t an acceptance code. Check it and paste it again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: CHOICE })).toBeNull();
+  });
+
+  it('refuses one for another vehicle', async () => {
+    renderFlow();
+    expect(await screen.findByText(START)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    pasteAcceptance(
+      encodeTransferAcceptance({
+        ...ACCEPTANCE,
+        car: 'did:dimo:othercarothercarothercar',
+      }),
+    );
+
+    expect(
+      await screen.findByText('This acceptance code is for another vehicle.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: CHOICE })).toBeNull();
+  });
+});
+
+describe('a refused sale', () => {
+  it('shows the refusal and doesn’t say it sold', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValue(new DirectoryRejectedError('stale', 400));
+    renderFlow();
+    await toChoice();
+
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The sale was refusedNothing changed, and the new owner’s summary access was withdrawn. Try again.',
+    );
+    expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+  });
+
+  it('says when the summary access couldn’t be withdrawn, and starts again for a new code', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValue(
+      new SummaryGrantNotRevokedError('at://g', new HeadMovedError(), new Error('down')),
+    );
+    renderFlow();
+    await toChoice();
+
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The sale was refused');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'the new owner’s summary access couldn’t be withdrawn',
+    );
+    expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    // A new transfer code: startTransfer revokes what this attempt left.
+    await waitFor(() => expect(startTransfer).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(START)).toBeInTheDocument();
+  });
+
+  it('asks for a new acceptance code when this one doesn’t match the sale', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValue(
+      new PolicyError('custody_acceptance_invalid', 'bad proof'),
+    );
+    renderFlow();
+    await toChoice();
+
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The acceptance code doesn’t match this sale',
+    );
+    expect(screen.getByLabelText('The new owner’s acceptance code')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+  });
+
+  it('confirms another choice afresh, never with Try again', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(new DirectoryRejectedError('stale', 400));
+    renderFlow();
+    await toChoice();
+    confirm();
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sell vehicle' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      `You chose “${ERASABLE}”. The vehicle becomes the new owner’s. This can’t be undone.`,
+    );
+    expect(sdkSellCar).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the choice of a sale that may have landed, and Try again finishes it', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(new Error('offline'));
+    renderFlow();
+    await toChoice();
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The sale isn’t confirmed yet',
+    );
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle sold' }),
+    ).toBeInTheDocument();
+    expect(sdkSellCar).toHaveBeenLastCalledWith(CTX, CAR, ACCEPTANCE, {
+      erasable: false,
+    });
+  });
+
+  it('ends the flow for a car that isn’t the person’s any more', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValue(new UsageError('car_not_controlled', 'sold'));
+    renderFlow();
+    await toChoice();
+
+    confirm();
+
+    expect(
+      await screen.findByRole('heading', { name: 'This vehicle can’t be sold here' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+  });
+});
+
+it('offers to try again when the sale couldn’t start', async () => {
+  vi.mocked(startTransfer)
+    .mockRejectedValueOnce(new Error('org host down'))
+    .mockResolvedValueOnce({ car: CAR, era: 1 });
+  renderFlow();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start the sale');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByText(START)).toBeInTheDocument();
+});
+
+it('checks the session first, and sells nothing once the person is sent to sign in', async () => {
+  renderFlow();
+  await toChoice();
+  mockValidateSession.mockResolvedValue(null);
+
+  confirm();
+
+  await waitFor(() => expect(mockValidateSession).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(sdkSellCar).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
