@@ -51,7 +51,7 @@ import {
 import { captureException } from '@sentry/react';
 
 import { changeLanguage } from '../../../../i18n';
-import { forgetUnknownSale } from '../../../../services/v2/carTransfer';
+import { forgetUnknownSales } from '../../../../services/v2/carTransfer';
 import { emailSessionForCars, openContext } from '../../../../services/v2/cars';
 import { SellCar } from '../SellCar';
 
@@ -91,7 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  forgetUnknownSale(CAR, ACCEPTANCE);
+  forgetUnknownSales(CAR);
   await act(async () => {
     await changeLanguage('en');
   });
@@ -152,6 +152,8 @@ it('shows the transfer code, takes the acceptance code, offers the choice, confi
   expect(dialog).toHaveAccessibleDescription(
     `You chose “${KEEP}”. The vehicle becomes the new owner’s. This can’t be undone.`,
   );
+  // Who it goes to, for the two to compare with the buyer's own screen.
+  expect(dialog).toHaveTextContent('New owner’s account: did:dimo:buyerb…buye');
   expect(within(dialog).getByRole('button', { name: 'Keep vehicle' })).toHaveFocus();
   expect(sdkSellCar).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Sell vehicle' }));
@@ -303,7 +305,9 @@ describe('the acceptance code', () => {
 
 describe('a refused sale', () => {
   it('shows the refusal and doesn’t say it sold', async () => {
-    vi.mocked(sdkSellCar).mockRejectedValue(new DirectoryRejectedError('stale', 400));
+    vi.mocked(sdkSellCar).mockRejectedValue(
+      new DirectoryRejectedError('invalid transition: stale effectiveAt', 400),
+    );
     renderFlow();
     await toChoice();
 
@@ -357,7 +361,9 @@ describe('a refused sale', () => {
   });
 
   it('confirms another choice afresh, never with Try again', async () => {
-    vi.mocked(sdkSellCar).mockRejectedValueOnce(new DirectoryRejectedError('stale', 400));
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(
+      new DirectoryRejectedError('invalid transition: stale effectiveAt', 400),
+    );
     renderFlow();
     await toChoice();
     confirm();
@@ -430,18 +436,94 @@ describe('a sale that may have landed', () => {
     ).toBeInTheDocument();
     // An earlier attempt may have landed: never "Nothing changed".
     expect(screen.queryByText(/Nothing changed/)).toBeNull();
-    pasteAcceptance();
-    await screen.findByRole('group', { name: CHOICE });
+    // A new code from the buyer: another opening, so nothing kept for it, and
+    // the choice stays locked all the same, saying why.
+    pasteAcceptance(
+      encodeTransferAcceptance({ ...ACCEPTANCE, commitment: `sha256:${'Q'.repeat(43)}` }),
+    );
+    const group = await screen.findByRole('group', { name: CHOICE });
 
+    expect(group).toHaveAccessibleDescription(
+      'Your choice is kept because this sale may have gone through.',
+    );
     expect(screen.getByRole('radio', { name: ERASABLE })).toBeChecked();
     expect(screen.getByRole('radio', { name: ERASABLE })).toBeDisabled();
     expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('says why the choice is locked, and dims it', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(new Error('offline'));
+    renderFlow();
+    await toChoice();
+    expect(screen.getByRole('group', { name: CHOICE })).not.toHaveAccessibleDescription();
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+
+    expect(screen.getByRole('group', { name: CHOICE })).toHaveAccessibleDescription(
+      'Your choice is kept because this sale may have gone through.',
+    );
+    const card = screen.getByRole('radio', { name: KEEP }).closest('label');
+    expect(card).toHaveClass('opacity-60');
+    expect(card).not.toHaveClass('cursor-pointer');
+  });
+
+  it('locks the choice after a 408: it may have landed, and Sentry hears of it', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(
+      new DirectoryRejectedError('Request Timeout', 408),
+    );
+    renderFlow();
+    await toChoice();
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The sale isn’t confirmed yet',
+    );
+    expect(screen.queryByText('The sale was refused')).toBeNull();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
+    expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('reopened on a kept sale, leaves without a sweep, and starts a new sale only on Start again', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(new Error('offline'));
+    renderFlow();
+    await toChoice();
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    cleanup();
+
+    // Cancel leaves without a new transfer code.
+    const reopened = renderFlow();
+    await screen.findByText(/Paste the same acceptance code to finish it/);
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(reopened.onCancel).toHaveBeenCalled();
+    expect(startTransfer).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    // A new sale is the person's own step: only then a new transfer code.
+    renderFlow();
+    await screen.findByText(/Paste the same acceptance code to finish it/);
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+
+    expect(await screen.findByText(START)).toBeInTheDocument();
+    expect(startTransfer).toHaveBeenCalledTimes(2);
+    cleanup();
+
+    // Nothing is kept for the car after that.
+    renderFlow();
+    expect(await screen.findByText(START)).toBeInTheDocument();
   });
 
   it('reads a 409 as unknown: the choice stays locked, and a later refusal keeps it', async () => {
     vi.mocked(sdkSellCar)
       .mockRejectedValueOnce(new HeadMovedError())
-      .mockRejectedValueOnce(new DirectoryRejectedError('stale', 400))
+      .mockRejectedValueOnce(
+        new DirectoryRejectedError('invalid transition: stale effectiveAt', 400),
+      )
       .mockResolvedValueOnce({
         car: CAR,
         era: 2,
@@ -555,9 +637,18 @@ describe('a sale that may have landed', () => {
     expect(first.onDone).toHaveBeenCalled();
     cleanup();
 
-    // Opened again (or remounted): the same acceptance code finds the lock.
+    // Opened again (or remounted): no new transfer code, so no sweep of the
+    // summary grant a landed sale may hold; the same acceptance code finishes.
     renderFlow();
-    await toChoice();
+    expect(
+      await screen.findByText(
+        'A sale of this vehicle may have gone through. Paste the same acceptance code to finish it.',
+      ),
+    ).toBeInTheDocument();
+    expect(startTransfer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(START)).toBeNull();
+    pasteAcceptance();
+    await screen.findByRole('group', { name: CHOICE });
 
     expect(screen.getByRole('alert')).toHaveTextContent('The sale isn’t confirmed yet');
     expect(screen.getByRole('radio', { name: ERASABLE })).toBeChecked();

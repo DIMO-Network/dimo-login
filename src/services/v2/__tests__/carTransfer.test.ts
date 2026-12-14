@@ -38,6 +38,8 @@ import { openContext } from '../cars';
 import {
   claimCar,
   forgetUnknownSale,
+  forgetUnknownSales,
+  hasUnknownSale,
   readAcceptance,
   readTransferStart,
   rememberUnknownSale,
@@ -120,17 +122,21 @@ describe('the seller', () => {
   );
 
   it.each([
-    ['a refused transfer', new DirectoryRejectedError('stale effectiveAt', 400)],
+    [
+      'a refused transfer',
+      new DirectoryRejectedError('invalid transition: stale effectiveAt', 400),
+    ],
     [
       'a refused transfer whose grant stayed',
       new SummaryGrantNotRevokedError(
         'at://p/network.dimo.delegation/1',
-        new DirectoryRejectedError('stale effectiveAt', 400),
+        new DirectoryRejectedError('invalid transition: stale effectiveAt', 400),
         new Error('org host down'),
       ),
     ],
     // Unknown, but its effectiveAt may have been off too: Try again measures afresh.
     ['a 409', new HeadMovedError()],
+    ['a 408', new DirectoryRejectedError('Request Timeout', 408)],
   ])('forgets the v2 session after %s', async (_, error) => {
     vi.mocked(sdkSellCar).mockRejectedValue(error);
 
@@ -164,7 +170,12 @@ describe('the buyer', () => {
     const received = await receiveCar(USER, { car: CAR, era: 1 });
 
     expect(acceptTransfer).toHaveBeenCalledWith(CTX, { car: CAR, era: 1 });
-    expect(received).toEqual({ car: CAR, code: encodeTransferAcceptance(ACCEPTANCE) });
+    // With the buyer's own DID, for the two to compare with the seller's screen.
+    expect(received).toEqual({
+      car: CAR,
+      to: ACCEPTANCE.to,
+      code: encodeTransferAcceptance(ACCEPTANCE),
+    });
   });
 
   it('claims the car', async () => {
@@ -201,7 +212,22 @@ describe('transferFailure', () => {
     [new UsageError('car_unknown', 'no opening'), 'unknown_car'],
     [new DidNotFoundError(CAR), 'unknown_car'],
     [new PolicyError('custody_key_missing', 'no key'), 'custody_missing'],
-    [new DirectoryRejectedError('refused', 400), 'refused'],
+    // Only what the SDK proves didn't land is a refusal (refusalProvesNoSale).
+    [new DirectoryRejectedError('invalid signature: bad sig', 400), 'refused'],
+    [
+      new DirectoryRejectedError('invalid transition: effectiveAt too far', 400),
+      'refused',
+    ],
+    [new DirectoryRejectedError('operation log is full', 422), 'refused'],
+    // Everything else may have landed: unknown.
+    [new DirectoryRejectedError('Request Timeout', 408), 'failed'],
+    [new DirectoryRejectedError('bad request', 400), 'failed'],
+    [
+      new DirectoryRejectedError('invalid transition: DID has been deactivated', 400),
+      'failed',
+    ],
+    [new DirectoryRejectedError('invalid signature: bad sig', 403), 'failed'],
+    [new DirectoryRejectedError('Unprocessable', 422), 'failed'],
     // sellCar rethrows a lagging-read 409 with the grant kept: unknown.
     [new HeadMovedError(), 'failed'],
     [new ClockSkewError(90_000_000), 'clock_skew'],
@@ -245,8 +271,13 @@ describe('a sale whose outcome is unknown', () => {
 
   it('keeps the choice it was sent with, by car and acceptance', () => {
     expect(unknownSaleChoice(CAR, ACCEPTANCE)).toBeUndefined();
+    expect(hasUnknownSale(CAR)).toBe(false);
 
     rememberUnknownSale(CAR, ACCEPTANCE, true);
+
+    // Any of this car's: the screen skips the sweep while one is kept.
+    expect(hasUnknownSale(CAR)).toBe(true);
+    expect(hasUnknownSale(OTHER_CAR)).toBe(false);
 
     expect(unknownSaleChoice(CAR, ACCEPTANCE)).toBe(true);
     // The same buyer's opening, whatever its custody key: the same sale.
@@ -265,9 +296,26 @@ describe('a sale whose outcome is unknown', () => {
     ).toBeUndefined();
   });
 
+  it('forgets every kept sale of a car when a new one starts', () => {
+    rememberUnknownSale(CAR, ACCEPTANCE, true);
+    rememberUnknownSale(
+      CAR,
+      { ...ACCEPTANCE, commitment: `sha256:${'Q'.repeat(43)}` },
+      false,
+    );
+    rememberUnknownSale(OTHER_CAR, { ...ACCEPTANCE, car: OTHER_CAR }, false);
+
+    forgetUnknownSales(CAR);
+
+    expect(hasUnknownSale(CAR)).toBe(false);
+    expect(hasUnknownSale(OTHER_CAR)).toBe(true);
+    forgetUnknownSales(OTHER_CAR);
+  });
+
   it('forgets it', () => {
     rememberUnknownSale(CAR, ACCEPTANCE, false);
     forgetUnknownSale(CAR, ACCEPTANCE);
     expect(unknownSaleChoice(CAR, ACCEPTANCE)).toBeUndefined();
+    expect(hasUnknownSale(CAR)).toBe(false);
   });
 });

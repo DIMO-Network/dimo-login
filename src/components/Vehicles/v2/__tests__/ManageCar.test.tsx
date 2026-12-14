@@ -33,9 +33,19 @@ vi.mock('../DeleteCar', () => ({
 // The move and sale flows (MoveCar.test, SellCar.test), as how they end.
 const flowStub =
   (name: string) =>
-  ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+  ({
+    onCancel,
+    onDone,
+    finish,
+  }: {
+    onCancel: () => void;
+    onDone: () => void;
+    finish?: boolean;
+  }) => (
     <div>
-      <p>stub: {name} flow</p>
+      <p>
+        stub: {name} flow{finish ? ' (finish)' : ''}
+      </p>
       <button type="button" onClick={onCancel}>
         stub: cancel
       </button>
@@ -434,4 +444,75 @@ describe('moving or selling the car', () => {
       expect(onDeleted).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('finishing a move', () => {
+  const FINISH = 'Finish moving';
+  const SUMMARY = {
+    to: 'did:dimo:buyerbuyerbuyerbuyerbuye',
+    from: PERSON,
+    abilities: ['summary:read'],
+    uri: `at://${PERSON}/network.dimo.delegation/3ksum`,
+    revocable: true,
+  };
+
+  it('is offered on a moved car while this account still holds a grant of it', async () => {
+    // Once the org host sees the move, this account's grants give nothing now:
+    // still this account's to carry over.
+    vi.mocked(carAccess).mockResolvedValue([{ ...grant, refused: 'not_covered' }]);
+    const onDeleted = vi.fn();
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="moved"
+        onBack={vi.fn()}
+        onDeleted={onDeleted}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: FINISH }));
+
+    expect(await screen.findByText('stub: move flow (finish)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'stub: done' }));
+    expect(onDeleted).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no grant', []],
+    ['only a sale’s summary grant', [SUMMARY]],
+    ['only a grant made below', [redelegated]],
+    ['only an expired grant', [{ ...grant, refused: 'not_valid' }]],
+  ])('isn’t offered with %s', async (_, entries) => {
+    vi.mocked(carAccess).mockResolvedValue(entries as never);
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="moved"
+        onBack={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(carAccess).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
+  });
+
+  it('isn’t offered on an active car', async () => {
+    vi.mocked(carAccess).mockResolvedValue([grant]);
+    render(
+      <ManageCar
+        user={USER}
+        car={CAR}
+        state="active"
+        onBack={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    );
+
+    await screen.findByText(APP);
+    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
+  });
 });

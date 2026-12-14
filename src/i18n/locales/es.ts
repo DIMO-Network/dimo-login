@@ -468,7 +468,7 @@ const es: PluralLocaleResources = {
     'Se eliminó conservando su historial para las apps con las que lo compartiste.',
   'car_delete.already.hard': 'Se eliminó todo lo de tu periodo como propietario.',
   'car_delete.not_controlled.title': 'Este vehículo no se puede eliminar aquí',
-  'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
+  'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió, se movió o se transfirió.',
   'car_delete.incomplete.title': 'La eliminación aún no está confirmada',
   'car_delete.incomplete.body':
     'Se envió, pero no se confirmó, así que es posible que el vehículo ya esté eliminado. Inténtalo de nuevo para terminarla.',
@@ -493,6 +493,7 @@ const es: PluralLocaleResources = {
   'cars.done': 'Listo',
   'cars.copy_code': 'Copiar código',
   'cars.copied': 'Copiado',
+  'cars.copy_failed': 'No se pudo copiar. Selecciona el código y cópialo.',
   'cars.not_now': 'Ahora no',
   'cars.ended.not_controlled': 'Ya no es tuyo: se vendió, se movió o se transfirió.',
   'cars.ended.deleted': 'Se eliminó.',
@@ -513,6 +514,9 @@ const es: PluralLocaleResources = {
   'car_move.same_account.title': 'Esa es la cuenta con la que ya iniciaste sesión',
   'car_move.same_account.body':
     'Inicia sesión en tu otra cuenta para mover el vehículo allí.',
+  'car_move.this_account.title':
+    'No se pudo comprobar la cuenta con la que iniciaste sesión',
+  'car_move.cannot_take.title': 'Esa cuenta no puede recibir este vehículo',
   'car_move.moved_elsewhere.title': 'Esa no es la cuenta a la que se movió el vehículo',
   'car_move.moved_elsewhere.body':
     'Inicia sesión en la cuenta a la que se movió para terminar de pasar el acceso de las apps.',
@@ -543,7 +547,7 @@ const es: PluralLocaleResources = {
   'car_move.ended.title': 'Este vehículo no se puede mover aquí',
   'car_move.refused.title': 'El movimiento no se aplicó',
   'car_move.refused.body':
-    'El vehículo cambió o la hora no coincidió con la del servidor. No se movió nada. Inténtalo de nuevo.',
+    'El servidor rechazó el movimiento, así que el vehículo sigue en esta cuenta. Inténtalo de nuevo.',
   'car_move.clock.title': 'No se pudo sincronizar la hora con el servidor',
   'car_move.clock.body':
     'No se movió nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
@@ -551,6 +555,15 @@ const es: PluralLocaleResources = {
   'car_move.error.body':
     'Es posible que se haya detenido a medias. Inténtalo de nuevo para terminarlo: nada se hace dos veces.',
   'car_move.cancelled': 'Cancelado. No se movió nada.',
+  'car_move.leave.title': '¿Salir antes de terminar el movimiento?',
+  'car_move.leave.body':
+    'Algunas apps no podrán usar este vehículo hasta que termines de moverlo. Puedes terminarlo después desde este vehículo en tu lista.',
+  'car_move.leave.confirm': 'Salir de todos modos',
+  'car_move.leave.stay': 'Quedarme',
+  'car_move.finish_action': 'Terminar de mover',
+  'car_move.finish_title': 'Terminar de mover {{vehicle}}',
+  'car_move.finish_sign_in':
+    'Inicia sesión en la cuenta a la que se movió. Aquí sigues con tu sesión iniciada.',
   'car_move.incomplete.title':
     'El vehículo se movió, pero aún no se pasó el acceso de algunas apps',
   'car_move.incomplete.body':
@@ -589,6 +602,7 @@ const es: PluralLocaleResources = {
   'car_sell.confirm.title': '¿Vender {{vehicle}}?',
   'car_sell.confirm.body':
     'Elegiste “{{choice}}”. El vehículo pasa a ser del nuevo propietario. Esto no se puede deshacer.',
+  'car_sell.confirm.buyer': 'Cuenta del nuevo propietario: {{account}}',
   'car_sell.confirm.keep': 'Conservar el vehículo',
   'car_sell.selling': 'Vendiendo…',
   'car_sell.done.title': 'Vehículo vendido',
@@ -621,6 +635,10 @@ const es: PluralLocaleResources = {
   'car_sell.error.body':
     'Es posible que se haya completado. Inténtalo de nuevo para terminarla: nada se hace dos veces.',
   'car_sell.cancelled': 'Cancelado. No cambió nada.',
+  'car_sell.resume':
+    'Es posible que una venta de este vehículo se haya completado. Pega el mismo código de aceptación para terminarla.',
+  'car_sell.locked.why':
+    'Tu elección se mantiene porque es posible que esta venta se haya completado.',
   'car_sell.locked.grant_kept.body':
     'Es posible que se haya completado o no, y no se pudo retirar el acceso del nuevo propietario al resumen. Inténtalo de nuevo para terminarla: nada se hace dos veces.',
   'car_sell.locked.clock.body':
@@ -637,6 +655,8 @@ const es: PluralLocaleResources = {
   'car_receive.code_heading': 'Tu código de aceptación',
   'car_receive.code_body':
     'Dale este código al vendedor. El vehículo llega cuando termine la venta.',
+  'car_receive.vehicle': 'Vehículo: {{car}}',
+  'car_receive.account': 'Tu cuenta: {{account}}',
   'car_receive.waiting': 'Esperando al vendedor…',
   'car_receive.leave_note':
     'Puedes cerrar esto. El vehículo aparece como En camino hasta que el vendedor termine.',

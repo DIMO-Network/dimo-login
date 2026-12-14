@@ -13,6 +13,7 @@ const enCars = {
   'cars.done': 'Done',
   'cars.copy_code': 'Copy code',
   'cars.copied': 'Copied',
+  'cars.copy_failed': 'Couldn’t copy. Select the code and copy it.',
   'cars.not_now': 'Not now',
   'cars.ended.not_controlled':
     'It isn’t yours any more: it was sold, moved or transferred.',
@@ -33,6 +34,8 @@ const enCars = {
   'car_move.same_account.title': 'That’s the account you’re signed in to',
   'car_move.same_account.body':
     'Sign in to your other account to move the vehicle there.',
+  'car_move.this_account.title': 'Couldn’t check the account you’re signed in to',
+  'car_move.cannot_take.title': 'That account can’t take this vehicle',
   'car_move.moved_elsewhere.title': 'That’s not the account the vehicle moved to',
   'car_move.moved_elsewhere.body':
     'Sign in to the account it moved to, to finish carrying over app access.',
@@ -61,7 +64,7 @@ const enCars = {
   'car_move.ended.title': 'This vehicle can’t be moved here',
   'car_move.refused.title': 'The move didn’t apply',
   'car_move.refused.body':
-    'The vehicle changed, or the time didn’t match the server’s. Nothing was moved. Try again.',
+    'The server refused the move, so the vehicle is still in this account. Try again.',
   'car_move.clock.title': 'Couldn’t match the time with the server',
   'car_move.clock.body':
     'Nothing was moved. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
@@ -69,6 +72,15 @@ const enCars = {
   'car_move.error.body':
     'It may have stopped partway. Try again to finish it: nothing is done twice.',
   'car_move.cancelled': 'Cancelled. Nothing was moved.',
+  'car_move.leave.title': 'Leave before the move is finished?',
+  'car_move.leave.body':
+    'Some apps won’t be able to use this vehicle until you finish moving it. You can finish later from this vehicle in your list.',
+  'car_move.leave.confirm': 'Leave anyway',
+  'car_move.leave.stay': 'Stay',
+  'car_move.finish_action': 'Finish moving',
+  'car_move.finish_title': 'Finish moving {{vehicle}}',
+  'car_move.finish_sign_in':
+    'Sign in to the account it moved to. You stay signed in here.',
   'car_move.incomplete.title':
     'The vehicle moved, but some app access wasn’t carried over yet',
   'car_move.incomplete.body':
@@ -106,6 +118,7 @@ const enCars = {
   'car_sell.confirm.title': 'Sell {{vehicle}}?',
   'car_sell.confirm.body':
     'You chose “{{choice}}”. The vehicle becomes the new owner’s. This can’t be undone.',
+  'car_sell.confirm.buyer': 'New owner’s account: {{account}}',
   'car_sell.confirm.keep': 'Keep vehicle',
   'car_sell.selling': 'Selling…',
   'car_sell.done.title': 'Vehicle sold',
@@ -135,6 +148,9 @@ const enCars = {
   'car_sell.error.body':
     'It may have gone through. Try again to finish it: nothing is done twice.',
   'car_sell.cancelled': 'Cancelled. Nothing changed.',
+  'car_sell.resume':
+    'A sale of this vehicle may have gone through. Paste the same acceptance code to finish it.',
+  'car_sell.locked.why': 'Your choice is kept because this sale may have gone through.',
   'car_sell.locked.grant_kept.body':
     'It may or may not have gone through, and the new owner’s summary access couldn’t be withdrawn. Try again to finish it: nothing is done twice.',
   'car_sell.locked.clock.body':
@@ -150,6 +166,8 @@ const enCars = {
   'car_receive.code_heading': 'Your acceptance code',
   'car_receive.code_body':
     'Give this code to the seller. The vehicle arrives once they finish the sale.',
+  'car_receive.vehicle': 'Vehicle: {{car}}',
+  'car_receive.account': 'Your account: {{account}}',
   'car_receive.waiting': 'Waiting for the seller…',
   'car_receive.leave_note':
     'You can close this. The vehicle shows as Incoming until the seller finishes.',

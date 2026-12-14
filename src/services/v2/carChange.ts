@@ -28,14 +28,17 @@ import { forgetV2Session } from './accountsV2';
  * - `deleted`: the car was deleted;
  * - `custody_missing`: no custody key of the person's is the car's;
  * - `unknown_car`: the person's records (or the directory) have no such car;
- * - `refused`: the directory refused the custody change (a 4xx other than
- *   409: the time didn't match its clock, say): this attempt didn't apply;
+ * - `refused`: the directory refused the custody change in a way that proves
+ *   it didn't apply (provesNotApplied: a 400 after its prev check, such as a
+ *   time that didn't match its clock, or a full log): this attempt didn't;
  * - `clock_skew`: a sign-in found the device clock more than 24 h off;
  * - `cancelled`: the person closed a passkey prompt (useCarSession);
  * - `failed`: anything else, whose outcome may be unknown. A 409
  *   (HeadMovedError) is one: the head moved, perhaps to an earlier attempt of
  *   this change that landed while the directory's reads lag (sellCar rethrows
  *   that case with the summary grant kept), so it can't be told from a refusal.
+ *   So is any other 4xx (a proxy's 408, a 400 answered before the prev check):
+ *   the SDK rethrows those as unknown outcomes when its re-read fails or lags.
  */
 export type ChangeFailure =
   | { kind: 'not_controlled' }
@@ -47,9 +50,28 @@ export type ChangeFailure =
   | { kind: 'cancelled' }
   | { kind: 'failed' };
 
-// A WebAuthn prompt the person closed, told by name as PasskeyLogin tells it
-// (a DOMException, which isn't always an Error of this realm).
-const promptClosed = (error: unknown) =>
+// The directory's refusals that prove an operation didn't land, as the SDK's
+// refusalProvesNoSale reads them (its sale and move submits): a 400 its prev
+// check let through (bad signature, or a transition it refuses, such as a
+// stale effectiveAt) or a 422 for a full log. A deactivated 400 proves it
+// only when the log ends in the tombstone, which the screens don't read: it
+// stays unknown here.
+const AFTER_PREV_400 = /^invalid (signature|transition): /;
+const LOG_FULL_422 = /^operation log is full/;
+const DEACTIVATED_400 = 'invalid transition: DID has been deactivated';
+
+/** Whether a directory refusal proves the operation didn't land (refusalProvesNoSale). */
+export const provesNotApplied = (error: unknown): boolean =>
+  error instanceof DirectoryRejectedError &&
+  error.message !== DEACTIVATED_400 &&
+  ((error.status === 400 && AFTER_PREV_400.test(error.message)) ||
+    (error.status === 422 && LOG_FULL_422.test(error.message)));
+
+/**
+ * A WebAuthn prompt the person closed, told by name as PasskeyLogin tells it
+ * (a DOMException, which isn't always an Error of this realm).
+ */
+export const isPromptClosed = (error: unknown): boolean =>
   typeof error === 'object' &&
   error !== null &&
   ['NotAllowedError', 'AbortError'].includes(String((error as { name?: unknown }).name));
@@ -58,7 +80,9 @@ export const changeFailure = (error: unknown): ChangeFailure => {
   if (error instanceof DeactivatedError) return { kind: 'deleted' };
   if (error instanceof ClockSkewError) return { kind: 'clock_skew' };
   if (error instanceof HeadMovedError) return { kind: 'failed' };
-  if (error instanceof DirectoryRejectedError) return { kind: 'refused' };
+  if (error instanceof DirectoryRejectedError) {
+    return { kind: provesNotApplied(error) ? 'refused' : 'failed' };
+  }
   if (error instanceof DidNotFoundError) return { kind: 'unknown_car' };
   if (error instanceof UsageError) {
     if (error.code === 'car_deleted') return { kind: 'deleted' };
@@ -68,7 +92,7 @@ export const changeFailure = (error: unknown): ChangeFailure => {
   if (error instanceof PolicyError && error.code === 'custody_key_missing') {
     return { kind: 'custody_missing' };
   }
-  if (promptClosed(error)) return { kind: 'cancelled' };
+  if (isPromptClosed(error)) return { kind: 'cancelled' };
   return { kind: 'failed' };
 };
 
@@ -97,11 +121,13 @@ export const isExpected = ({ kind }: { kind: string }): boolean => EXPECTED.has(
 
 /**
  * Whether a custody change's failure may come from the clock, so the next try
- * should measure it again: a refusal, a 409 (an unknown outcome, but its
- * effectiveAt may have been off too), or a sign-in that found the clock off.
+ * should measure it again: any directory refusal or 409 (an unknown one too:
+ * its effectiveAt may have been off), or a sign-in that found the clock off.
  */
 export const clockMayBeOff = (error: unknown, failure: { kind: string }): boolean =>
-  error instanceof HeadMovedError || ['refused', 'clock_skew'].includes(failure.kind);
+  error instanceof HeadMovedError ||
+  error instanceof DirectoryRejectedError ||
+  ['refused', 'clock_skew'].includes(failure.kind);
 
 /**
  * Runs a custody change; when `remeasure` says its failure may come from the

@@ -429,7 +429,7 @@ const ja: LocaleResources = {
   'car_delete.already.hard': 'あなたが所有していた期間のデータはすべて削除されました。',
   'car_delete.not_controlled.title': 'この車両はここでは削除できません',
   'car_delete.not_controlled.body':
-    'この車両はすでにあなたのものではありません。売却または譲渡されています。',
+    'この車両はすでにあなたのものではありません。売却、移動、または譲渡されています。',
   'car_delete.incomplete.title': '削除はまだ確認されていません',
   'car_delete.incomplete.body':
     '削除は送信されましたが、確認できていません。車両はすでに削除されている可能性があります。再試行して完了してください。',
@@ -455,6 +455,7 @@ const ja: LocaleResources = {
   'cars.done': '完了',
   'cars.copy_code': 'コードをコピー',
   'cars.copied': 'コピーしました',
+  'cars.copy_failed': 'コピーできませんでした。コードを選択してコピーしてください。',
   'cars.not_now': '今はしない',
   'cars.ended.not_controlled':
     'この車両はすでにあなたのものではありません。売却、移動、または譲渡されています。',
@@ -476,6 +477,8 @@ const ja: LocaleResources = {
   'car_move.same_account.title': 'それは現在サインインしているアカウントです',
   'car_move.same_account.body':
     '車両を移動するには、別のアカウントにサインインしてください。',
+  'car_move.this_account.title': 'サインイン中のアカウントを確認できませんでした',
+  'car_move.cannot_take.title': 'そのアカウントはこの車両を受け取れません',
   'car_move.moved_elsewhere.title': 'それは車両の移動先のアカウントではありません',
   'car_move.moved_elsewhere.body':
     'アプリのアクセスの引き継ぎを完了するには、移動先のアカウントにサインインしてください。',
@@ -507,7 +510,7 @@ const ja: LocaleResources = {
   'car_move.ended.title': 'この車両はここでは移動できません',
   'car_move.refused.title': '移動は適用されませんでした',
   'car_move.refused.body':
-    '車両が変更されたか、時刻がサーバーと一致しませんでした。何も移動されていません。もう一度お試しください。',
+    'サーバーが移動を拒否したため、車両はこのアカウントに残っています。もう一度お試しください。',
   'car_move.clock.title': 'サーバーと時刻を合わせられませんでした',
   'car_move.clock.body':
     '何も移動されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
@@ -515,6 +518,15 @@ const ja: LocaleResources = {
   'car_move.error.body':
     '途中で止まった可能性があります。再試行して完了してください。同じ処理が二重に行われることはありません。',
   'car_move.cancelled': 'キャンセルしました。何も移動されていません。',
+  'car_move.leave.title': '移動を完了する前に終了しますか？',
+  'car_move.leave.body':
+    '移動を完了するまで、一部のアプリはこの車両を使用できません。後でリストのこの車両から完了できます。',
+  'car_move.leave.confirm': '終了する',
+  'car_move.leave.stay': 'このまま続ける',
+  'car_move.finish_action': '移動を完了する',
+  'car_move.finish_title': '{{vehicle}}の移動を完了',
+  'car_move.finish_sign_in':
+    '移動先のアカウントにサインインしてください。ここでのサインインはそのまま続きます。',
   'car_move.incomplete.title':
     '車両は移動しましたが、一部のアプリのアクセスはまだ引き継がれていません',
   'car_move.incomplete.body':
@@ -552,6 +564,7 @@ const ja: LocaleResources = {
   'car_sell.confirm.title': '{{vehicle}}を売却しますか？',
   'car_sell.confirm.body':
     '「{{choice}}」を選択しました。車両は新しい所有者のものになります。この操作は元に戻せません。',
+  'car_sell.confirm.buyer': '新しい所有者のアカウント：{{account}}',
   'car_sell.confirm.keep': '車両を残す',
   'car_sell.selling': '売却しています…',
   'car_sell.done.title': '車両を売却しました',
@@ -582,6 +595,9 @@ const ja: LocaleResources = {
   'car_sell.error.body':
     '完了している可能性があります。再試行して完了してください。同じ処理が二重に行われることはありません。',
   'car_sell.cancelled': 'キャンセルしました。何も変更されていません。',
+  'car_sell.resume':
+    'この車両の売却が完了している可能性があります。完了するには、同じ受諾コードを貼り付けてください。',
+  'car_sell.locked.why': 'この売却が完了している可能性があるため、選択は保持されます。',
   'car_sell.locked.grant_kept.body':
     '完了したかどうかはわからず、新しい所有者の概要へのアクセスも取り消せませんでした。再試行して完了してください。同じ処理が二重に行われることはありません。',
   'car_sell.locked.clock.body':
@@ -598,6 +614,8 @@ const ja: LocaleResources = {
   'car_receive.code_heading': 'あなたの受諾コード',
   'car_receive.code_body':
     'このコードを売り手に渡してください。売り手が売却を完了すると、車両が届きます。',
+  'car_receive.vehicle': '車両：{{car}}',
+  'car_receive.account': 'あなたのアカウント：{{account}}',
   'car_receive.waiting': '売り手を待っています…',
   'car_receive.leave_note':
     'この画面は閉じてもかまいません。売り手が完了するまで、車両は「受け取り待ち」と表示されます。',

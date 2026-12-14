@@ -582,7 +582,7 @@ describe('errors', () => {
       await screen.findByRole('heading', { name: 'This vehicle can’t be deleted here' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('It isn’t yours any more: it was sold or transferred.'),
+      screen.getByText('It isn’t yours any more: it was sold, moved or transferred.'),
     ).toBeInTheDocument();
   });
 

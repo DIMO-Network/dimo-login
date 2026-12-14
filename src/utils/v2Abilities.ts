@@ -38,6 +38,14 @@ const SALE_ONLY: readonly ReadAbility[] = ['summary:read'];
 const isRequestable = (value: string): value is ReadAbility =>
   isReadAbility(value) && !SALE_ONLY.includes(value);
 
+/**
+ * Whether a grant's abilities are a sale's summary grant's (only what a sale
+ * grants): the seller's own, which a move leaves where it is.
+ */
+export const isSaleSummary = (abilities: readonly string[]): boolean =>
+  abilities.length > 0 &&
+  abilities.every((ability) => (SALE_ONLY as readonly string[]).includes(ability));
+
 /** How each read ability is named on screen: the v1 label where one fits. */
 const ABILITY_LABEL: Record<ReadAbility, TranslationKey> = {
   'telemetry:read': 'permission.GetNonLocationHistory.label',

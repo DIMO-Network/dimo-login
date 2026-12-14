@@ -39,6 +39,7 @@ import {
 import { captureException } from '@sentry/react';
 
 import { emailSessionForCars, openContext } from '../../../../services/v2/cars';
+import { shortDid } from '../CarList';
 import { ReceiveCar } from '../ReceiveCar';
 
 const USER = { subOrganizationId: 'sub-ana' };
@@ -90,6 +91,9 @@ it('takes the transfer code, shows the acceptance code, waits for the sale, then
   expect(await screen.findByText(ACCEPTANCE_CODE)).toBeInTheDocument();
   expect(acceptTransfer).toHaveBeenCalledWith(CTX, { car: CAR, era: 1 });
   expect(screen.getByText('Waiting for the seller…')).toBeInTheDocument();
+  // The car and the buyer's own account, for the two to compare with the seller's screen.
+  expect(screen.getByText('Vehicle: did:dimo:weeken…week')).toBeInTheDocument();
+  expect(screen.getByText(`Your account: ${shortDid(CTX.person)}`)).toBeInTheDocument();
 
   // 3. The sale lands: active.
   expect(

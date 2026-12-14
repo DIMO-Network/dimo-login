@@ -19,15 +19,19 @@ import {
   requestOtherAccountCode,
   signInToOtherAccount,
 } from '../../../services/v2/carMove';
-import { isExpected } from '../../../services/v2/carChange';
-import { carAccess, type CarAccessEntry } from '../../../services/v2/cars';
+import { isExpected, isPromptClosed } from '../../../services/v2/carChange';
+import {
+  carAccess,
+  type CarAccessEntry,
+  CarsUnavailableError,
+} from '../../../services/v2/cars';
 import {
   AccountNeedsSupportError,
   NoAccountForEmailError,
   V2CodeError,
 } from '../../../services/v2/codeSignIn';
 import { OtherAccountError } from '../../../services/v2/otherAccount';
-import { abilityLabelKey } from '../../../utils/v2Abilities';
+import { abilityLabelKey, isSaleSummary } from '../../../utils/v2Abilities';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from '../../Auth/CodeBoxes';
 import {
   ActionBar,
@@ -47,9 +51,13 @@ import { useCarSession } from './useCarSession';
 import { useStepFocus } from './useStepFocus';
 
 // Why the other account couldn't be used, shown on its sign-in.
+// `cancelled` (a closed passkey prompt) is a notice, never an error.
 type SignInProblem =
   | 'same_account'
   | 'moved_elsewhere'
+  | 'this_account'
+  | 'cannot_take'
+  | 'cancelled'
   | 'code_invalid'
   | 'no_account'
   | 'unavailable'
@@ -57,7 +65,7 @@ type SignInProblem =
   | 'failed';
 
 const SIGN_IN_PROBLEM: Record<
-  SignInProblem,
+  Exclude<SignInProblem, 'cancelled'>,
   { title: TranslationKey; body: TranslationKey }
 > = {
   same_account: {
@@ -68,6 +76,10 @@ const SIGN_IN_PROBLEM: Record<
     title: 'car_move.moved_elsewhere.title',
     body: 'car_move.moved_elsewhere.body',
   },
+  // The signed-in account's cars couldn't be opened (the self check reads them).
+  this_account: { title: 'car_move.this_account.title', body: 'share.load_error.body' },
+  // The other account's DID can't take the org host or its keys.
+  cannot_take: { title: 'car_move.cannot_take.title', body: 'car_move.unavailable' },
   code_invalid: { title: 'car_move.sign_in_error.title', body: 'car_move.code_invalid' },
   no_account: { title: 'car_move.sign_in_error.title', body: 'car_move.no_account' },
   unavailable: { title: 'car_move.sign_in_error.title', body: 'car_move.unavailable' },
@@ -76,6 +88,8 @@ const SIGN_IN_PROBLEM: Record<
 };
 
 const signInProblem = (error: unknown): SignInProblem => {
+  if (isPromptClosed(error)) return 'cancelled';
+  if (error instanceof CarsUnavailableError) return 'this_account';
   if (error instanceof V2CodeError) {
     return error.kind === 'invalid' || error.kind === 'locked'
       ? 'code_invalid'
@@ -139,20 +153,29 @@ const emptyCode = () => Array<string>(CODE_LENGTH).fill('');
  * reported, and Finish carries them over, after signing in to the account it
  * moved to again if that session ended (any other account is refused). The
  * done screen lists the apps whose access couldn't be carried over (`dropped`,
- * from every call). Every car call runs useCarSession first, as the other car
- * screens do. `onDone` once the car moved, may have, or isn't the person's to
- * move.
+ * from every call). Leaving once a move may have landed asks first, saying
+ * what it costs. `finish` opens it on a car already moved (ManageCar's Finish
+ * moving): sign in to the account it moved to, then Finish, with no confirm;
+ * an account it didn't move to is refused (moveCar's car_not_controlled). The
+ * review lists the shares that carry over: the person's own, but neither a
+ * sale's summary grant (a move leaves it), one to the account it moves to, nor
+ * an expired one (only revoked), and Move waits for that list. Every car call
+ * runs useCarSession first, as the other car screens do. `onDone` once the car
+ * moved, may have, or isn't the person's to move.
  */
 export const MoveCar = ({
   user,
   car,
   details,
+  finish = false,
   onCancel,
   onDone,
 }: {
   user: V2User;
   car: string;
   details?: CarDetails;
+  /** The car moved already, with shares left to carry over: finish that move. */
+  finish?: boolean;
   /** Nothing was moved: back to the car. */
   onCancel: () => void;
   /** The car moved, may have, or isn't the person's: back to the list. */
@@ -186,18 +209,25 @@ export const MoveCar = ({
   // A move that may have started: leaving reads the list again.
   const [started, setStarted] = useState(false);
   // A move that landed with shares left to carry over: where it went (the
-  // other account's person DID) and the shares dropped so far.
-  const [landed, setLanded] = useState<{ to: string; dropped: DroppedShare[] } | null>(
-    null,
-  );
+  // other account's person DID; null when finishing from the moved car, which
+  // doesn't say) and the shares dropped so far.
+  const [landed, setLanded] = useState<{
+    to: string | null;
+    dropped: DroppedShare[];
+  } | null>(() => (finish ? { to: null, dropped: [] } : null));
+  // Leaving once a move may have landed: what it costs, asked first.
+  const [leaving, setLeaving] = useState(false);
   const droppedId = useId();
   const running = useRef(false);
   const closeConfirm = useCallback(() => setConfirming(false), []);
+  const closeLeave = useCallback(() => setLeaving(false), []);
 
   const endedBody = failure ? ENDED[failure.kind] : undefined;
   const view = moved ? 'done' : endedBody ? 'ended' : other ? 'review' : 'sign_in';
   const root = useStepFocus(view);
-  const leave = started ? onDone : onCancel;
+  // Leaving before any move call: back to the car. Once one may have landed,
+  // the list is read again, after saying what leaving costs.
+  const requestLeave = () => (started ? setLeaving(true) : onCancel());
 
   const backToSignIn = (why: SignInProblem | 'signed_out') => {
     setOther(null);
@@ -246,14 +276,16 @@ export const MoveCar = ({
         return;
       }
       // Finishing a move that landed: only the account it moved to.
-      if (landed && session.person !== landed.to) {
+      if (landed?.to && session.person !== landed.to) {
         backToSignIn('moved_elsewhere');
         return;
       }
       setOther(session);
     } catch (error) {
       const why = signInProblem(error);
-      // A wrong code is the person's doing; anything else Sentry hears of.
+      // A wrong code or a closed prompt is the person's doing, and the signed-in
+      // account's cars being unavailable isn't this sign-in's: anything else
+      // Sentry hears of.
       if (why === 'failed') captureException(error);
       setProblem(why);
     } finally {
@@ -267,9 +299,16 @@ export const MoveCar = ({
     setSharesFailed(false);
     try {
       if (!(await ready())) return;
+      const to = other?.person;
       setShares(
         (await carAccess(user, car)).filter(
-          (entry) => entry.revocable && entry.refused === undefined,
+          (entry) =>
+            entry.revocable &&
+            // Expired: only revoked. Once the host sees the move, the rest give
+            // nothing now (not_covered) and still carry over.
+            entry.refused !== 'not_valid' &&
+            !isSaleSummary(entry.abilities) &&
+            entry.to !== to,
         ),
       );
     } catch (error) {
@@ -299,6 +338,12 @@ export const MoveCar = ({
       });
     } catch (error) {
       let failed = moveFailure(error);
+      // Finishing from the moved car: an account the car didn't move to reads
+      // as not controlled (the person's doing; sign in to the right one).
+      if (failed.kind === 'not_controlled' && landed && landed.to === null) {
+        backToSignIn('moved_elsewhere');
+        return;
+      }
       // After a move that may have started, this attempt's refusal says nothing of it.
       if (started && failed.kind === 'refused') failed = { kind: 'failed' };
       if (!isExpected(failed)) captureException(error);
@@ -312,6 +357,7 @@ export const MoveCar = ({
       }
       if (failed.kind === 'self') backToSignIn('same_account');
       else if (failed.kind === 'signed_out') backToSignIn('signed_out');
+      else if (failed.kind === 'account_unavailable') backToSignIn('cannot_take');
       else setFailure(failed);
     } finally {
       running.current = false;
@@ -326,7 +372,10 @@ export const MoveCar = ({
     </ActionBar>
   );
   const header = (
-    <ScreenHeader title={t('car_move.title', { vehicle })} subtitle={makeModelYear} />
+    <ScreenHeader
+      title={t(finish ? 'car_move.finish_title' : 'car_move.title', { vehicle })}
+      subtitle={makeModelYear}
+    />
   );
   const abilityList = (abilities: readonly string[]) =>
     formatList(
@@ -383,13 +432,17 @@ export const MoveCar = ({
       </Screen>
     );
   } else if (!other) {
-    const shown = problem && SIGN_IN_PROBLEM[problem];
+    const shown = problem && problem !== 'cancelled' && SIGN_IN_PROBLEM[problem];
     const codeComplete = digits.join('').length === CODE_LENGTH;
     content = (
       <Screen
         actions={
           <ActionBar>
-            <Button variant="secondary" onClick={leave} disabled={sending || signingIn}>
+            <Button
+              variant="secondary"
+              onClick={requestLeave}
+              disabled={sending || signingIn}
+            >
               {t('common.cancel')}
             </Button>
             {sent ? (
@@ -416,8 +469,15 @@ export const MoveCar = ({
       >
         {header}
         {shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>}
+        {problem === 'cancelled' && (
+          <Notice role="status">
+            {t(started ? 'car_move.started.cancelled' : 'car_move.cancelled')}
+          </Notice>
+        )}
         {signedOut && <Notice role="status">{t('car_move.signed_out')}</Notice>}
-        <p className="text-body-sm text-muted">{t('car_move.sign_in')}</p>
+        <p className="text-body-sm text-muted">
+          {t(landed ? 'car_move.finish_sign_in' : 'car_move.sign_in')}
+        </p>
         <TextField
           label={t('car_move.email')}
           type="email"
@@ -475,13 +535,15 @@ export const MoveCar = ({
       <Screen
         actions={
           <ActionBar>
-            <Button variant="secondary" onClick={leave} disabled={moving}>
+            <Button variant="secondary" onClick={requestLeave} disabled={moving}>
               {t(started ? 'cars.not_now' : 'common.cancel')}
             </Button>
             <Button
               onClick={() => (retry ? void run() : setConfirming(true))}
               loading={moving}
               loadingLabel={t('car_move.moving')}
+              // The review shows what carries over: Move waits for it.
+              disabled={!retry && (shares === null || sharesFailed)}
             >
               {landed
                 ? t('car_move.finish')
@@ -565,6 +627,22 @@ export const MoveCar = ({
   return (
     <div key={view} ref={root} className="contents">
       {content}
+      <Dialog
+        open={leaving}
+        onClose={closeLeave}
+        role="alertdialog"
+        title={t('car_move.leave.title')}
+        description={t('car_move.leave.body')}
+      >
+        <div className="flex flex-col gap-2">
+          <Button variant="secondary" fullWidth onClick={onDone}>
+            {t('car_move.leave.confirm')}
+          </Button>
+          <Button fullWidth onClick={closeLeave} data-autofocus>
+            {t('car_move.leave.stay')}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 };

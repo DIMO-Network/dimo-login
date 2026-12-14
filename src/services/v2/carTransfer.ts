@@ -108,6 +108,21 @@ export const rememberUnknownSale = (
   unknownSales.set(saleKey(car, acceptance), erasable);
 };
 
+/**
+ * Whether an unknown-outcome sale of `car` is kept, for any acceptance: the
+ * sale screen then skips its new transfer code, whose sweep (startTransfer)
+ * would revoke the summary grant of a sale that landed but reads late.
+ */
+export const hasUnknownSale = (car: string): boolean =>
+  [...unknownSales.keys()].some((key) => key.startsWith(`${car} `));
+
+/** Forgets every kept sale of `car`: the person starts a new sale of it. */
+export const forgetUnknownSales = (car: string): void => {
+  for (const key of [...unknownSales.keys()]) {
+    if (key.startsWith(`${car} `)) unknownSales.delete(key);
+  }
+};
+
 /** Forgets it: the sale landed, can't happen, or starts again. */
 export const forgetUnknownSale = (car: string, acceptance: TransferAcceptance): void => {
   unknownSales.delete(saleKey(car, acceptance));
@@ -122,14 +137,20 @@ export const readTransferStart = (code: string): TransferStart =>
 
 /**
  * The buyer's step: accepts the transfer (readTransferStart) and gives the
- * car and the acceptance code for the seller. Throws what acceptTransfer throws.
+ * car, the buyer's own person DID (`to`, which the seller's confirmation
+ * shows, for the two to compare) and the acceptance code for the seller.
+ * Throws what acceptTransfer throws.
  */
 export const receiveCar = async (
   user: V2User,
   start: TransferStart,
-): Promise<{ car: string; code: string }> => {
+): Promise<{ car: string; to: string; code: string }> => {
   const acceptance = await acceptTransfer(await openContext(user), start);
-  return { car: acceptance.car, code: encodeTransferAcceptance(acceptance) };
+  return {
+    car: acceptance.car,
+    to: acceptance.to,
+    code: encodeTransferAcceptance(acceptance),
+  };
 };
 
 /** The car once the sale landed; UsageError `not_yet` until then. Throws as claimCar. */

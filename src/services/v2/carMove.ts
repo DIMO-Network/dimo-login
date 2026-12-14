@@ -103,12 +103,19 @@ export const moveCar = async (
  * - `self`: the other account is the signed-in one;
  * - `signed_out`: the other account's session ended: sign in to it again;
  * - `incomplete`: the move landed, but not every share was carried over yet
- *   (CarMoveIncompleteError): moving again with both sessions finishes it.
+ *   (CarMoveIncompleteError): moving again with both sessions finishes it;
+ * - `account_unavailable`: the other account's DID can't take the org host
+ *   or its keys (PolicyError `service_conflict` or `rotation_locked`, from
+ *   openRepository): no retry helps.
  * A custody acceptance the old account couldn't verify is `refused`: nothing
  * was signed. `failed` may have stopped partway: moving again finishes it.
  */
 export type MoveFailure =
-  { kind: 'self' } | { kind: 'signed_out' } | { kind: 'incomplete' } | ChangeFailure;
+  | { kind: 'self' }
+  | { kind: 'signed_out' }
+  | { kind: 'incomplete' }
+  | { kind: 'account_unavailable' }
+  | ChangeFailure;
 
 export const moveFailure = (error: unknown): MoveFailure => {
   if (error instanceof CarMoveIncompleteError) return { kind: 'incomplete' };
@@ -116,6 +123,12 @@ export const moveFailure = (error: unknown): MoveFailure => {
   if (error instanceof UsageError && error.code === 'self_move') return { kind: 'self' };
   if (error instanceof PolicyError && error.code === 'custody_acceptance_invalid') {
     return { kind: 'refused' };
+  }
+  if (
+    error instanceof PolicyError &&
+    (error.code === 'service_conflict' || error.code === 'rotation_locked')
+  ) {
+    return { kind: 'account_unavailable' };
   }
   return changeFailure(error);
 };

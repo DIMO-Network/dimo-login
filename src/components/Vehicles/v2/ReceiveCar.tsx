@@ -98,7 +98,11 @@ export const ReceiveCar = ({
   const [pasteError, setPasteError] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [refused, setRefused] = useState<TransferFailure | null>(null);
-  const [received, setReceived] = useState<{ car: string; code: string } | null>(null);
+  const [received, setReceived] = useState<{
+    car: string;
+    to: string;
+    code: string;
+  } | null>(null);
   const [arrived, setArrived] = useState<CarState | null>(null);
   const [ended, setEnded] = useState<Copy | null>(null);
   // Asking stopped (a closed passkey prompt) until Check again.
@@ -232,6 +236,11 @@ export const ReceiveCar = ({
         {header}
         <TransferCode label={t('car_receive.code_heading')} code={received.code} />
         <p className="text-body-sm text-muted">{t('car_receive.code_body')}</p>
+        {/* The car and this account, for the two to compare with the seller's screen. */}
+        <div className="flex flex-col gap-0.5 text-body-sm text-muted wrap-anywhere">
+          <p>{t('car_receive.vehicle', { car: shortDid(received.car) })}</p>
+          <p>{t('car_receive.account', { account: shortDid(received.to) })}</p>
+        </div>
         {paused ? (
           <div className="flex flex-col items-start gap-2">
             <Notice role="status">{t('car_receive.paused')}</Notice>

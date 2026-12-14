@@ -96,7 +96,12 @@ describe('moveCar', () => {
   });
 
   it.each([
-    ['a refusal', new DirectoryRejectedError('effectiveAt too far', 400)],
+    [
+      'a refusal',
+      new DirectoryRejectedError('invalid transition: effectiveAt too far', 400),
+    ],
+    // An unknown 4xx: its effectiveAt may have been off too.
+    ['a 408', new DirectoryRejectedError('Request Timeout', 408)],
     // Unknown, but its effectiveAt may have been off too: Try again measures afresh.
     ['a 409', new HeadMovedError()],
     ['a time refused', new ClockSkewError(90_000_000)],
@@ -142,7 +147,25 @@ describe('moveFailure', () => {
     [new UsageError('car_unknown', 'no opening'), 'unknown_car'],
     [new PolicyError('custody_key_missing', 'no key'), 'custody_missing'],
     [new PolicyError('custody_acceptance_invalid', 'bad proof'), 'refused'],
-    [new DirectoryRejectedError('refused', 400), 'refused'],
+    // The other account's DID can't take the org host or its keys: no retry helps.
+    [new PolicyError('service_conflict', 'another org host'), 'account_unavailable'],
+    [new PolicyError('rotation_locked', 'not a rotation key'), 'account_unavailable'],
+    // Only what the SDK proves didn't land is a refusal (refusalProvesNoSale).
+    [new DirectoryRejectedError('invalid signature: bad sig', 400), 'refused'],
+    [
+      new DirectoryRejectedError('invalid transition: effectiveAt too far', 400),
+      'refused',
+    ],
+    [new DirectoryRejectedError('operation log is full', 422), 'refused'],
+    // Everything else may have landed: unknown.
+    [new DirectoryRejectedError('Request Timeout', 408), 'failed'],
+    [new DirectoryRejectedError('bad request', 400), 'failed'],
+    [
+      new DirectoryRejectedError('invalid transition: DID has been deactivated', 400),
+      'failed',
+    ],
+    [new DirectoryRejectedError('invalid signature: bad sig', 403), 'failed'],
+    [new DirectoryRejectedError('Unprocessable', 422), 'failed'],
     // A 409 may follow an earlier attempt that landed (a lagging read): unknown.
     [new HeadMovedError(), 'failed'],
     [new ClockSkewError(90_000_000), 'clock_skew'],

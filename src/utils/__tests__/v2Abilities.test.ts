@@ -1,4 +1,4 @@
-import { abilitiesFromRequest, abilityLabelKey } from '../v2Abilities';
+import { abilitiesFromRequest, abilityLabelKey, isSaleSummary } from '../v2Abilities';
 
 // One digit per v1 permission, in the SDK's Permission order:
 // GetNonLocationHistory, ExecuteCommands, GetCurrentLocation, GetLocationHistory,
@@ -90,4 +90,17 @@ describe('the sale summary ability', () => {
   it('has a label, for the grants listed under a car', () => {
     expect(abilityLabelKey('summary:read')).toBe('cars.ability.summary');
   });
+});
+
+describe('isSaleSummary', () => {
+  it('reads a grant of the summary alone as a sale’s', () => {
+    expect(isSaleSummary(['summary:read'])).toBe(true);
+  });
+
+  it.each([[[]], [['telemetry:read']], [['summary:read', 'telemetry:read']]])(
+    'reads %j as no sale’s',
+    (abilities) => {
+      expect(isSaleSummary(abilities)).toBe(false);
+    },
+  );
 });

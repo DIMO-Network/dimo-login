@@ -9,6 +9,8 @@ import type { CarDetails } from '../../../services/v2/carDetails';
 import { isExpected } from '../../../services/v2/carChange';
 import {
   forgetUnknownSale,
+  forgetUnknownSales,
+  hasUnknownSale,
   readAcceptance,
   rememberUnknownSale,
   sellCar,
@@ -32,7 +34,7 @@ import {
 import { cn } from '../../ui/cn';
 import { VehicleSkeleton } from '../VehicleList';
 import './carCopy';
-import { carName, useMakeModelYear } from './CarList';
+import { carName, shortDid, useMakeModelYear } from './CarList';
 import { TransferCode } from './TransferCode';
 import { useCarSession } from './useCarSession';
 import { useStepFocus } from './useStepFocus';
@@ -105,7 +107,8 @@ const ChoiceOption = ({
     <label
       htmlFor={id}
       className={cn(
-        'flex cursor-pointer items-start gap-3 rounded-control bg-card px-3 py-2.5 transition-[background-color,box-shadow] duration-150 hover:bg-control',
+        'flex items-start gap-3 rounded-control bg-card px-3 py-2.5 transition-[background-color,box-shadow] duration-150',
+        disabled ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-control',
         checked && 'bg-control shadow-selected',
       )}
     >
@@ -118,7 +121,10 @@ const ChoiceOption = ({
         onChange={() => onChange(choice.erasable)}
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-body`}
-        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-ink"
+        className={cn(
+          'mt-0.5 size-4 shrink-0 accent-ink',
+          disabled ? 'cursor-default' : 'cursor-pointer',
+        )}
       />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span id={`${id}-title`} className="text-body-sm font-medium text-ink">
@@ -171,13 +177,20 @@ export const SellCar = ({
 }) => {
   const t = useT();
   const legendId = useId();
+  const lockedWhyId = useId();
   const groupName = useId();
   const ready = useCarSession();
   const { setBusy } = useUIManager();
   const vehicle = carName(car, details);
   const makeModelYear = useMakeModelYear()(details);
 
-  const [step, setStep] = useState<'code' | 'accept' | 'choose'>('code');
+  // A sale of this car whose outcome is unknown is kept (rememberUnknownSale):
+  // straight to its acceptance code, with no new transfer code, whose sweep
+  // would revoke the summary grant of a sale that landed but reads late.
+  const [resuming, setResuming] = useState(() => hasUnknownSale(car));
+  const [step, setStep] = useState<'code' | 'accept' | 'choose'>(() =>
+    resuming ? 'accept' : 'code',
+  );
   const [startCode, setStartCode] = useState<string | null>(null);
   const [startProblem, setStartProblem] = useState<'failed' | 'cancelled' | null>(null);
   const [pasted, setPasted] = useState('');
@@ -218,10 +231,12 @@ export const SellCar = ({
     }
   };
 
+  // The transfer code once the code step shows: on opening, or after Back from
+  // the paste step a kept sale opened on (a new sale is the person's own step).
   useEffect(() => {
-    void start();
+    if (step === 'code' && !startCode && !startProblem) void start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [step]);
 
   // A new transfer code (startTransfer withdraws what this attempt left) and
   // the choice back on No, the safe default.
@@ -235,6 +250,14 @@ export const SellCar = ({
     setStartCode(null);
     setStep('code');
     void start();
+  };
+
+  // From the paste step a kept sale opened on: a new sale after all, whose
+  // transfer code withdraws what the kept attempts left.
+  const startOver = () => {
+    forgetUnknownSales(car);
+    setResuming(false);
+    setStep('code');
   };
 
   // The acceptance code is read here, without a call.
@@ -374,12 +397,14 @@ export const SellCar = ({
     );
   } else if (step === 'accept' || !acceptance) {
     const shown = failure && ACCEPTANCE[failure.kind];
+    // Opened on a kept sale, there's no transfer code to go back to.
+    const opened = resuming && !startCode;
     content = (
       <Screen
         actions={
           <ActionBar>
-            <Button variant="secondary" onClick={() => setStep('code')}>
-              {t('common.back')}
+            <Button variant="secondary" onClick={opened ? leave : () => setStep('code')}>
+              {t(opened ? 'common.cancel' : 'common.back')}
             </Button>
             <Button onClick={accept} disabled={!pasted.trim()}>
               {t('common.continue')}
@@ -388,6 +413,15 @@ export const SellCar = ({
         }
       >
         {header}
+        {opened && !shown && (
+          <div className="flex flex-col items-start gap-2">
+            <Notice>{t('car_sell.resume')}</Notice>
+            {/* A new sale is the person's own step: its transfer code sweeps. */}
+            <Button variant="ghost" size="sm" onClick={startOver}>
+              {t('car_sell.start_again')}
+            </Button>
+          </div>
+        )}
         {shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>}
         <TextField
           label={t('car_sell.accept_label')}
@@ -460,10 +494,19 @@ export const SellCar = ({
             {t(locked ? 'car_sell.locked.cancelled' : 'car_sell.cancelled')}
           </Notice>
         )}
-        <fieldset className="flex flex-col gap-1.5" aria-labelledby={legendId}>
+        <fieldset
+          className="flex flex-col gap-1.5"
+          aria-labelledby={legendId}
+          aria-describedby={locked ? lockedWhyId : undefined}
+        >
           <legend id={legendId} className="mb-2.5 text-body-sm font-medium text-ink">
             {t('car_sell.choice')}
           </legend>
+          {locked && (
+            <p id={lockedWhyId} className="text-label font-normal text-muted">
+              {t('car_sell.locked.why')}
+            </p>
+          )}
           {CHOICES.map((choice) => (
             <ChoiceOption
               key={String(choice.erasable)}
@@ -483,6 +526,10 @@ export const SellCar = ({
           title={t('car_sell.confirm.title', { vehicle })}
           description={t('car_sell.confirm.body', { choice: t(choiceTitle(erasable)) })}
         >
+          {/* Who it goes to, for the two to compare with the buyer's own screen. */}
+          <p className="mb-4 text-body-sm text-muted wrap-anywhere">
+            {t('car_sell.confirm.buyer', { account: shortDid(acceptance.to) })}
+          </p>
           <div className="flex flex-col gap-2">
             <Button variant="destructive" fullWidth onClick={() => void run()}>
               {t('car_sell.sell_action')}

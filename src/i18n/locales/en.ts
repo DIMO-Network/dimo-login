@@ -447,7 +447,7 @@ const en = {
   'car_delete.already.hard': 'Everything from your ownership was deleted.',
   'car_delete.not_controlled.title': 'This vehicle can’t be deleted here',
   'car_delete.not_controlled.body':
-    'It isn’t yours any more: it was sold or transferred.',
+    'It isn’t yours any more: it was sold, moved or transferred.',
   'car_delete.incomplete.title': 'The deletion isn’t confirmed yet',
   'car_delete.incomplete.body':
     'It was sent but not confirmed, so the vehicle may already be deleted. Try again to finish it.',
