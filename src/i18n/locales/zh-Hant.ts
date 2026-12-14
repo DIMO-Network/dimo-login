@@ -423,6 +423,7 @@ const zhHant: LocaleResources = {
   'cars.done': '完成',
   'cars.copy_code': '複製代碼',
   'cars.copied': '已複製',
+  'cars.not_now': '稍後再說',
   'cars.ended.not_controlled': '它已不再屬於你：已售出、移動或轉讓。',
   'cars.ended.deleted': '它已被刪除。',
   'cars.ended.custody_missing':
@@ -501,7 +502,7 @@ const zhHant: LocaleResources = {
   'car_sell.self.title': '這是你自己的接受代碼',
   'car_sell.self.body': '未做任何變更。新車主需在自己的帳號中貼上你的轉讓代碼。',
   'car_sell.refused.title': '出售遭到拒絕',
-  'car_sell.refused.body': '未做任何變更，新車主的摘要存取權已撤回。請再試一次。',
+  'car_sell.refused.body': '車輛仍屬於你。請再試一次。',
   'car_sell.grant_kept.body':
     '未做任何變更，但無法撤回新車主的摘要存取權。請重新開始以撤回它。',
   'car_sell.start_again': '重新開始',
@@ -535,6 +536,8 @@ const zhHant: LocaleResources = {
   'car_receive.error.title': '無法接收車輛',
   'car_receive.error.body': '請檢查網路連線後再試一次。',
   'car_receive.cancelled': '已取消。未做任何變更。',
+  'car_receive.paused': '已停止確認。準備好後請再次查看。',
+  'car_receive.check_again': '再次查看',
   'stop.title': '要停止共享這輛車嗎？',
   'stop.body': '{{appName}}將無法再存取你的{{vehicle}}。你隨時可以再次共享。',
   'stop.confirm': '停止共享',

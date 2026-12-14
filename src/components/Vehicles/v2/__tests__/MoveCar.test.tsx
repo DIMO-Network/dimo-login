@@ -41,10 +41,12 @@ vi.mock('../../../../context/UIManagerContext', () => ({ useUIManager: () => moc
 
 import {
   DirectoryRejectedError,
+  HeadMovedError,
   moveCar as sdkMoveCar,
   openRepository,
   UsageError,
 } from '@dimo-network/transactions/accounts';
+import { captureException } from '@sentry/react';
 
 import {
   carAccess,
@@ -204,6 +206,8 @@ it('shows a refused move and doesn’t say it moved', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('The move didn’t apply');
   expect(screen.queryByRole('heading', { name: 'Vehicle moved' })).toBeNull();
+  // The directory's answer, not an error to report.
+  expect(captureException).not.toHaveBeenCalled();
   // Try again moves again (moveCar finishes what it started).
   vi.mocked(sdkMoveCar).mockResolvedValue({ car: CAR, era: 1, reissued: 0, revoked: 0 });
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -211,6 +215,73 @@ it('shows a refused move and doesn’t say it moved', async () => {
     await screen.findByRole('heading', { name: 'Vehicle moved' }),
   ).toBeInTheDocument();
   expect(sdkMoveCar).toHaveBeenCalledTimes(2);
+});
+
+describe('a move that may have landed', () => {
+  it('reads a 409 as unknown, and a later refusal too', async () => {
+    vi.mocked(sdkMoveCar)
+      .mockRejectedValueOnce(new HeadMovedError())
+      .mockRejectedValueOnce(new DirectoryRejectedError('stale', 400));
+    renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The move isn’t finished');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(sdkMoveCar).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The move isn’t finished');
+    expect(screen.queryByText('The move didn’t apply')).toBeNull();
+  });
+
+  it('goes back to the list, read again, with Not now', async () => {
+    vi.mocked(sdkMoveCar).mockRejectedValueOnce(new Error('offline'));
+    const { onCancel, onDone } = renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+    confirm();
+    await screen.findByText('The move isn’t finished');
+
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+
+    expect(onDone).toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the list from the sign-in it returns to', async () => {
+    vi.mocked(sdkMoveCar)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new UsageError('self_move', 'same person'));
+    const { onCancel, onDone } = renderFlow();
+    await signIn();
+    await screen.findByText('No data moves.', { exact: false });
+    confirm();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await screen.findByLabelText('Email of your other account');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(onDone).toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
+it('reports no closed passkey prompt', async () => {
+  renderFlow();
+  await signIn();
+  await screen.findByText('No data moves.', { exact: false });
+  mockValidateSession.mockRejectedValue(
+    Object.assign(new Error('closed'), { name: 'NotAllowedError' }),
+  );
+
+  confirm();
+
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Cancelled. Nothing was moved.',
+  );
+  expect(captureException).not.toHaveBeenCalled();
 });
 
 it('ends the flow for a car that isn’t the person’s any more', async () => {

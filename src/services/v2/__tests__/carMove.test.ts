@@ -140,7 +140,8 @@ describe('moveFailure', () => {
     [new PolicyError('custody_key_missing', 'no key'), 'custody_missing'],
     [new PolicyError('custody_acceptance_invalid', 'bad proof'), 'refused'],
     [new DirectoryRejectedError('refused', 400), 'refused'],
-    [new HeadMovedError(), 'refused'],
+    // A 409 may follow an earlier attempt that landed (a lagging read): unknown.
+    [new HeadMovedError(), 'failed'],
     [new ClockSkewError(90_000_000), 'clock_skew'],
     [Object.assign(new Error('closed'), { name: 'NotAllowedError' }), 'cancelled'],
     [new Error('offline'), 'failed'],

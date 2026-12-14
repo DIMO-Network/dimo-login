@@ -493,6 +493,7 @@ const es: PluralLocaleResources = {
   'cars.done': 'Listo',
   'cars.copy_code': 'Copiar código',
   'cars.copied': 'Copiado',
+  'cars.not_now': 'Ahora no',
   'cars.ended.not_controlled': 'Ya no es tuyo: se vendió, se movió o se transfirió.',
   'cars.ended.deleted': 'Se eliminó.',
   'cars.ended.custody_missing':
@@ -589,8 +590,7 @@ const es: PluralLocaleResources = {
   'car_sell.self.body':
     'No cambió nada. El nuevo propietario pega tu código de transferencia en su propia cuenta.',
   'car_sell.refused.title': 'La venta fue rechazada',
-  'car_sell.refused.body':
-    'No cambió nada, y se retiró el acceso del nuevo propietario al resumen. Inténtalo de nuevo.',
+  'car_sell.refused.body': 'El vehículo sigue siendo tuyo. Inténtalo de nuevo.',
   'car_sell.grant_kept.body':
     'No cambió nada, pero no se pudo retirar el acceso del nuevo propietario al resumen. Empieza de nuevo para retirarlo.',
   'car_sell.start_again': 'Empezar de nuevo',
@@ -629,6 +629,8 @@ const es: PluralLocaleResources = {
   'car_receive.error.title': 'No se pudo aceptar el vehículo',
   'car_receive.error.body': 'Revisa tu conexión e inténtalo de nuevo.',
   'car_receive.cancelled': 'Cancelado. No cambió nada.',
+  'car_receive.paused': 'Se dejó de comprobar. Revisa de nuevo cuando quieras.',
+  'car_receive.check_again': 'Revisar de nuevo',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

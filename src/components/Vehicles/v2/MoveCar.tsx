@@ -17,6 +17,7 @@ import {
   requestOtherAccountCode,
   signInToOtherAccount,
 } from '../../../services/v2/carMove';
+import { isExpected } from '../../../services/v2/carChange';
 import { carAccess, type CarAccessEntry } from '../../../services/v2/cars';
 import {
   AccountNeedsSupportError,
@@ -102,9 +103,11 @@ const emptyCode = () => Array<string>(CODE_LENGTH).fill('');
  * to, that no data moves, and the person's own shares of the car, which carry
  * over (made again from the other account). Then a confirmation naming the
  * car and the account; only that moves it. A move that stopped partway is
- * finished by Try again, which never repeats a share. Every car call runs
- * useCarSession first, as the other car screens do. `onDone` once the car
- * moved, or isn't the person's to move.
+ * finished by Try again, which never repeats a share; after one, a refusal
+ * says nothing of what it did, so it reads as unfinished too, and leaving goes
+ * back to the list, read again. Every car call runs useCarSession first, as
+ * the other car screens do. `onDone` once the car moved, may have, or isn't the
+ * person's to move.
  */
 export const MoveCar = ({
   user,
@@ -118,7 +121,7 @@ export const MoveCar = ({
   details?: CarDetails;
   /** Nothing was moved: back to the car. */
   onCancel: () => void;
-  /** The car moved, or isn't the person's: back to the list. */
+  /** The car moved, may have, or isn't the person's: back to the list. */
   onDone: () => void;
 }) => {
   const t = useT();
@@ -146,12 +149,15 @@ export const MoveCar = ({
   const [moving, setMoving] = useState(false);
   const [failure, setFailure] = useState<MoveFailure | null>(null);
   const [moved, setMoved] = useState<CarMove | null>(null);
+  // A move that may have started: leaving reads the list again.
+  const [started, setStarted] = useState(false);
   const running = useRef(false);
   const closeConfirm = useCallback(() => setConfirming(false), []);
 
   const endedBody = failure ? ENDED[failure.kind] : undefined;
   const view = moved ? 'done' : endedBody ? 'ended' : other ? 'review' : 'sign_in';
   const root = useStepFocus(view);
+  const leave = started ? onDone : onCancel;
 
   const backToSignIn = (why: SignInProblem | 'signed_out') => {
     setOther(null);
@@ -243,8 +249,11 @@ export const MoveCar = ({
       if (!(await ready())) return;
       setMoved(await moveCar(user, other, car));
     } catch (error) {
-      captureException(error);
-      const failed = moveFailure(error);
+      let failed = moveFailure(error);
+      // After a move that may have started, this attempt's refusal says nothing of it.
+      if (started && failed.kind === 'refused') failed = { kind: 'failed' };
+      if (!isExpected(failed)) captureException(error);
+      if (failed.kind === 'failed') setStarted(true);
       if (failed.kind === 'self') backToSignIn('same_account');
       else if (failed.kind === 'signed_out') backToSignIn('signed_out');
       else setFailure(failed);
@@ -292,11 +301,7 @@ export const MoveCar = ({
       <Screen
         actions={
           <ActionBar>
-            <Button
-              variant="secondary"
-              onClick={onCancel}
-              disabled={sending || signingIn}
-            >
+            <Button variant="secondary" onClick={leave} disabled={sending || signingIn}>
               {t('common.cancel')}
             </Button>
             {sent ? (
@@ -384,8 +389,8 @@ export const MoveCar = ({
       <Screen
         actions={
           <ActionBar>
-            <Button variant="secondary" onClick={onCancel} disabled={moving}>
-              {t('common.cancel')}
+            <Button variant="secondary" onClick={leave} disabled={moving}>
+              {t(started ? 'cars.not_now' : 'common.cancel')}
             </Button>
             <Button
               onClick={() => (retry ? void run() : setConfirming(true))}

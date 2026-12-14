@@ -13,6 +13,7 @@ const enCars = {
   'cars.done': 'Done',
   'cars.copy_code': 'Copy code',
   'cars.copied': 'Copied',
+  'cars.not_now': 'Not now',
   'cars.ended.not_controlled':
     'It isn’t yours any more: it was sold, moved or transferred.',
   'cars.ended.deleted': 'It was deleted.',
@@ -105,8 +106,7 @@ const enCars = {
   'car_sell.self.body':
     'Nothing changed. The new owner pastes your transfer code in their own account.',
   'car_sell.refused.title': 'The sale was refused',
-  'car_sell.refused.body':
-    'Nothing changed, and the new owner’s summary access was withdrawn. Try again.',
+  'car_sell.refused.body': 'The vehicle is still yours. Try again.',
   'car_sell.grant_kept.body':
     'Nothing changed, but the new owner’s summary access couldn’t be withdrawn. Start again to withdraw it.',
   'car_sell.start_again': 'Start again',
@@ -144,6 +144,8 @@ const enCars = {
   'car_receive.error.title': 'Couldn’t accept the vehicle',
   'car_receive.error.body': 'Check your connection and try again.',
   'car_receive.cancelled': 'Cancelled. Nothing changed.',
+  'car_receive.paused': 'Checking stopped. Check again when you’re ready.',
+  'car_receive.check_again': 'Check again',
 } as const;
 
 export default enCars;

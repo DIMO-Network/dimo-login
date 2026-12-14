@@ -36,6 +36,8 @@ import {
   UsageError,
 } from '@dimo-network/transactions/accounts';
 
+import { captureException } from '@sentry/react';
+
 import { emailSessionForCars, openContext } from '../../../../services/v2/cars';
 import { ReceiveCar } from '../ReceiveCar';
 
@@ -109,6 +111,8 @@ it('refuses a transfer code that isn’t one, before any call', async () => {
     await screen.findByText('This isn’t a transfer code. Check it and paste it again.'),
   ).toBeInTheDocument();
   expect(acceptTransfer).not.toHaveBeenCalled();
+  // Read on the device: no session check, so no passkey prompt for a bad paste.
+  expect(mockValidateSession).not.toHaveBeenCalled();
 });
 
 it('asks for a new code when the seller’s is out of date', async () => {
@@ -122,6 +126,7 @@ it('asks for a new code when the seller’s is out of date', async () => {
   );
   expect(screen.queryByText(ACCEPTANCE_CODE)).toBeNull();
   expect(claimCar).not.toHaveBeenCalled();
+  expect(captureException).not.toHaveBeenCalled();
 });
 
 it('says the car is already the person’s', async () => {
@@ -133,6 +138,65 @@ it('says the car is already the person’s', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'This vehicle is already yours',
   );
+  expect(captureException).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['deleted-soft', 'Deleted, history kept'],
+  ['deleted-hard', 'Deleted'],
+] as const)(
+  'labels a car the person deleted since as %s, never Active',
+  async (state, label) => {
+    vi.mocked(claimCar).mockResolvedValue({ did: CAR, finished: true, state });
+    renderFlow();
+    pasteStart();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vehicle received' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('Active')).toBeNull();
+  },
+);
+
+it('stops asking when the passkey prompt is closed, and Check again asks again', async () => {
+  const closed = Object.assign(new Error('closed'), { name: 'NotAllowedError' });
+  vi.mocked(claimCar).mockResolvedValue({ did: CAR, finished: true, state: 'active' });
+  renderFlow();
+  pasteStart();
+  await screen.findByText(ACCEPTANCE_CODE);
+  mockValidateSession.mockRejectedValueOnce(closed);
+
+  expect(await screen.findByRole('button', { name: 'Check again' })).toBeInTheDocument();
+  const asked = mockValidateSession.mock.calls.length;
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  expect(mockValidateSession).toHaveBeenCalledTimes(asked);
+  expect(claimCar).not.toHaveBeenCalled();
+  expect(captureException).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+
+  expect(
+    await screen.findByRole('heading', { name: 'Vehicle received' }),
+  ).toBeInTheDocument();
+});
+
+it('reports a check that keeps failing once', async () => {
+  vi.mocked(claimCar)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ did: CAR, finished: true, state: 'active' });
+  renderFlow();
+  pasteStart();
+
+  expect(
+    await screen.findByRole('heading', { name: 'Vehicle received' }),
+  ).toBeInTheDocument();
+  expect(claimCar).toHaveBeenCalledTimes(4);
+  expect(captureException).toHaveBeenCalledTimes(1);
 });
 
 it.each([

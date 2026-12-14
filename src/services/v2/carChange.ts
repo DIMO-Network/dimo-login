@@ -28,11 +28,14 @@ import { forgetV2Session } from './accountsV2';
  * - `deleted`: the car was deleted;
  * - `custody_missing`: no custody key of the person's is the car's;
  * - `unknown_car`: the person's records (or the directory) have no such car;
- * - `refused`: the directory refused the custody change (the car changed
- *   meanwhile, or the time didn't match its clock): it didn't apply;
+ * - `refused`: the directory refused the custody change (a 4xx other than
+ *   409: the time didn't match its clock, say): this attempt didn't apply;
  * - `clock_skew`: a sign-in found the device clock more than 24 h off;
  * - `cancelled`: the person closed a passkey prompt (useCarSession);
- * - `failed`: anything else, whose outcome may be unknown.
+ * - `failed`: anything else, whose outcome may be unknown. A 409
+ *   (HeadMovedError) is one: the head moved, perhaps to an earlier attempt of
+ *   this change that landed while the directory's reads lag (sellCar rethrows
+ *   that case with the summary grant kept), so it can't be told from a refusal.
  */
 export type ChangeFailure =
   | { kind: 'not_controlled' }
@@ -54,9 +57,8 @@ const promptClosed = (error: unknown) =>
 export const changeFailure = (error: unknown): ChangeFailure => {
   if (error instanceof DeactivatedError) return { kind: 'deleted' };
   if (error instanceof ClockSkewError) return { kind: 'clock_skew' };
-  if (error instanceof DirectoryRejectedError || error instanceof HeadMovedError) {
-    return { kind: 'refused' };
-  }
+  if (error instanceof HeadMovedError) return { kind: 'failed' };
+  if (error instanceof DirectoryRejectedError) return { kind: 'refused' };
   if (error instanceof DidNotFoundError) return { kind: 'unknown_car' };
   if (error instanceof UsageError) {
     if (error.code === 'car_deleted') return { kind: 'deleted' };
@@ -69,6 +71,27 @@ export const changeFailure = (error: unknown): ChangeFailure => {
   if (promptClosed(error)) return { kind: 'cancelled' };
   return { kind: 'failed' };
 };
+
+/**
+ * Outcomes of the person's doing or the directory's answer, which the screens
+ * show and never report to Sentry: a closed passkey prompt, a refusal, a code
+ * that isn't one or is out of date, the person's own car or account, an
+ * acceptance that doesn't match, a sale not landed yet, a second session ended.
+ */
+const EXPECTED = new Set([
+  'cancelled',
+  'refused',
+  'code_invalid',
+  'wrong_car',
+  'stale',
+  'self',
+  'acceptance_invalid',
+  'not_yet',
+  'signed_out',
+]);
+
+/** Whether a failure kind (ChangeFailure, MoveFailure, TransferFailure) is an expected outcome. */
+export const isExpected = ({ kind }: { kind: string }): boolean => EXPECTED.has(kind);
 
 /**
  * Runs a custody change; when `remeasure` says its failure may come from the

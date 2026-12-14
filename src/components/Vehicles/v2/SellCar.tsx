@@ -14,6 +14,7 @@ import {
   transferFailure,
   type TransferFailure,
 } from '../../../services/v2/carTransfer';
+import { isExpected } from '../../../services/v2/carChange';
 import {
   ActionBar,
   Button,
@@ -127,10 +128,13 @@ const ChoiceOption = ({
  * by default), with the note that the new owner sees a summary of the
  * vehicle and never the seller's trips or locations. Then a confirmation
  * naming the car and the choice; only that sells it (sellCar, with the
- * choice as `erasable`). A refused sale says so and sells nothing; one whose
- * outcome is unknown is finished by Try again, which never sells twice.
+ * choice as `erasable`). A refused sale says so and sells nothing. One whose
+ * outcome is unknown (a 409 included: an earlier attempt may have landed) locks
+ * the choice until Start again: Try again finishes that sale, never sells
+ * twice, and a later refusal reads as unknown too, since it says nothing of the
+ * earlier attempt; Not now and Cancel then go back to the list, read again.
  * Every car call runs useCarSession first, as the other car screens do.
- * `onDone` once the car is sold, or isn't the person's to sell.
+ * `onDone` once the car is sold, may have been, or isn't the person's to sell.
  */
 export const SellCar = ({
   user,
@@ -144,7 +148,7 @@ export const SellCar = ({
   details?: CarDetails;
   /** Nothing was sold: back to the car. */
   onCancel: () => void;
-  /** The car was sold, or isn't the person's: back to the list. */
+  /** The car was sold, may have been, or isn't the person's: back to the list. */
   onDone: () => void;
 }) => {
   const t = useT();
@@ -157,7 +161,7 @@ export const SellCar = ({
 
   const [step, setStep] = useState<'code' | 'accept' | 'choose'>('code');
   const [startCode, setStartCode] = useState<string | null>(null);
-  const [startFailed, setStartFailed] = useState(false);
+  const [startProblem, setStartProblem] = useState<'failed' | 'cancelled' | null>(null);
   const [pasted, setPasted] = useState('');
   const [pasteError, setPasteError] = useState<TranslationKey | null>(null);
   const [acceptance, setAcceptance] = useState<TransferAcceptance | null>(null);
@@ -166,26 +170,30 @@ export const SellCar = ({
   const [selling, setSelling] = useState(false);
   const [failure, setFailure] = useState<TransferFailure | null>(null);
   const [sold, setSold] = useState<{ erasable: boolean } | null>(null);
+  // An attempt may have landed with this choice: it stays until Start again.
+  const [locked, setLocked] = useState(false);
   const running = useRef(false);
   const closeConfirm = useCallback(() => setConfirming(false), []);
 
   const endedBody = failure ? ENDED[failure.kind] : undefined;
   const view = sold ? 'done' : endedBody ? 'ended' : step;
   const root = useStepFocus(view);
+  // Leaving after a sale that may have landed reads the list again.
+  const leave = locked ? onDone : onCancel;
 
   // The transfer code: on opening, and again for Try again or Start again.
   const start = async () => {
     if (running.current) return;
     running.current = true;
-    setStartFailed(false);
+    setStartProblem(null);
     try {
       if (!(await ready())) return;
       setStartCode(await startSale(user, car));
     } catch (error) {
-      captureException(error);
       const failed = transferFailure(error);
+      if (!isExpected(failed)) captureException(error);
       if (ENDED[failed.kind]) setFailure(failed);
-      else setStartFailed(true);
+      else setStartProblem(failed.kind === 'cancelled' ? 'cancelled' : 'failed');
     } finally {
       running.current = false;
     }
@@ -196,7 +204,11 @@ export const SellCar = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A new transfer code (startTransfer withdraws what this attempt left) and
+  // the choice back on No, the safe default.
   const startAgain = () => {
+    setLocked(false);
+    setErasable(false);
     setFailure(null);
     setAcceptance(null);
     setPasted('');
@@ -233,8 +245,11 @@ export const SellCar = ({
       await sellCar(user, car, acceptance, erasable);
       setSold({ erasable });
     } catch (error) {
-      captureException(error);
-      const failed = transferFailure(error);
+      let failed = transferFailure(error);
+      // After an attempt that may have landed, this one's refusal says nothing of it.
+      if (locked && failed.kind === 'refused') failed = { kind: 'failed' };
+      if (!isExpected(failed)) captureException(error);
+      if (failed.kind === 'failed') setLocked(true);
       setFailure(failed);
       if (failed.kind === 'wrong_car') {
         setPasteError('car_sell.accept_wrong_car');
@@ -284,7 +299,7 @@ export const SellCar = ({
       <Screen
         actions={
           <ActionBar>
-            <Button variant="secondary" onClick={onCancel}>
+            <Button variant="secondary" onClick={leave}>
               {t('common.cancel')}
             </Button>
             <Button onClick={() => setStep('accept')} disabled={!startCode}>
@@ -294,11 +309,15 @@ export const SellCar = ({
         }
       >
         {header}
-        {startFailed ? (
+        {startProblem ? (
           <div className="flex flex-col items-start gap-2">
-            <ErrorBox title={t('car_sell.code_error')}>
-              {t('share.load_error.body')}
-            </ErrorBox>
+            {startProblem === 'cancelled' ? (
+              <Notice role="status">{t('car_sell.cancelled')}</Notice>
+            ) : (
+              <ErrorBox title={t('car_sell.code_error')}>
+                {t('share.load_error.body')}
+              </ErrorBox>
+            )}
             <Button variant="secondary" size="sm" onClick={() => void start()}>
               {t('common.try_again')}
             </Button>
@@ -351,8 +370,7 @@ export const SellCar = ({
     const shown = failure && SHOWN[failure.kind];
     const again = failure?.kind === 'grant_kept';
     const retry = !!shown && !again;
-    // A sale that may have landed keeps its choice: Try again finishes that sale.
-    const locked = failure?.kind === 'failed';
+    // A sale that may have landed keeps its choice (locked): Try again finishes it.
     const choose = (next: boolean) => {
       if (selling || locked || next === erasable) return;
       setErasable(next);
@@ -363,13 +381,20 @@ export const SellCar = ({
       <Screen
         actions={
           <ActionBar>
-            <Button
-              variant="secondary"
-              onClick={() => setStep('accept')}
-              disabled={selling}
-            >
-              {t('common.back')}
-            </Button>
+            {/* Locked, nothing goes back to change it: Not now leaves, read again. */}
+            {locked ? (
+              <Button variant="secondary" onClick={onDone} disabled={selling}>
+                {t('cars.not_now')}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => setStep('accept')}
+                disabled={selling}
+              >
+                {t('common.back')}
+              </Button>
+            )}
             {again ? (
               <Button onClick={startAgain}>{t('car_sell.start_again')}</Button>
             ) : (

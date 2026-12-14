@@ -39,6 +39,8 @@ import {
   UsageError,
 } from '@dimo-network/transactions/accounts';
 
+import { captureException } from '@sentry/react';
+
 import { emailSessionForCars, openContext } from '../../../../services/v2/cars';
 import { SellCar } from '../SellCar';
 
@@ -213,9 +215,13 @@ describe('a refused sale', () => {
     confirm();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The sale was refusedNothing changed, and the new owner’s summary access was withdrawn. Try again.',
+      'The sale was refusedThe vehicle is still yours. Try again.',
     );
+    // The SDK may keep the summary grant (a failed re-read): never claimed withdrawn.
+    expect(screen.queryByText(/withdrawn/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+    // The person's doing or the directory's answer, not an error to report.
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it('says when the summary access couldn’t be withdrawn, and starts again for a new code', async () => {
@@ -252,6 +258,7 @@ describe('a refused sale', () => {
     );
     expect(screen.getByLabelText('The new owner’s acceptance code')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it('confirms another choice afresh, never with Try again', async () => {
@@ -304,6 +311,117 @@ describe('a refused sale', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Vehicle sold' })).toBeNull();
   });
+});
+
+describe('a sale that may have landed', () => {
+  const offline = () => new Error('offline');
+
+  it('keeps the choice through a new acceptance code, and Try again sends it', async () => {
+    vi.mocked(sdkSellCar)
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(new PolicyError('custody_acceptance_invalid', 'bad proof'));
+    renderFlow();
+    await toChoice();
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+    // No way back to change it: Not now leaves, Try again finishes.
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Sent back for a new acceptance code, then on again.
+    expect(
+      await screen.findByText('The acceptance code doesn’t match this sale'),
+    ).toBeInTheDocument();
+    pasteAcceptance();
+    await screen.findByRole('group', { name: CHOICE });
+
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeChecked();
+    expect(screen.getByRole('radio', { name: ERASABLE })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+  });
+
+  it('reads a 409 as unknown: the choice stays locked, and a later refusal keeps it', async () => {
+    vi.mocked(sdkSellCar)
+      .mockRejectedValueOnce(new HeadMovedError())
+      .mockRejectedValueOnce(new DirectoryRejectedError('stale', 400))
+      .mockResolvedValueOnce({ car: CAR, era: 2, summaryGrant: 'at://g' });
+    renderFlow();
+    await toChoice();
+    fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+    confirm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The sale isn’t confirmed yet',
+    );
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // An earlier attempt may have landed: still unknown, never "refused".
+    await waitFor(() => expect(sdkSellCar).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The sale isn’t confirmed yet',
+    );
+    expect(screen.queryByText('The sale was refused')).toBeNull();
+    expect(screen.getByRole('radio', { name: KEEP })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByText(
+        'It’s the new owner’s now. They can delete your data from before the sale.',
+      ),
+    ).toBeInTheDocument();
+    expect(sdkSellCar).toHaveBeenLastCalledWith(CTX, CAR, ACCEPTANCE, { erasable: true });
+  });
+
+  it('goes back to the list, read again, with Not now', async () => {
+    vi.mocked(sdkSellCar).mockRejectedValueOnce(offline());
+    const { onCancel, onDone } = renderFlow();
+    await toChoice();
+    confirm();
+    await screen.findByText('The sale isn’t confirmed yet');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+
+    expect(onDone).toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
+it('starts again with the choice back on No', async () => {
+  vi.mocked(sdkSellCar).mockRejectedValueOnce(
+    new SummaryGrantNotRevokedError('at://g', new HeadMovedError(), new Error('down')),
+  );
+  renderFlow();
+  await toChoice();
+  fireEvent.click(screen.getByRole('radio', { name: ERASABLE }));
+  confirm();
+  fireEvent.click(await screen.findByRole('button', { name: 'Start again' }));
+
+  expect(await screen.findByText(START)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  pasteAcceptance();
+  await screen.findByRole('group', { name: CHOICE });
+  expect(screen.getByRole('radio', { name: KEEP })).toBeChecked();
+  expect(screen.getByRole('radio', { name: KEEP })).toBeEnabled();
+});
+
+it('says so when the passkey prompt is closed before the transfer code', async () => {
+  vi.mocked(startTransfer)
+    .mockRejectedValueOnce(
+      Object.assign(new Error('closed'), { name: 'NotAllowedError' }),
+    )
+    .mockResolvedValueOnce({ car: CAR, era: 1 });
+  renderFlow();
+
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Cancelled. Nothing changed.',
+  );
+  expect(screen.queryByText('Couldn’t start the sale')).toBeNull();
+  expect(captureException).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByText(START)).toBeInTheDocument();
 });
 
 it('offers to try again when the sale couldn’t start', async () => {

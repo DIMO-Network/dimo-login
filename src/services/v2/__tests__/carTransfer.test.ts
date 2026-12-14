@@ -33,9 +33,12 @@ import {
 } from '@dimo-network/transactions/accounts';
 
 import { forgetV2Session } from '../accountsV2';
+import { isExpected } from '../carChange';
+import { openContext } from '../cars';
 import {
   claimCar,
   readAcceptance,
+  readTransferStart,
   receiveCar,
   sellCar,
   startSale,
@@ -127,23 +130,31 @@ describe('the seller', () => {
 });
 
 describe('the buyer', () => {
-  it('accepts the transfer code, trimmed, and gives the acceptance code', async () => {
+  it('reads the transfer code, trimmed, without a call', () => {
+    expect(readTransferStart(` ${encodeTransferStart({ car: CAR, era: 1 })}\n`)).toEqual({
+      car: CAR,
+      era: 1,
+    });
+    expect(openContext).not.toHaveBeenCalled();
+  });
+
+  it('refuses a transfer code that isn’t one', () => {
+    let error: unknown;
+    try {
+      readTransferStart('nope');
+    } catch (e) {
+      error = e;
+    }
+    expect(transferFailure(error)).toEqual({ kind: 'code_invalid' });
+  });
+
+  it('accepts the transfer and gives the acceptance code', async () => {
     vi.mocked(acceptTransfer).mockResolvedValue(ACCEPTANCE);
 
-    const received = await receiveCar(
-      USER,
-      ` ${encodeTransferStart({ car: CAR, era: 1 })} `,
-    );
+    const received = await receiveCar(USER, { car: CAR, era: 1 });
 
     expect(acceptTransfer).toHaveBeenCalledWith(CTX, { car: CAR, era: 1 });
     expect(received).toEqual({ car: CAR, code: encodeTransferAcceptance(ACCEPTANCE) });
-  });
-
-  it('refuses a transfer code that isn’t one, before any call', async () => {
-    const error = await receiveCar(USER, 'nope').catch((e: unknown) => e);
-
-    expect(transferFailure(error)).toEqual({ kind: 'code_invalid' });
-    expect(acceptTransfer).not.toHaveBeenCalled();
   });
 
   it('claims the car', async () => {
@@ -180,11 +191,35 @@ describe('transferFailure', () => {
     [new DidNotFoundError(CAR), 'unknown_car'],
     [new PolicyError('custody_key_missing', 'no key'), 'custody_missing'],
     [new DirectoryRejectedError('refused', 400), 'refused'],
-    [new HeadMovedError(), 'refused'],
+    // sellCar rethrows a lagging-read 409 with the grant kept: unknown.
+    [new HeadMovedError(), 'failed'],
     [new ClockSkewError(90_000_000), 'clock_skew'],
     [Object.assign(new Error('closed'), { name: 'AbortError' }), 'cancelled'],
     [new Error('offline'), 'failed'],
   ])('reads %s as %s', (error, kind) => {
     expect(transferFailure(error)).toEqual({ kind });
   });
+});
+
+describe('isExpected', () => {
+  it.each([
+    'cancelled',
+    'refused',
+    'code_invalid',
+    'wrong_car',
+    'stale',
+    'self',
+    'acceptance_invalid',
+    'not_yet',
+    'signed_out',
+  ])('keeps %s, the person’s outcome, from Sentry', (kind) => {
+    expect(isExpected({ kind })).toBe(true);
+  });
+
+  it.each(['failed', 'grant_kept', 'clock_skew', 'custody_missing', 'not_controlled'])(
+    'reports %s',
+    (kind) => {
+      expect(isExpected({ kind })).toBe(false);
+    },
+  );
 });

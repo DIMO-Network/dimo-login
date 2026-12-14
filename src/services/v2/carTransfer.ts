@@ -28,6 +28,7 @@ import {
   startTransfer,
   SummaryGrantNotRevokedError,
   type TransferAcceptance,
+  type TransferStart,
   UsageError,
 } from '@dimo-network/transactions/accounts';
 
@@ -35,7 +36,7 @@ import type { V2User } from './accountsV2';
 import { changeFailure, type ChangeFailure, measuringClock } from './carChange';
 import { openContext } from './cars';
 
-export type { CarSale, TransferAcceptance };
+export type { CarSale, TransferAcceptance, TransferStart };
 
 /** A code as pasted, without the spaces and line breaks a message or a copy may add. */
 const pastedCode = (code: string) => code.replace(/\s+/g, '');
@@ -73,15 +74,20 @@ export const sellCar = async (
 };
 
 /**
- * The buyer's step: reads the seller's transfer code (UsageError
- * `transfer_code_invalid`, before any call), accepts it, and gives the car
- * and the acceptance code for the seller. Throws what acceptTransfer throws.
+ * The seller's transfer code, read without a call (so before any session
+ * check): UsageError `transfer_code_invalid` when it isn't one.
+ */
+export const readTransferStart = (code: string): TransferStart =>
+  decodeTransferStart(pastedCode(code));
+
+/**
+ * The buyer's step: accepts the transfer (readTransferStart) and gives the
+ * car and the acceptance code for the seller. Throws what acceptTransfer throws.
  */
 export const receiveCar = async (
   user: V2User,
-  code: string,
+  start: TransferStart,
 ): Promise<{ car: string; code: string }> => {
-  const start = decodeTransferStart(pastedCode(code));
   const acceptance = await acceptTransfer(await openContext(user), start);
   return { car: acceptance.car, code: encodeTransferAcceptance(acceptance) };
 };
@@ -102,8 +108,9 @@ export const claimCar = async (user: V2User, car: string): Promise<CarEntry> =>
  *   era, buyer or proof): the buyer makes a new one;
  * - `grant_kept`: the sale was refused and the buyer's summary grant couldn't
  *   be withdrawn: a new transfer code (startTransfer) withdraws it.
- * `refused` withdrew the summary grant. `failed` may have landed: selling
- * again finishes it.
+ * `refused` (a 4xx other than 409) may have kept the summary grant (the SDK
+ * keeps it when its re-read of the log fails). `failed`, a 409 included, may
+ * have landed: selling again finishes it.
  */
 export type TransferFailure =
   | { kind: 'code_invalid' }

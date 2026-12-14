@@ -418,6 +418,7 @@ const zhHans: LocaleResources = {
   'cars.done': '完成',
   'cars.copy_code': '复制代码',
   'cars.copied': '已复制',
+  'cars.not_now': '暂不',
   'cars.ended.not_controlled': '它已不再属于你：已被售出、移动或转让。',
   'cars.ended.deleted': '它已被删除。',
   'cars.ended.custody_missing':
@@ -496,7 +497,7 @@ const zhHans: LocaleResources = {
   'car_sell.self.title': '这是你自己的接受代码',
   'car_sell.self.body': '未做任何更改。新车主需在自己的账号中粘贴你的转让代码。',
   'car_sell.refused.title': '出售被拒绝',
-  'car_sell.refused.body': '未做任何更改，新车主的概览访问权限已撤回。请重试。',
+  'car_sell.refused.body': '车辆仍归你所有。请重试。',
   'car_sell.grant_kept.body':
     '未做任何更改，但无法撤回新车主的概览访问权限。请重新开始以撤回它。',
   'car_sell.start_again': '重新开始',
@@ -530,6 +531,8 @@ const zhHans: LocaleResources = {
   'car_receive.error.title': '无法接收车辆',
   'car_receive.error.body': '请检查网络连接后重试。',
   'car_receive.cancelled': '已取消。未做任何更改。',
+  'car_receive.paused': '已停止检查。准备好后请再次查看。',
+  'car_receive.check_again': '再次查看',
   'stop.title': '要停止共享此车辆吗？',
   'stop.body': '{{appName}}将无法再访问你的{{vehicle}}。你可以随时再次共享。',
   'stop.confirm': '停止共享',

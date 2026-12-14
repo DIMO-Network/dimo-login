@@ -455,6 +455,7 @@ const ja: LocaleResources = {
   'cars.done': '完了',
   'cars.copy_code': 'コードをコピー',
   'cars.copied': 'コピーしました',
+  'cars.not_now': '今はしない',
   'cars.ended.not_controlled':
     'この車両はすでにあなたのものではありません。売却、移動、または譲渡されています。',
   'cars.ended.deleted': '削除されています。',
@@ -551,8 +552,7 @@ const ja: LocaleResources = {
   'car_sell.self.body':
     '何も変更されていません。新しい所有者は、自分のアカウントにあなたの譲渡コードを貼り付けます。',
   'car_sell.refused.title': '売却は拒否されました',
-  'car_sell.refused.body':
-    '何も変更されておらず、新しい所有者の概要へのアクセスは取り消されました。もう一度お試しください。',
+  'car_sell.refused.body': '車両は引き続きあなたのものです。もう一度お試しください。',
   'car_sell.grant_kept.body':
     '何も変更されていませんが、新しい所有者の概要へのアクセスを取り消せませんでした。取り消すには、最初からやり直してください。',
   'car_sell.start_again': '最初からやり直す',
@@ -592,6 +592,8 @@ const ja: LocaleResources = {
   'car_receive.error.title': '車両を受け取れませんでした',
   'car_receive.error.body': '接続を確認して、もう一度お試しください。',
   'car_receive.cancelled': 'キャンセルしました。何も変更されていません。',
+  'car_receive.paused': '確認を停止しました。準備ができたら、もう一度確認してください。',
+  'car_receive.check_again': 'もう一度確認',
   'stop.title': 'この車両の共有を停止しますか？',
   'stop.body':
     '{{appName}}は{{vehicle}}にアクセスできなくなります。いつでも再び共有できます。',
