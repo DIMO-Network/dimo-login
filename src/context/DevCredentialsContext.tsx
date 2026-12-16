@@ -366,10 +366,13 @@ export const DevCredentialsProvider = ({
       });
     }
 
-    // PROVISION_DEVELOPER_LICENSE: the calling app may not be a registered
-    // developer and its redirectUri won't be registered on-chain yet — that's
-    // what this flow sets up. Skip all license validation so KernelSigner is
-    // always initialized and the user can proceed to provisioning.
+    // PROVISION_DEVELOPER_LICENSE writes to the user's developer license: a
+    // new signer whose key goes to the redirect URI's origin, and that URI as
+    // a redirect address. The app asking for it is checked like any login (a
+    // license whose redirect URIs include this one, so who asked is on-chain),
+    // and it must be the page that opened or embeds this one: opened from a
+    // link, there's nobody to take the key, and Continue would only add
+    // someone's redirect address to the user's license.
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
     // An app DID (v2CarsGate: where the config is set) has no developer
     // license: its DID document is its registration instead. It may ask to
@@ -403,26 +406,18 @@ export const DevCredentialsProvider = ({
       if (appCheck && !appCheck.ok) appDidRefusal = appCheck.reason;
       isRegistered = appCheck
         ? appCheck.ok
-        : isProvisionFlow || (await isValidDeveloperLicense(licenseData, redirectUri));
+        : await isValidDeveloperLicense(licenseData, redirectUri);
     } catch (error) {
       if (isStale()) return;
       console.error('Could not check the app’s developer license', error);
       captureException(error);
-      if (isProvisionFlow && !appDid) {
-        // Provisioning skips license validation and only wanted the alias.
-        alias = clientId;
-        isRegistered = true;
-        awaitedBrand = cachedBrand ? null : await brandRequest;
-        if (isStale()) return;
-      } else {
-        // identity-api failed or timed out: say so rather than wait forever.
-        applyDevCredentialsConfig({
-          credentialsUnavailable: true,
-          invalidCredentials: true,
-          waitingForDevLicense: false,
-        });
-        return;
-      }
+      // identity-api failed or timed out: say so rather than wait forever.
+      applyDevCredentialsConfig({
+        credentialsUnavailable: true,
+        invalidCredentials: true,
+        waitingForDevLicense: false,
+      });
+      return;
     }
     if (isStale()) return;
 
@@ -435,7 +430,8 @@ export const DevCredentialsProvider = ({
       callerOriginRef.current,
       isEmbed() ? (getEmbedderOrigin() ?? 'unknown') : null,
     ].filter((origin): origin is string => origin !== null);
-    const fromApp = callers.every((origin) => origin === appOrigin);
+    const unopenedProvision = isProvisionFlow && isStandalone();
+    const fromApp = callers.every((origin) => origin === appOrigin) && !unopenedProvision;
     const isValid = isRegistered && fromApp;
 
     applyDevCredentialsConfig({
@@ -454,13 +450,15 @@ export const DevCredentialsProvider = ({
           clientId,
           appOrigin,
           callers: callers.join(', '),
-          mode: isEmbed() ? 'embed' : 'popup',
+          mode: unopenedProvision ? 'standalone' : isEmbed() ? 'embed' : 'popup',
         });
       }
       console.error(
         fromApp
           ? 'Invalid client ID or redirect URI.'
-          : `This page (${callers.join(', ')}) isn't the redirect URI's origin (${appOrigin}).`,
+          : unopenedProvision
+            ? 'Developer license setup must be opened by the app, in a popup or an embed.'
+            : `This page (${callers.join(', ')}) isn't the redirect URI's origin (${appOrigin}).`,
       );
       return;
     }
