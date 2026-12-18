@@ -28,6 +28,23 @@ export const GLOBAL_ERROR_MESSAGES = {
     title: message('error.credentials_unavailable.title'),
     message: message('error.credentials_unavailable.message'),
   },
+  // An app DID refused for a reason it can fix (appDidRefusal), likewise.
+  appProfileMissing: {
+    title: message('error.invalid_credentials.title'),
+    message: message('error.app_profile_missing.message'),
+  },
+  appProfileInvalid: {
+    title: message('error.invalid_credentials.title'),
+    message: message('error.app_profile_invalid.message'),
+  },
+  redirectUnpublished: {
+    title: message('error.invalid_credentials.title'),
+    message: message('error.redirect_unpublished.message'),
+  },
+  jktInvalid: {
+    title: message('error.invalid_credentials.title'),
+    message: message('error.jkt_invalid.message'),
+  },
   invalidCredentials: {
     title: message('error.invalid_credentials.title'),
     message: message('error.invalid_credentials.message'),

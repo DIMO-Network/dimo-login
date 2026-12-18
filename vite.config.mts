@@ -56,7 +56,19 @@ export default defineConfig(({ command, mode }) => {
       // codes on Turnkey's current flow add 0.2 KiB to the 175.7 measured
       // before them (resuming a stored 'otp_session' and capping its expiry;
       // the sealing and signing load with the code and phone screens): 175.9 KiB.
-      // Removing the feature flags (always on now) takes it to 175.6 KiB.
+      // Removing the feature flags (always on now) takes it to 175.6 KiB, and
+      // every code sign-in on v2 (no v1 code path) to 175.3 KiB. Dropping the
+      // passkey options quietly when accounts offers none (a 404): 175.4 KiB.
+      // Every account call on accounts v2 (no lookup, no v1 client; passkey
+      // sign-in, sign-up and the notice through the wallet chunk): 173.9 KiB.
+      // The code screen telling an outage from a wrong code (its English
+      // copy): 174.0 KiB. App DIDs' published profiles and sign-in codes add
+      // 0.7 KiB to the 173.9 measured with SDK 0.9.0 (the config-only gate,
+      // the jkt param, the refusal messages, the APP_SIGN_IN state and the
+      // English copy; the profile check and the sign-in screen load on
+      // demand): 174.6 KiB. Car delete adds 0.8 KiB, its English copy and the
+      // car states' labels (the delete screen and its SDK calls load when it's
+      // opened): 175.4 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),

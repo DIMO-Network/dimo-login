@@ -22,6 +22,7 @@ import {
   AccountPermissionsSuccess,
   AddVehicle,
   AdvancedTransaction,
+  AppSignIn,
   CancelledTransaction,
   CompatibilityCheck,
   ConnectDevice,
@@ -42,7 +43,6 @@ import {
   RelayEmailNotice,
   SIGN_IN_STATES,
   SignMessage,
-  SignUpCode,
   SuccessfulPermissions,
   SuccessfulTransaction,
   SuccessPage,
@@ -191,7 +191,6 @@ const App = () => {
     [UiStates.OTP_INPUT]: <OtpInput email={email} />,
     [UiStates.PASSKEY_LOGIN_FAIL]: <PasskeyLoginFail email={email} />,
     [UiStates.PASSKEY_GENERATOR]: <PasskeyGeneration />,
-    [UiStates.SIGNUP_VERIFY_EMAIL]: <SignUpCode />,
     [UiStates.SIGNUP_RELAY_NOTICE]: <RelayEmailNotice />,
     [UiStates.PASSKEY_OFFER]: <PasskeyOffer />,
     [UiStates.PHONE_ADD]: <PhoneAdd />,
@@ -214,6 +213,7 @@ const App = () => {
     [UiStates.LOGOUT]: <Logout />,
     [UiStates.PROVISION_DEVELOPER_LICENSE]: <ProvisionDeveloperLicense />,
     [UiStates.CONNECTED_APPS]: <ConnectedApps />,
+    [UiStates.APP_SIGN_IN]: <AppSignIn />,
   };
 
   return (

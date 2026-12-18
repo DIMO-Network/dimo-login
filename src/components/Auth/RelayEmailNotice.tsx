@@ -10,7 +10,7 @@ import { isAppleRelayEmail } from '../../utils/emailUtils';
 import { ActionBar, Button, DoneHeader, Notice, Screen } from '../ui';
 
 /**
- * A brand-new account from Sign in with Apple's Hide My Email address: it
+ * A brand-new account for a Hide My Email address (Sign in with Apple's): it
  * would be separate from any account under the person's own email, so they
  * choose before the passkey step. Without that sign-up in progress it goes to
  * the email screen (an app can't name this state as its entryState).
@@ -21,9 +21,7 @@ export const RelayEmailNotice: FC = () => {
   const { confirmRelay } = useSignUp();
   const { setUiState } = useUIManager();
   const relayDraft =
-    signUpDraft?.kind === 'proof' && isAppleRelayEmail(signUpDraft.email)
-      ? signUpDraft
-      : null;
+    signUpDraft && isAppleRelayEmail(signUpDraft.email) ? signUpDraft : null;
 
   useEffect(() => {
     if (!relayDraft) setUiState(UiStates.EMAIL_INPUT);

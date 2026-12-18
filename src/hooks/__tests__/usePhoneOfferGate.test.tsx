@@ -29,8 +29,25 @@ const Probe = () => {
 };
 const saved = { ...process.env };
 
+const V2_ENV = {
+  REACT_APP_DIMO_ACCOUNTS_URL: 'https://accounts.example/api',
+  REACT_APP_DAUTH_URL: 'https://dauth.example',
+  REACT_APP_DID_DIRECTORY_URL: 'https://directory.example',
+  REACT_APP_TURNKEY_PARENT_ORG_ID: 'parent-org',
+  REACT_APP_POLYGON_RPC_URL: 'https://rpc.example',
+};
+
+// decidePhone gives the whole decision PHONE_DECISION_MS (3 s), its dynamic
+// import of accountsV2 (and the transactions SDK under it) included. Cold, that
+// import alone takes most of the window, and more on a loaded machine, so the
+// offer timed out. Loaded here first, the window times the decision itself.
+beforeAll(async () => {
+  await import('../../services/v2/accountsV2');
+}, 60_000);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.assign(process.env, V2_ENV);
   mockAccountPhone.mockResolvedValue(null);
   mockSnoozed.mockReturnValue(false);
   render(<Probe />);
@@ -44,6 +61,16 @@ it('offers an account with no phone, and loads the screen first', async () => {
   expect(mockAccountPhone).toHaveBeenCalledWith(ACCOUNT);
   expect(mockPreload).toHaveBeenCalled();
 });
+
+it.each(['REACT_APP_DAUTH_URL', 'REACT_APP_DID_DIRECTORY_URL'])(
+  'never offers a phone without %s: the add can only fail',
+  async (name) => {
+    delete process.env[name];
+    await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
+    expect(mockAccountPhone).not.toHaveBeenCalled();
+    expect(mockPreload).not.toHaveBeenCalled();
+  },
+);
 
 it('not an account that has a phone', async () => {
   mockAccountPhone.mockResolvedValue('+15551234567');

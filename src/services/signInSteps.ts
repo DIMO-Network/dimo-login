@@ -16,6 +16,7 @@ import {
   getSmartContractAddress,
   getWalletAddress,
   initializePasskey,
+  openApiKeySession,
   signChallenge,
 } from './turnkeyService';
 import { GenerateChallengeParams, SubmitChallengeParams } from '../models/web3';
@@ -40,10 +41,26 @@ export {
   prepareEnrollment,
   type PreparedEnrollment,
 } from './passkeyEnrollment';
+export {
+  addPasskey,
+  conditionalMediationAvailable,
+  ensureDeployed,
+  passkeyAccount,
+  readAccount,
+  recordSignIn,
+  signUpWithProvenCode,
+  startPasskeySession,
+} from './v2/accountSession';
 
+/**
+ * `passkeySub`: the API-key session a passkey opened (a passkey sign-in, or a
+ * sign-up's, whose account has its new passkey). The key stays in memory, and
+ * once the session lapses the passkey renews it (turnkeyService).
+ */
 async function initializeKernelClient(
   subOrganizationId: string,
   stamper: TStamper,
+  passkeySub: string | null,
 ): Promise<{
   smartContractAddress: `0x${string}`;
   walletAddress: `0x${string}`;
@@ -51,7 +68,7 @@ async function initializeKernelClient(
 }> {
   let expires: number;
   if (stamper instanceof ApiKeyStamper) {
-    await getKernelSigner().openSessionWithApiStamper(subOrganizationId, stamper);
+    await openApiKeySession(subOrganizationId, stamper, passkeySub);
     expires = getKernelSigner().apiSessionClient.expires;
   } else {
     expires = await initializePasskey(subOrganizationId);
@@ -125,16 +142,17 @@ export async function authenticateUser(
   redirectUri: string,
   subOrganizationId: string | null,
   stamper: TStamper,
+  { passkeySub = null }: { passkeySub?: string | null } = {},
 ) {
   if (!subOrganizationId) {
     throw new Error('Could not authenticate user, account not deployed');
   }
   const { smartContractAddress, walletAddress, turnkeySessionExpiration } =
-    await initializeKernelClient(subOrganizationId, stamper);
+    await initializeKernelClient(subOrganizationId, stamper, passkeySub);
 
-  // An app DID (a v2 share request) gets no token: its
-  // redirect URI is unverified, and dex never sees a DID as a client. The
-  // Turnkey session above is all its share needs (accounts v2).
+  // An app DID gets no token: dex never sees a DID as a client. The Turnkey
+  // session above is all its share and its sign-in code need (accounts v2,
+  // then dauth: APP_SIGN_IN, ShareRequest).
   if (clientId?.startsWith('did:')) {
     return {
       accessToken: '',

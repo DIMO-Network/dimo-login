@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { PasskeyAssertion } from '../services/passkeyLookup';
-import { loadPasskeyLookup, type PasskeyLookup } from './usePasskeyChallenge';
+// Types only: the account session module loads with the wallet.
+import type { KeySession } from '../services/v2/accountSession';
+import { loadSignInSteps } from '../services/walletLoader';
 
 /**
- * accounts' challenges last two minutes, counted from when this page asked:
- * a waiting request starts again with a fresh one this long after it asked.
+ * The waiting request signs a STAMP_LOGIN made when it started, and Turnkey
+ * takes only a recent one: it starts again with a fresh one this often.
  */
 export const AUTOFILL_RESTART_MS = 90_000;
 /**
- * After the browser ended the wait, or no challenge came: the first pause
+ * After the browser ended the wait, or the steps didn't load: the first pause
  * before waiting again, doubled after each failure in a row up to
  * AUTOFILL_RESTART_MS, so a browser that keeps refusing isn't asked every
  * few seconds.
@@ -21,18 +22,19 @@ const idle: Run = { stop: () => {}, refresh: () => {} };
 
 /**
  * Passkeys in the email field's autofill list (WebAuthn conditional
- * mediation): while `active` and the browser can, a passkey request waits for
- * the person to pick one from the field's list. `enabled` says the field may
- * be marked for it (`autocomplete="email webauthn"`). A picked passkey goes to
- * `onAssertion` with its challenge; true there means signed in, and anything
- * else starts the wait again. The lookup module and the availability check
- * load on demand, so the first screen carries only this hook.
+ * mediation): while `active` and the browser can, a passkey sign-in
+ * (startPasskeySession) waits for the person to pick one from the field's
+ * list. `enabled` says the field may be marked for it (`autocomplete="email
+ * webauthn"`), only while `active`. Once a passkey is picked, its sign-in goes
+ * to `onSession`; true there means signed in, and anything else starts the
+ * wait again. The sign-in steps and the availability check load on demand
+ * (the wallet chunk), so the first screen carries only this hook.
  *
- * The wait keeps a usable challenge: it starts over every AUTOFILL_RESTART_MS,
+ * The wait keeps a fresh request: it starts over every AUTOFILL_RESTART_MS,
  * and, since timers stand still in a sleeping computer and slow down in a
  * hidden tab, also when the page shows again or the field is focused
- * (`refresh`) with no request waiting or an old challenge. A page restored
- * from the back-forward cache (back from Google or Apple) waits again.
+ * (`refresh`) with no request waiting or an old one. A page restored from the
+ * back-forward cache (back from Google or Apple) waits again.
  *
  * A browser takes one passkey request at a time: `abort()` ends the wait
  * before any other sign-in starts (its own aborts say nothing), and
@@ -41,21 +43,17 @@ const idle: Run = { stop: () => {}, refresh: () => {} };
  */
 export const usePasskeyAutofill = ({
   active,
-  onAssertion,
+  onSession,
 }: {
   active: boolean;
-  onAssertion: (
-    lookup: PasskeyLookup,
-    challenge: string,
-    assertion: PasskeyAssertion,
-  ) => Promise<boolean>;
+  onSession: (session: Promise<KeySession>) => Promise<boolean>;
 }) => {
   const [enabled, setEnabled] = useState(false);
   // Bumped by restart(): the wait starts over.
   const [round, setRound] = useState(0);
-  const latest = useRef(onAssertion);
+  const latest = useRef(onSession);
   useEffect(() => {
-    latest.current = onAssertion;
+    latest.current = onSession;
   });
   const run = useRef<Run>(idle);
 
@@ -63,8 +61,8 @@ export const usePasskeyAutofill = ({
   useEffect(() => {
     if (!active || enabled) return undefined;
     let current = true;
-    loadPasskeyLookup()
-      .then((lookup) => lookup.conditionalMediationAvailable())
+    loadSignInSteps()
+      .then((steps) => steps.conditionalMediationAvailable())
       .then(
         (available) => {
           if (current && available) setEnabled(true);
@@ -81,10 +79,10 @@ export const usePasskeyAutofill = ({
     let stopped = false;
     let controller: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // When the waiting request's challenge was asked for; undefined while
-    // none waits (the browser ended it, or a passkey was picked).
+    // When the waiting request started; undefined while none waits (the
+    // browser ended it, or a passkey was picked).
     let askedAt: number | undefined;
-    // A picked passkey is being looked up: nothing starts meanwhile.
+    // A picked passkey is signing in: nothing starts meanwhile.
     let looking = false;
     let retryMs = AUTOFILL_RETRY_MS;
 
@@ -102,25 +100,27 @@ export const usePasskeyAutofill = ({
       after(AUTOFILL_RESTART_MS);
       void (async () => {
         try {
-          const lookup = await loadPasskeyLookup();
-          const { challenge } = await lookup.fetchPasskeyChallenge();
+          const steps = await loadSignInSteps();
           if (own.signal.aborted) return;
-          const assertion = await lookup.getPasskeyAssertion(challenge, {
+          const { picked, session } = steps.startPasskeySession({
             conditional: true,
             signal: own.signal,
           });
+          await picked;
           if (own.signal.aborted) return;
           clearTimeout(timer);
           askedAt = undefined;
           retryMs = AUTOFILL_RETRY_MS;
           looking = true;
-          const signedIn = await latest.current(lookup, challenge, assertion);
+          const signedIn = await latest.current(session);
           looking = false;
           if (!signedIn) wait();
-        } catch {
+        } catch (err) {
           // Its own abort (stopped, or a newer wait took over) says nothing.
           if (own.signal.aborted) return;
-          // The browser ended the wait, or no challenge came: again soon.
+          // A build without passkey sign-in never recovers: stop asking.
+          if (err instanceof Error && err.name === 'PasskeyNotConfiguredError') return;
+          // The browser ended the wait, or the steps didn't load: again soon.
           askedAt = undefined;
           looking = false;
           after(retryMs);
@@ -167,5 +167,5 @@ export const usePasskeyAutofill = ({
   const restart = useCallback(() => setRound((value) => value + 1), []);
   const refresh = useCallback(() => run.current.refresh(), []);
 
-  return { enabled, abort, restart, refresh };
+  return { enabled: active && enabled, abort, restart, refresh };
 };

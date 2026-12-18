@@ -1,32 +1,25 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import {
-  act,
-  cleanup as cleanupRender,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const mockSendOtp = vi.fn();
-vi.mock('../../../services/accountsService', () => ({
-  sendOtp: (...args: unknown[]) => mockSendOtp(...args),
-  ACCOUNT_HAS_DID: 'account has a DID: use /api/v2',
-}));
+// Every request the screen makes; a v1 `/auth/otp` call would show here.
+const fetchMock = vi.fn();
 const mockComplete = vi.fn();
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
 const mockRequestV2Code = vi.fn();
-const mockSetUser = vi.fn();
-const mockSetPasskeyHint = vi.fn();
-// A v1 account has its sub-org; one that moved to v2 arrives without (per test).
+const mockPasskeySignIn = vi.fn();
+// An account renewing its session has its sub-org; a typed email arrives
+// without one (per test).
 const mockAuth = {
-  user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' },
+  user: { email: 'jun@example.com', subOrganizationId: 'sub-jun' } as {
+    email: string;
+    subOrganizationId: string;
+    hasPhone?: boolean;
+  },
   completeOTPLogin: mockComplete,
   resetUser: mockResetUser,
-  setUser: mockSetUser,
-  setPasskeyHint: mockSetPasskeyHint,
+  signInWithPasskeySession: mockPasskeySignIn,
 };
 vi.mock('../../../context/AuthContext', () => ({
   useAuthContext: () => mockAuth,
@@ -42,23 +35,24 @@ vi.mock('../../../context/UIManagerContext', () => ({
     setLoadingState: vi.fn(),
   }),
 }));
-vi.mock('../../../services/passkeyLookup', () => ({
-  fetchPasskeyChallenge: vi.fn(),
-  getPasskeyAssertion: vi.fn(),
-  findAccountByPasskey: vi.fn(),
-  conditionalMediationAvailable: vi.fn(),
+// The passkey's sign-in steps (the wallet chunk): its prompt, then the session.
+const mockStartPasskey = vi.fn();
+vi.mock('../../../services/walletLoader', () => ({
+  loadSignInSteps: async () => ({ startPasskeySession: mockStartPasskey }),
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+const mockReportOnce = vi.fn();
+vi.mock('../../../utils/reportOnce', () => ({
+  reportOnce: (...args: unknown[]) => mockReportOnce(...args),
+}));
+const mockIsEmbed = vi.fn(() => false);
+vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockIsEmbed() }));
 
+import { captureException } from '@sentry/react';
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
-import { V2CodeError } from '../../../services/v2/codeSignIn';
-import {
-  fetchPasskeyChallenge,
-  findAccountByPasskey,
-  getPasskeyAssertion,
-} from '../../../services/passkeyLookup';
+import { AccountNeedsSupportError, V2CodeError } from '../../../services/v2/codeSignIn';
 
 const boxes = () => screen.getAllByRole('textbox') as HTMLInputElement[];
 
@@ -68,18 +62,28 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.clearAllMocks();
   mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun' };
-  mockSendOtp.mockResolvedValue({ success: true, data: { otpId: 'otp-1' } });
   mockRequestV2Code.mockResolvedValue({ codeId: 'code-1', encryptionTarget: 'target-1' });
+  fetchMock.mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ codeId: 'code-1', encryptionTarget: 'target-1' }), {
+        status: 202,
+      }),
+  );
+  vi.stubGlobal('fetch', fetchMock);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
+/** The code screen for jun's account (with its sub-org), its first code sent. */
 const renderSent = async (email = '') => {
   render(<OtpInput email={email} />);
   // The first code is sent after a short debounce.
   await act(async () => {
     vi.advanceTimersByTime(1000);
   });
-  expect(mockSendOtp).toHaveBeenCalledWith('jun@example.com');
+  expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
 };
 
 it('turns full-width digits from a Japanese keyboard into the code', () => {
@@ -131,29 +135,204 @@ it('fills every box from a pasted code and verifies it', async () => {
 
   fireEvent.click(verify);
   await waitFor(() =>
-    expect(mockComplete).toHaveBeenCalledWith({ otpId: 'otp-1', otpCode: '481234' }),
+    expect(mockComplete).toHaveBeenCalledWith({
+      otpId: 'code-1',
+      otpCode: '481234',
+      encryptionTarget: 'target-1',
+    }),
   );
 });
 
-it('says the code did not work, with the reason underneath', async () => {
-  mockComplete.mockRejectedValue(new Error('OTP expired'));
+it('says a wrong code did not work, with the reason underneath, and marks it', async () => {
+  mockComplete.mockRejectedValue(
+    new V2CodeError('invalid', 'invalid or expired code', undefined, 401),
+  );
   await renderSent();
   fireEvent.change(boxes()[0], { target: { value: '123456' } });
   fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
 
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('That code didn’t work');
-  expect(alert).toHaveTextContent('Details: OTP expired');
+  expect(alert).toHaveTextContent('Details: invalid or expired code');
   boxes().forEach((box) => expect(box).toHaveAttribute('aria-invalid', 'true'));
 });
 
+describe('a sign-in that failed for another reason than the code', () => {
+  // The code may well be right: only a 401 says it isn't.
+  it.each([
+    [
+      'accounts unavailable at /login/email (503)',
+      new V2CodeError('unavailable', 'try again shortly', undefined, 503),
+    ],
+    [
+      'GET /me after the code was taken (503)',
+      Object.assign(new Error('unavailable: try again shortly'), {
+        name: 'AccountsError',
+        status: 503,
+      }),
+    ],
+    ['the network', new TypeError('Failed to fetch')],
+  ])(
+    '%s says to try again, never that the code didn’t work, and leaves the boxes alone',
+    async (_, failure) => {
+      mockComplete.mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined);
+      await renderSent();
+      fireEvent.change(boxes()[0], { target: { value: '123456' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Couldn’t sign you in just now. Try again.');
+      expect(alert).not.toHaveTextContent('That code didn’t work');
+      boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+      // Verify tries the same code again.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+      });
+      expect(mockComplete).toHaveBeenCalledTimes(2);
+      expect(mockComplete).toHaveBeenLastCalledWith({
+        otpId: 'code-1',
+        otpCode: '123456',
+        encryptionTarget: 'target-1',
+      });
+    },
+  );
+});
+
 it('leaves the boxes valid when the code could not be sent', async () => {
-  mockSendOtp.mockResolvedValue({ success: false, error: 'User not found' });
+  mockRequestV2Code.mockRejectedValue(
+    new V2CodeError('unavailable', 'accounts answered 503'),
+  );
   await renderSent();
 
   const alert = await screen.findByRole('alert');
-  expect(alert).toHaveTextContent('Details: User not found');
+  expect(alert).toHaveTextContent('Details: accounts answered 503');
   boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+});
+
+it('says the account isn’t ready when only its deploy failed, and Verify tries again', async () => {
+  mockComplete.mockRejectedValueOnce(
+    Object.assign(new Error('x'), {
+      name: 'AccountNotDeployedError',
+      reason: 'AccountsError',
+    }),
+  );
+  await renderSent();
+  fireEvent.change(boxes()[0], { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Your account isn’t ready yet. Try again.');
+  expect(alert).not.toHaveTextContent('That code didn’t work');
+  boxes().forEach((box) => expect(box).not.toHaveAttribute('aria-invalid'));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+  });
+  expect(mockComplete).toHaveBeenCalledTimes(2);
+});
+
+describe('a code sign-in failure', () => {
+  const verifyFailing = async (failure: unknown) => {
+    mockComplete.mockRejectedValue(failure);
+    await renderSent();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    await screen.findByRole('alert');
+  };
+
+  it.each([
+    [
+      'a wrong or expired code',
+      new V2CodeError('invalid', 'invalid or expired code', undefined, 401),
+    ],
+    ['a lock (too many wrong codes)', new V2CodeError('locked', 'slow down', 30, 429)],
+  ])('%s is the person’s doing: not reported', async (_, failure) => {
+    await verifyFailing(failure);
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'accounts unavailable',
+      new V2CodeError('unavailable', 'no account for jun@example.com', undefined, 503),
+      503,
+    ],
+    [
+      'the deploy',
+      Object.assign(new Error('x'), { name: 'AccountNotDeployedError' }),
+      undefined,
+    ],
+    ['the network', new TypeError('Failed to fetch'), undefined],
+  ])(
+    'anything else (%s) is reported, with the HTTP status only',
+    async (_, failure, status) => {
+      await verifyFailing(failure);
+      expect(mockReportOnce).toHaveBeenCalledTimes(1);
+      expect(mockReportOnce).toHaveBeenCalledWith('Code sign-in failed', status);
+    },
+  );
+});
+
+describe('an email only support can sign in', () => {
+  // accounts' final 409: a Turnkey sub-org with no accounts record.
+  it('says to contact DIMO support and offers nothing to retry, only another account', async () => {
+    mockComplete.mockRejectedValue(new AccountNeedsSupportError());
+    await renderSent();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+    );
+    expect(alert).not.toHaveTextContent('That code didn’t work');
+    // Not a wrong code, and nothing to try again.
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Send a new code/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Use another account' }),
+    ).toBeInTheDocument();
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+    // Reported where it was thrown, not as a failed sign-in.
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe('a code that couldn’t be sent', () => {
+  const sendFailing = async (failure: unknown) => {
+    mockRequestV2Code.mockRejectedValue(failure);
+    await renderSent();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t send a code. Try again.',
+    );
+  };
+
+  it('a lock (too many codes) is the person’s doing: not reported', async () => {
+    await sendFailing(new V2CodeError('locked', 'slow down', 30, 429));
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'accounts unavailable',
+      new V2CodeError('unavailable', 'no code for jun@example.com', undefined, 503),
+      503,
+    ],
+    ['the network', new TypeError('Failed to fetch'), undefined],
+  ])(
+    'anything else (%s) is reported, with the HTTP status only',
+    async (_, failure, status) => {
+      await sendFailing(failure);
+      expect(mockReportOnce).toHaveBeenCalledTimes(1);
+      expect(mockReportOnce).toHaveBeenCalledWith('Code send failed', status);
+    },
+  );
 });
 
 it('lets someone who typed the wrong email leave the code screen', async () => {
@@ -163,7 +342,86 @@ it('lets someone who typed the wrong email leave the code screen', async () => {
   expect(mockSetUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
 });
 
-describe('an account that moved to v2', () => {
+describe('every code is a v2 code (Turnkey retires the v1 one)', () => {
+  /** requestV2Code as it is, over the stubbed fetch. */
+  const realRequests = async () => {
+    const actual = await vi.importActual<
+      typeof import('../../../services/v2/codeSignIn')
+    >('../../../services/v2/codeSignIn');
+    mockRequestV2Code.mockImplementation(actual.requestV2Code);
+  };
+  const requests = () =>
+    (fetchMock.mock.calls as [string, RequestInit][]).map(([url, init]) => ({
+      url: String(url),
+      method: init?.method,
+      body: JSON.parse(String(init?.body ?? 'null')),
+    }));
+  const verify = async () => {
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+  };
+
+  it('an account gets its email code from accounts v2, never from /auth/otp', async () => {
+    await realRequests();
+    await renderSent();
+    await verify();
+
+    expect(requests()).toEqual([
+      {
+        url: expect.stringMatching(/\/v2\/email-codes$/),
+        method: 'POST',
+        body: { email: 'jun@example.com', channel: 'email' },
+      },
+    ]);
+    expect(requests().some(({ url }) => url.includes('/auth/otp'))).toBe(false);
+    // Signed in with the v2 code and its target: sealed on this device.
+    expect(mockComplete).toHaveBeenCalledWith({
+      otpId: 'code-1',
+      otpCode: '123456',
+      encryptionTarget: 'target-1',
+    });
+  });
+
+  it('and its text-message code too, to the phone on the account', async () => {
+    await realRequests();
+    mockAuth.user = {
+      email: 'jun@example.com',
+      subOrganizationId: 'sub-jun',
+      hasPhone: true,
+    };
+    await renderSent();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
+    });
+    await verify();
+
+    expect(requests().map(({ body }) => body)).toEqual([
+      { email: 'jun@example.com', channel: 'email' },
+      { email: 'jun@example.com', channel: 'sms' },
+    ]);
+    expect(requests().some(({ url }) => url.includes('/auth/otp'))).toBe(false);
+    expect(mockComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ otpId: 'code-1', encryptionTarget: 'target-1' }),
+    );
+  });
+
+  it('a resend waits the 30 s accounts v2 asks for', async () => {
+    await renderSent();
+    const resend = screen.getByRole('button', { name: /Send a new code/ });
+    expect(resend).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Send a new code/ }));
+    });
+    expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a typed email (no account known yet)', () => {
   const renderV2 = async () => {
     mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
     render(<OtpInput email="" />);
@@ -174,10 +432,9 @@ describe('an account that moved to v2', () => {
   const typeCode = (code = '123456') =>
     fireEvent.change(boxes()[0], { target: { value: code } });
 
-  it('with no sub-org yet, sends with requestV2Code and signs in with v2', async () => {
+  it('with no sub-org, sends with requestV2Code and signs in with v2', async () => {
     await renderV2();
     expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
-    expect(mockSendOtp).not.toHaveBeenCalled();
     typeCode();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -186,42 +443,24 @@ describe('an account that moved to v2', () => {
     expect(mockComplete).toHaveBeenCalledWith({
       otpId: 'code-1',
       otpCode: '123456',
-      v2: true,
       encryptionTarget: 'target-1',
     });
   });
 
-  // A signed-in moved account renewing its session after a reload: v1 refuses it.
-  it('a v1 send refused with ACCOUNT_HAS_DID switches to a v2 code', async () => {
-    mockSendOtp.mockRejectedValue(new Error('account has a DID: use /api/v2'));
-    render(<OtpInput email="" />);
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(mockSendOtp).toHaveBeenCalledTimes(1);
-    expect(mockRequestV2Code).toHaveBeenCalledWith('jun@example.com', 'email');
-    expect(screen.queryByText(/couldn.t send/i)).not.toBeInTheDocument();
-    typeCode();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    });
-    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({ v2: true }));
-  });
-
   it.each([
-    ['invalid', true],
-    ['locked', false],
-    ['unavailable', false],
+    ['invalid', /That code didn.t work/, true],
+    ['locked', /That code didn.t work/, false],
+    ['unavailable', /Couldn.t sign you in just now/, false],
   ] as const)(
-    'a %s answer shows the same message as v1 (rejected boxes: %s)',
-    async (kind, rejected) => {
+    'a %s answer says %s (rejected boxes: %s)',
+    async (kind, text, rejected) => {
       mockComplete.mockRejectedValue(new V2CodeError(kind, 'nope'));
       await renderV2();
       typeCode();
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
       });
-      expect(await screen.findByText(/That code didn.t work/)).toBeInTheDocument();
+      expect(await screen.findByText(text)).toBeInTheDocument();
       expect(boxes()[0].getAttribute('aria-invalid') === 'true').toBe(rejected);
     },
   );
@@ -256,7 +495,6 @@ describe('an account that moved to v2', () => {
     expect(mockComplete).toHaveBeenCalledWith({
       otpId: 'code-2',
       otpCode: '123456',
-      v2: true,
       encryptionTarget: 'target-2',
     });
   });
@@ -273,32 +511,52 @@ describe('text-message codes', () => {
     });
   };
 
-  it('v1: the text option shows only when the account has a phone, and sends OTP_TYPE_SMS', async () => {
-    await renderWith({ hasPhone: false });
+  // A text the account has no phone for never arrives, and accounts v2
+  // answers the same whether or not one went out.
+  it.each([
+    ['unknown, for a typed email', { subOrganizationId: '' }],
+    ['unknown, for an account', {}],
+    ['known to be none', { hasPhone: false }],
+  ])('isn’t offered when the phone is %s', async (_, user) => {
+    await renderWith(user);
     expect(textOption()).not.toBeInTheDocument();
-    cleanupRender();
+    expect(screen.getByText('Enter the code we emailed you')).toBeInTheDocument();
+  });
+
+  it('an account known to have a phone is offered text, for an sms code', async () => {
     await renderWith({ hasPhone: true });
     await act(async () => {
       fireEvent.click(textOption()!);
     });
-    expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com', 'OTP_TYPE_SMS');
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
     expect(screen.getByText('Enter the code we texted you')).toBeInTheDocument();
     expect(
       screen.getByText(/We texted a 6-digit code to the phone number on your account/),
     ).toBeInTheDocument();
   });
 
-  it('v2: the text option always shows; it asks accounts v2 for an sms code, and says so only if there is a phone', async () => {
-    await renderWith({ subOrganizationId: '' });
+  // A code sign-in sets the account it read, which doesn't say whether it has
+  // a phone; if the sign-in then fails, the screen stays on the text.
+  it('the text went to the account’s phone: no “if” once the phone is no longer known', async () => {
+    await renderWith({ hasPhone: true });
     await act(async () => {
       fireEvent.click(textOption()!);
     });
-    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'sms');
+    mockAuth.user = { email: 'jun@example.com', subOrganizationId: 'sub-jun' };
+    mockComplete.mockRejectedValue(
+      Object.assign(new Error('x'), { name: 'AccountNotDeployedError' }),
+    );
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    await screen.findByRole('alert');
     expect(
-      screen.getByText(
-        /If your account has a phone number, we texted a 6-digit code to it/,
-      ),
+      screen.getByText(/We texted a 6-digit code to the phone number on your account/),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/If your account has a phone number/),
+    ).not.toBeInTheDocument();
   });
 
   it('after choosing text, "Email me a code instead" switches back and sends by email', async () => {
@@ -306,10 +564,14 @@ describe('text-message codes', () => {
     await act(async () => {
       fireEvent.click(textOption()!);
     });
+    // The email code went out when the screen opened: the next waits 30 s.
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+      vi.advanceTimersByTime(30_000);
     });
-    expect(mockSendOtp).toHaveBeenLastCalledWith('jun@example.com');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Email me a code instead/ }));
+    });
+    expect(mockRequestV2Code).toHaveBeenLastCalledWith('jun@example.com', 'email');
     expect(screen.getByText('Enter the code we emailed you')).toBeInTheDocument();
   });
 });
@@ -343,7 +605,15 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
   });
 
   it('text right away works; back to email within 30 s of the email code waits', async () => {
-    await renderV2();
+    mockAuth.user = {
+      email: 'jun@example.com',
+      subOrganizationId: 'sub-jun',
+      hasPhone: true,
+    };
+    render(<OtpInput email="" />);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
     });
@@ -357,78 +627,93 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
   });
 });
 
-describe('"Use a passkey instead" for a moved account', () => {
-  const ASSERTION = {
-    id: 'cred-1',
-    response: { clientDataJSON: 'cd', authenticatorData: 'ad', signature: 'sig' },
-  };
-  const accountFor = (email: string) => ({
-    email,
-    subOrganizationId: 'sub-found',
-    hasPasskey: true,
-    emailVerified: true,
-    smartContractAddress: null,
-    walletAddress: null,
-  });
+describe('"Use a passkey instead"', () => {
+  const named = (name: string) => Object.assign(new Error(name), { name });
   const passkeyLink = () =>
     screen.queryByRole('button', { name: 'Use a passkey instead' });
-  const renderMoved = async () => {
+  const renderTyped = async () => {
     mockAuth.user = { email: 'jun@example.com', subOrganizationId: '' };
     render(<OtpInput email="" />);
     await act(async () => {
       vi.advanceTimersByTime(1000);
     });
   };
+  const SESSION = Promise.resolve({
+    key: { privateKey: 'k', publicKey: 'p' },
+    session: 'jwt',
+  });
 
   beforeEach(() => {
+    process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
       value: function PublicKeyCredential() {},
     });
-    vi.mocked(fetchPasskeyChallenge).mockResolvedValue({
-      challenge: 'AQID',
-      expiresAt: new Date(Date.now() + 120_000).toISOString(),
-    });
-    vi.mocked(getPasskeyAssertion).mockResolvedValue(ASSERTION);
-    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('jun@example.com'));
+    mockStartPasskey.mockReturnValue({ picked: Promise.resolve(), session: SESSION });
+    mockPasskeySignIn.mockResolvedValue({ email: 'jun@example.com' });
   });
   afterEach(() => {
     Reflect.deleteProperty(window, 'PublicKeyCredential');
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
   });
 
-  it('shows for a moved account', async () => {
-    await renderMoved();
+  it.each([
+    ['a typed email', renderTyped],
+    ['an account renewing its session', renderSent],
+  ])('shows for %s', async (_, renderIt) => {
+    await renderIt();
     expect(passkeyLink()).toBeInTheDocument();
   });
 
-  it('is not offered to a v1 account, which has its passkey step', async () => {
-    await renderSent();
-    expect(passkeyLink()).not.toBeInTheDocument();
-  });
-
-  it('a passkey for the same email goes on to the passkey sign-in, pinned to it', async () => {
-    // The account's email as accounts keeps it may differ in case from the typed one.
-    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('Jun@Example.com'));
-    await renderMoved();
+  it('shows in an app’s iframe too: the account may not be remembered there, and the iframe’s allow attribute decides if it works', async () => {
+    mockIsEmbed.mockReturnValue(true);
+    await renderTyped();
+    expect(passkeyLink()).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
-    await waitFor(() =>
-      expect(mockSetUiState).toHaveBeenCalledWith(UiStates.PASSKEY_LOGIN),
-    );
-    expect(findAccountByPasskey).toHaveBeenCalledWith('AQID', ASSERTION);
-    expect(mockSetUser).toHaveBeenCalledWith(
-      expect.objectContaining({ subOrganizationId: 'sub-found' }),
-    );
-    expect(mockSetPasskeyHint).toHaveBeenCalledWith({
-      credentialId: 'cred-1',
-      subOrganizationId: 'sub-found',
+    expect(mockStartPasskey).toHaveBeenCalledTimes(1);
+    mockIsEmbed.mockReturnValue(false);
+  });
+
+  it('isn’t offered without passkey sign-in set up (no parent organization)', async () => {
+    delete process.env.REACT_APP_TURNKEY_PARENT_ORG_ID;
+    await renderTyped();
+    expect(passkeyLink()).not.toBeInTheDocument();
+  });
+
+  it('signs in with a passkey for this email: one prompt, then the session, checked for the email', async () => {
+    await renderTyped();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
     });
+    expect(mockStartPasskey).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(mockPasskeySignIn).toHaveBeenCalledWith(SESSION, {
+        email: 'jun@example.com',
+      }),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a missing-config error from the prompt isn’t reported again, and isn’t an unknown passkey', async () => {
+    mockStartPasskey.mockImplementation(() => {
+      throw named('PasskeyNotConfiguredError');
+    });
+    await renderTyped();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    expect(captureException).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText(/No DIMO account has this passkey/),
+    ).not.toBeInTheDocument();
+    expect(mockPasskeySignIn).not.toHaveBeenCalled();
   });
 
   it('a passkey for another account says so and stays on the code screen', async () => {
-    vi.mocked(findAccountByPasskey).mockResolvedValue(accountFor('bob@x.co'));
-    await renderMoved();
+    mockPasskeySignIn.mockRejectedValue(named('PasskeyOtherAccountError'));
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
@@ -436,46 +721,50 @@ describe('"Use a passkey instead" for a moved account', () => {
     expect(alert).toHaveTextContent(
       'That passkey is for another account. Use the code, or a passkey for jun@example.com.',
     );
-    expect(mockSetUser).not.toHaveBeenCalled();
-    expect(mockSetPasskeyHint).not.toHaveBeenCalled();
     expect(mockSetUiState).not.toHaveBeenCalled();
     // The code still works.
     fireEvent.change(boxes()[0], { target: { value: '123456' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     });
-    expect(mockComplete).toHaveBeenCalledWith(expect.objectContaining({ v2: true }));
+    expect(mockComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ otpId: 'code-1', encryptionTarget: 'target-1' }),
+    );
   });
 
   it.each(['NotAllowedError', 'AbortError'])(
     'says nothing when the prompt ends with %s',
     async (name) => {
-      vi.mocked(getPasskeyAssertion).mockRejectedValue(new DOMException('closed', name));
-      await renderMoved();
+      const closed = Promise.reject(new DOMException('closed', name));
+      closed.catch(() => {});
+      mockStartPasskey.mockReturnValue({ picked: closed, session: closed });
+      await renderTyped();
+      // Ready before the click, so the prompt opened inside it.
+      await act(async () => {});
       await act(async () => {
         fireEvent.click(passkeyLink()!);
       });
-      await waitFor(() => expect(getPasskeyAssertion).toHaveBeenCalled());
+      await waitFor(() => expect(mockStartPasskey).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      expect(findAccountByPasskey).not.toHaveBeenCalled();
-      expect(mockSetUiState).not.toHaveBeenCalled();
+      expect(mockPasskeySignIn).not.toHaveBeenCalled();
+      expect(captureException).not.toHaveBeenCalled();
     },
   );
 
   it('while the passkey attempt runs, shows it busy and doesn’t verify a code', async () => {
-    let answer!: (account: ReturnType<typeof accountFor> | null) => void;
-    vi.mocked(findAccountByPasskey).mockReturnValue(
-      new Promise((resolve) => {
-        answer = resolve;
+    let fail!: (error: unknown) => void;
+    mockPasskeySignIn.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
       }),
     );
-    await renderMoved();
+    await renderTyped();
     fireEvent.change(boxes()[0], { target: { value: '123456' } });
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
-    await waitFor(() => expect(findAccountByPasskey).toHaveBeenCalled());
+    await waitFor(() => expect(mockPasskeySignIn).toHaveBeenCalled());
 
     const verify = screen.getByRole('button', { name: 'Verify' });
     expect(verify).toHaveAttribute('aria-disabled', 'true');
@@ -488,8 +777,8 @@ describe('"Use a passkey instead" for a moved account', () => {
     await act(async () => {});
     expect(mockComplete).not.toHaveBeenCalled();
 
-    // Not found: the code is usable again.
-    await act(async () => answer(null));
+    // Not one it knows: the code is usable again.
+    await act(async () => fail(named('UnknownPasskeyError')));
     await screen.findByRole('alert');
     expect(screen.getByRole('button', { name: 'Verify' })).not.toHaveAttribute(
       'aria-disabled',
@@ -499,7 +788,7 @@ describe('"Use a passkey instead" for a moved account', () => {
 
   it('while a code is being verified, the passkey link is inactive', async () => {
     mockComplete.mockReturnValue(new Promise(() => {}));
-    await renderMoved();
+    await renderTyped();
     fireEvent.change(boxes()[0], { target: { value: '123456' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -507,14 +796,14 @@ describe('"Use a passkey instead" for a moved account', () => {
     expect(passkeyLink()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(passkeyLink()!);
     await act(async () => {});
-    expect(getPasskeyAssertion).not.toHaveBeenCalled();
+    expect(mockStartPasskey).not.toHaveBeenCalled();
   });
 
   // The person is on the code screen already: the copy points at the code,
   // never at entering an email.
   it('says the passkey isn’t one it knows, and points at the code', async () => {
-    vi.mocked(findAccountByPasskey).mockResolvedValue(null);
-    await renderMoved();
+    mockPasskeySignIn.mockRejectedValue(named('UnknownPasskeyError'));
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
@@ -523,12 +812,59 @@ describe('"Use a passkey instead" for a moved account', () => {
       'That passkey isn’t one we know. Use the code we sent instead.',
     );
     expect(alert).not.toHaveTextContent(/email/i);
-    expect(mockSetUiState).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
   });
 
-  it('says the passkey couldn’t be used, and points at the code', async () => {
-    vi.mocked(findAccountByPasskey).mockRejectedValue(new Error('Internal error'));
-    await renderMoved();
+  it.each([
+    [
+      'from the session',
+      (refused: Error) => mockPasskeySignIn.mockRejectedValue(refused),
+    ],
+    [
+      'from the prompt',
+      (refused: Error) => {
+        const rejected = Promise.reject(refused);
+        rejected.catch(() => {});
+        mockStartPasskey.mockReturnValue({ picked: rejected, session: rejected });
+      },
+    ],
+  ])(
+    'a passkey sign-in Turnkey refused (%s) says it couldn’t be used, and isn’t reported again',
+    async (_, fail) => {
+      fail(Object.assign(named('PasskeySignInRefusedError'), { status: 400 }));
+      await renderTyped();
+      await act(async () => {
+        fireEvent.click(passkeyLink()!);
+      });
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(
+        'Couldn’t use your passkey. Try again, or use the code we sent.',
+      );
+      expect(alert).not.toHaveTextContent('That passkey isn’t one we know');
+      expect(captureException).not.toHaveBeenCalled();
+    },
+  );
+
+  // accounts' final 409 on /me: two accounts record the passkey's sub-org.
+  it('an account only support can sign in says to contact DIMO support, reported where it was thrown', async () => {
+    mockPasskeySignIn.mockRejectedValue(
+      Object.assign(new Error('x'), { name: 'AccountNeedsSupportError' }),
+    );
+    await renderTyped();
+    await act(async () => {
+      fireEvent.click(passkeyLink()!);
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'We can’t sign you in or create an account with this email. Please contact DIMO support.',
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it('says the passkey couldn’t be used, points at the code, and reports it', async () => {
+    const failure = new Error('Internal error');
+    mockPasskeySignIn.mockRejectedValue(failure);
+    await renderTyped();
     await act(async () => {
       fireEvent.click(passkeyLink()!);
     });
@@ -537,5 +873,6 @@ describe('"Use a passkey instead" for a moved account', () => {
       'Couldn’t use your passkey. Try again, or use the code we sent.',
     );
     expect(alert).not.toHaveTextContent(/email/i);
+    expect(captureException).toHaveBeenCalledWith(failure);
   });
 });

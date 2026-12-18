@@ -66,6 +66,14 @@ const es: PluralLocaleResources = {
   'error.credentials_unavailable.title': 'No pudimos verificar esta app',
   'error.credentials_unavailable.message':
     'DIMO no respondió cuando intentamos verificarla. Revisa tu conexión y vuelve a empezar desde la app.',
+  'error.app_profile_missing.message':
+    'No ha publicado su nombre ni sus URI de redirección en DIMO, así que no puedes iniciar sesión ni compartir desde aquí. Comunícate con el equipo de soporte de la app.',
+  'error.app_profile_invalid.message':
+    'El nombre o las URI de redirección que publicó en DIMO no son válidos, así que no puedes iniciar sesión ni compartir desde aquí. Comunícate con el equipo de soporte de la app.',
+  'error.redirect_unpublished.message':
+    'Pidió enviarte de vuelta a una dirección que no ha publicado en DIMO, así que no puedes iniciar sesión ni compartir desde aquí. Comunícate con el equipo de soporte de la app.',
+  'error.jkt_invalid.message':
+    'No envió una clave válida para este inicio de sesión, así que no puedes iniciar sesión desde aquí. Comunícate con el equipo de soporte de la app.',
   'error.missing_transaction_data.title': 'Faltan los datos de la transacción',
   'error.missing_transaction_data.message':
     'La app no envió una transacción para firmar. Revisa la configuración y vuelve a cargar la página.',
@@ -170,6 +178,7 @@ const es: PluralLocaleResources = {
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o escribe tu correo.',
   'signin.error.passkey_other_account':
     'Esa clave de acceso es de otra cuenta. Usa el código o una clave de acceso de {{email}}.',
+  'signin.error.not_ready': 'Tu cuenta aún no está lista. Inténtalo de nuevo.',
   'signin.error.email_unverified':
     'El correo de esa cuenta no está verificado. Verifícalo con el proveedor o inicia sesión de otra forma.',
 
@@ -189,8 +198,6 @@ const es: PluralLocaleResources = {
   'otp.title_sms': 'Ingresa el código que te enviamos por SMS',
   'otp.body_sms':
     'Enviamos un código de 6 dígitos por SMS al número de teléfono de tu cuenta.',
-  'otp.body_sms_v2':
-    'Si tu cuenta tiene un número de teléfono, te enviamos un código de 6 dígitos por SMS.',
   'otp.text_instead': 'Envíame un código por SMS',
   'otp.email_instead': 'Envíame un código por correo',
   'otp.use_passkey': 'Usar una clave de acceso',
@@ -219,14 +226,11 @@ const es: PluralLocaleResources = {
   'otp.resent': 'Te enviamos un código nuevo.',
   'otp.error.send': 'No se pudo enviar el código. Inténtalo de nuevo.',
   'otp.error.verify': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
+  'otp.error.try_again': 'No se pudo iniciar sesión en este momento. Inténtalo de nuevo.',
   'otp.error.passkey_unknown':
     'No reconocemos esa clave de acceso. Usa el código que te enviamos.',
   'otp.error.passkey':
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o usa el código que te enviamos.',
-  'signup.code_title': 'Revisa tu correo',
-  'signup.code_body':
-    'Enviamos un código de 6 dígitos a {{email}}. Ingrésalo para crear tu cuenta.',
-  'signup.error.code': 'Ese código no funcionó. Revísalo o pide uno nuevo.',
   'signup.relay.title': 'Apple está ocultando tu correo',
   'signup.relay.body':
     'Estás iniciando sesión con {{email}}, una dirección que Apple creó para ocultar la tuya. Esto crea una cuenta de DIMO nueva, separada de cualquier cuenta que tengas con tu propio correo. Los vehículos y lo que compartes se quedan en la cuenta donde están.',
@@ -245,6 +249,8 @@ const es: PluralLocaleResources = {
   'create.cta': 'Crear clave de acceso',
   'create.creating': 'Creando tu cuenta. Puede tardar un minuto.',
   'create.error': 'No se pudo crear tu cuenta. Inténtalo de nuevo.',
+  'create.error_support':
+    'No podemos iniciar tu sesión ni crear una cuenta con este correo. Comunícate con el soporte de DIMO.',
   'passkey_offer.title': 'Inicia sesión más rápido la próxima vez',
   'passkey_offer.body':
     'Agrega una clave de acceso para {{email}} en este dispositivo. La próxima vez, inicia sesión con tu huella digital, tu rostro o el PIN del dispositivo en lugar de un código.',
@@ -258,6 +264,11 @@ const es: PluralLocaleResources = {
 
   // Plain sign-in done, and signing out
   'login_done.title': 'Iniciaste sesión',
+  'app_sign_in.loading': 'Iniciando sesión en {{appName}}…',
+  'app_sign_in.error.title': 'No se pudo iniciar sesión en {{appName}}',
+  'app_sign_in.error.body': 'Revisa tu conexión e inténtalo de nuevo.',
+  'app_sign_in.refused':
+    'DIMO no pudo iniciar tu sesión en esta app. Comunícate con el equipo de soporte de la app.',
   'account.signed_in_as': 'Sesión iniciada como {{email}}',
   'logout.signing_out': 'Cerrando sesión…',
 
@@ -312,6 +323,8 @@ const es: PluralLocaleResources = {
     'Mantén esta ventana abierta hasta que termine. Tarda unos segundos por vehículo.',
   'share.error.title': 'No se pudieron compartir tus vehículos',
   'share.error.body': 'No se compartió nada. Revisa tu conexión e inténtalo de nuevo.',
+  'share.sign_in_error.body':
+    'Tus vehículos ya están compartidos. Inténtalo de nuevo para terminar de iniciar sesión.',
   'share.load_error.title': 'No se pudieron cargar tus vehículos',
   'share.load_error.body': 'Revisa tu conexión e inténtalo de nuevo.',
   'share.empty.title': 'Aún no tienes vehículos conectados',
@@ -388,6 +401,7 @@ const es: PluralLocaleResources = {
   'manage.error.body': 'No se cambió nada. Revisa tu conexión e inténtalo de nuevo.',
   // Vehículos en el org host
   'cars.grantee': 'El acceso es para',
+  'share.signs_in_to': 'También inicia tu sesión en',
   'cars.abilities': 'Qué puede leer',
   'cars.ability.location_precise': 'Ubicación precisa',
   'cars.ability.events': 'Eventos del vehículo',
@@ -411,6 +425,61 @@ const es: PluralLocaleResources = {
   'cars.save_error': 'No se pudo guardar el nombre del vehículo',
   'cars.save_error_body':
     'El vehículo se agregó sin él. Inténtalo de nuevo o vuelve atrás para dejarlo así.',
+  'cars.deleted_soft': 'Eliminado, historial conservado',
+  'cars.deleted_hard': 'Eliminado',
+  'cars.sold': 'Vendido',
+  // Deleting a car on the org host
+  'car_delete.action': 'Eliminar vehículo',
+  'car_delete.title': 'Eliminar {{vehicle}}',
+  'car_delete.choose': 'Elige qué pasa con sus datos.',
+  'car_delete.soft.title': 'Conservar el historial para las apps con las que compartí',
+  'car_delete.soft.body':
+    'Las apps con las que compartiste este vehículo conservan sus datos hasta la eliminación. Su acceso en vivo termina.',
+  'car_delete.hard.title': 'Eliminar todo',
+  'car_delete.hard.body':
+    'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran.',
+  'car_delete.note':
+    'Los datos de antes de que fueras propietario de este vehículo no se ven afectados. La eliminación no se puede deshacer, y conservar el historial no se puede cambiar después a eliminar todo.',
+  'car_delete.prior_eras':
+    'Los datos de tus periodos anteriores como propietario de este vehículo (por ejemplo, antes de un cambio de clave o antes de que lo volvieras a comprar) no se borrarán.',
+  'car_delete.prior_eras_unknown':
+    'No pudimos comprobar si hay datos de tus periodos anteriores como propietario de este vehículo (por ejemplo, antes de un cambio de clave o antes de que lo volvieras a comprar). Si los hay, no se borrarán.',
+  'car_delete.checking': 'Comprobando…',
+  'car_delete.check_error': 'No se pudo comprobar este vehículo',
+  'car_delete.confirm.title': '¿Eliminar {{vehicle}}?',
+  'car_delete.confirm.body': 'Elegiste “{{choice}}”. Esto no se puede deshacer.',
+  'car_delete.confirm.keep': 'Conservar el vehículo',
+  'car_delete.deleting': 'Eliminando…',
+  'car_delete.done.title': 'Vehículo eliminado',
+  'car_delete.done.soft':
+    'Las apps con las que lo compartiste conservan su historial hasta ahora. Su acceso en vivo terminó.',
+  'car_delete.done.hard':
+    'Nadie puede acceder a sus datos de tu periodo como propietario, y los datos guardados se borrarán.',
+  'car_delete.done_action': 'Listo',
+  'car_delete.already.title': 'Este vehículo ya estaba eliminado',
+  'car_delete.already.soft':
+    'Se eliminó conservando su historial para las apps con las que lo compartiste.',
+  'car_delete.already.hard': 'Se eliminó todo lo de tu periodo como propietario.',
+  'car_delete.not_controlled.title': 'Este vehículo no se puede eliminar aquí',
+  'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
+  'car_delete.incomplete.title': 'La eliminación aún no está confirmada',
+  'car_delete.incomplete.body':
+    'Se envió, pero no se confirmó, así que es posible que el vehículo ya esté eliminado. Inténtalo de nuevo para terminarla.',
+  'car_delete.stale.title': 'El vehículo cambió mientras se eliminaba',
+  'car_delete.stale.body':
+    'Esta eliminación no se aplicó. Continúa para volver a comprobar el vehículo.',
+  'car_delete.clock.title': 'No se pudo sincronizar la hora con el servidor',
+  'car_delete.clock.body':
+    'No se eliminó nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_delete.error.title': 'No se pudo eliminar el vehículo',
+  'car_delete.error.body': 'No se eliminó nada. Revisa tu conexión e inténtalo de nuevo.',
+  'car_delete.not_now': 'Ahora no',
+  'car_delete.custody_missing.title': 'La clave de este vehículo no está en tu cuenta',
+  'car_delete.custody_missing.body':
+    'Es posible que se haya vendido o que su clave se haya movido a otra cuenta. No se eliminó nada.',
+  'car_delete.unknown.title': 'No se encontró este vehículo en tu cuenta',
+  'car_delete.unknown.body': 'No se eliminó nada.',
+  'car_delete.cancelled': 'Cancelado. No se eliminó nada.',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

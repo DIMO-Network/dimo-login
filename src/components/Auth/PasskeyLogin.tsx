@@ -14,7 +14,15 @@ import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 // bundler/RPC stalls, the loader would otherwise spin forever. Cap it.
 const PASSKEY_TIMEOUT_MS = 60_000;
 
-/** The passkey prompt opens by itself; this screen says what it's for. */
+// The account session module's errors, told by name: it loads lazily.
+const named = (error: unknown, name: string) =>
+  error instanceof Error && error.name === name;
+
+/**
+ * The passkey prompt opens by itself (Turnkey's STAMP_LOGIN against DIMO's
+ * parent organization); this screen says what it's for. A passkey of another
+ * account is refused.
+ */
 export const PasskeyLogin: FC<{ email?: string }> = ({ email }) => {
   const t = useT();
   const { completePasskeyLogin, user } = useAuthContext();
@@ -39,7 +47,16 @@ export const PasskeyLogin: FC<{ email?: string }> = ({ email }) => {
       const cancelled =
         err instanceof Error &&
         ['NotAllowedError', 'AbortError', 'TimeoutError'].includes(err.name);
-      setError(cancelled ? null : message('passkey.error'));
+      const accountEmail = user?.email || email || '';
+      if (cancelled) setError(null);
+      else if (named(err, 'PasskeyOtherAccountError') && accountEmail) {
+        setError(message('signin.error.passkey_other_account', { email: accountEmail }));
+      } else if (named(err, 'AccountNotDeployedError')) {
+        setError(message('signin.error.not_ready'));
+      } else if (named(err, 'AccountNeedsSupportError')) {
+        // accounts' final 409: only support can sign this account in.
+        setError(message('create.error_support'));
+      } else setError(message('passkey.error'));
       setUiState(UiStates.PASSKEY_LOGIN_FAIL);
     } finally {
       clearTimeout(timer);

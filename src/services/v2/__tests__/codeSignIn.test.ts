@@ -3,10 +3,15 @@ import { generateP256KeyPair, uncompressRawPublicKey } from '@turnkey/crypto';
 import { uint8ArrayFromHexString } from '@turnkey/encoding';
 // Turnkey's own builder, which the login's copy must match byte for byte.
 import { getClientSignatureMessageForLogin } from '@turnkey/core';
+import { captureMessage } from '@sentry/react';
 
 import {
+  AccountNeedsSupportError,
+  forgetProvenCode,
   loginSignatureMessage,
   loginWithV2Code,
+  NoAccountForEmailError,
+  provenCode,
   requestV2Code,
   v2CodeSession,
   V2CodeError,
@@ -14,11 +19,16 @@ import {
 } from '../codeSignIn';
 import type { SignInSteps } from '../../walletLoader';
 import { DIMO_ACCOUNTS_BASE_URL } from '../../accountsBaseUrl';
+import { resetReportOnce } from '../../../utils/reportOnce';
+
+vi.mock('@sentry/react', () => ({ captureMessage: vi.fn() }));
 
 const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
+  // Each test is a new page load: what was reported so far is forgotten.
+  resetReportOnce();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -105,6 +115,7 @@ describe('verifyV2Code', () => {
       name: 'V2CodeError',
       kind,
       retryAfterSeconds: retry,
+      status,
     });
   });
 });
@@ -198,7 +209,38 @@ describe('loginWithV2Code', () => {
     );
     const err = await loginWithV2Code(args).catch((e) => e);
     expect(err).toBeInstanceOf(V2CodeError);
-    expect(err).toMatchObject({ kind, retryAfterSeconds: retry });
+    expect(err).toMatchObject({ kind, retryAfterSeconds: retry, status });
+  });
+
+  // accounts' answer when the email has a Turnkey sub-org but no accounts record.
+  const needsSupport = (headers: Record<string, string> = {}) =>
+    answer(
+      409,
+      { error: { code: 'conflict', message: 'this account needs support to sign in' } },
+      headers,
+    );
+
+  it('a 409 with no Retry-After is final: AccountNeedsSupportError, never a wrong code, reported once with the status only', async () => {
+    fetchMock.mockImplementation(async () => needsSupport());
+    const err = await loginWithV2Code(args).catch((e) => e);
+    expect(err).toBeInstanceOf(AccountNeedsSupportError);
+    expect(err).toMatchObject({ name: 'AccountNeedsSupportError' });
+    expect(err).not.toBeInstanceOf(V2CodeError);
+    expect(err.cause).toBeUndefined();
+    await expect(loginWithV2Code(args)).rejects.toBeInstanceOf(AccountNeedsSupportError);
+    expect(vi.mocked(captureMessage).mock.calls).toEqual([
+      ['Code sign-in needs support', { level: 'error', extra: { status: 409 } }],
+    ]);
+  });
+
+  it('a 409 with Retry-After is temporary: unavailable, and not reported', async () => {
+    fetchMock.mockResolvedValue(needsSupport({ 'Retry-After': '5' }));
+    await expect(loginWithV2Code(args)).rejects.toMatchObject({
+      name: 'V2CodeError',
+      kind: 'unavailable',
+      status: 409,
+    });
+    expect(captureMessage).not.toHaveBeenCalled();
   });
 });
 
@@ -368,6 +410,128 @@ describe('v2CodeSession on Turnkey’s current flow', () => {
   });
 });
 
+describe('a login accounts couldn’t finish', () => {
+  const user = {
+    email: 'a@b.co',
+    subOrganizationId: '',
+    hasPasskey: false,
+    walletAddress: null,
+    smartContractAddress: null,
+    emailVerified: false,
+  };
+  const code = { otpId: 'c-retry', otpCode: '123456', encryptionTarget: 'target' };
+  const urls = () => fetchMock.mock.calls.map(([url]) => String(url));
+  const VERIFY = `${DIMO_ACCOUNTS_BASE_URL}/v2/email-codes/verify`;
+  const LOGIN = `${DIMO_ACCOUNTS_BASE_URL}/v2/login/email`;
+  /** accounts verifies the code, then answers /login/email with `first`, then signs in. */
+  const loginFailsOnce = (first: () => Response | Promise<Response>) => {
+    let logins = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/v2/email-codes/verify')) {
+        return answer(200, { verificationToken: tokenFor(KEY.publicKey) });
+      }
+      logins += 1;
+      if (logins === 1) return first();
+      return answer(200, {
+        subOrganizationId: 'sub-1',
+        walletAddress: '0xabc',
+        did: null,
+        session: SESSION_JWT,
+        emailVerified: true,
+        otherCredentials: false,
+      });
+    });
+  };
+
+  beforeEach(() => {
+    sealOtpCode.mockResolvedValue('sealed-bundle');
+    forgetProvenCode(code.otpId);
+  });
+
+  // accounts gives the code back when no session opened: the same request
+  // can be sent again, while the code itself can't be verified twice.
+  it.each([
+    [
+      'a 503',
+      () => answer(503, { error: { code: 'unavailable', message: 'try again shortly' } }),
+    ],
+    [
+      'a 500',
+      () =>
+        answer(500, { error: { code: 'internal', message: 'Internal server error' } }),
+    ],
+    [
+      'a 429',
+      () =>
+        answer(
+          429,
+          { error: { code: 'rate_limited', message: 'slow down' } },
+          { 'Retry-After': '10' },
+        ),
+    ],
+    [
+      'a 409 with Retry-After',
+      () =>
+        answer(
+          409,
+          { error: { code: 'conflict', message: 'busy' } },
+          { 'Retry-After': '5' },
+        ),
+    ],
+    [
+      'the network',
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])(
+    'after %s, the next try sends only /login/email, with the same proof',
+    async (_, first) => {
+      loginFailsOnce(first);
+      await expect(v2CodeSession(user, code, stepsFor())).rejects.toBeTruthy();
+      const { session } = await v2CodeSession(user, code, stepsFor());
+
+      expect(session.session).toBe(SESSION_JWT);
+      expect(urls()).toEqual([VERIFY, LOGIN, LOGIN]);
+      expect(sealOtpCode).toHaveBeenCalledTimes(1);
+      const [, firstLogin, retry] = fetchMock.mock.calls.map(([, init]) => init.body);
+      expect(retry).toBe(firstLogin);
+      // Signed in: nothing of the proof is kept.
+      expect(provenCode(code.otpId)).toBeNull();
+    },
+  );
+
+  it('a 401 from /login/email forgets the proof: the next try checks the code again', async () => {
+    loginFailsOnce(() =>
+      answer(401, {
+        error: { code: 'unauthenticated', message: 'invalid or expired code' },
+      }),
+    );
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({
+      kind: 'invalid',
+    });
+    expect(provenCode(code.otpId)).toBeNull();
+    await v2CodeSession(user, code, stepsFor());
+    expect(urls()).toEqual([VERIFY, LOGIN, VERIFY, LOGIN]);
+  });
+
+  it('the proof is the email’s own: another email checks its code again', async () => {
+    loginFailsOnce(() => answer(503, { error: { code: 'unavailable', message: 'm' } }));
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toBeTruthy();
+    await v2CodeSession({ ...user, email: 'other@b.co' }, code, stepsFor());
+    expect(urls()).toEqual([VERIFY, LOGIN, VERIFY, LOGIN]);
+  });
+
+  it('a 503 is unavailable with its status: no wrong code', async () => {
+    loginFailsOnce(() => answer(503, { error: { code: 'unavailable', message: 'm' } }));
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({
+      name: 'V2CodeError',
+      kind: 'unavailable',
+      status: 503,
+    });
+  });
+});
+
 describe('v2CodeSession', () => {
   const steps = stepsFor();
   // With passkeys left from an account looked up before: never this one's.
@@ -418,5 +582,106 @@ describe('v2CodeSession', () => {
     const account = await session(extra);
     expect(account.hasPasskey).toBe(false);
     expect(account).not.toHaveProperty('credentialIds');
+  });
+});
+
+describe('a proven code for an email with no account', () => {
+  const user = {
+    email: 'new@b.co',
+    subOrganizationId: '',
+    hasPasskey: false,
+    walletAddress: null,
+    smartContractAddress: null,
+    emailVerified: false,
+  };
+  const code = { otpId: 'c-new', otpCode: '123456', encryptionTarget: 'target' };
+  const noAccount = () =>
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v2/email-codes/verify')
+        ? answer(200, { verificationToken: tokenFor(KEY.publicKey) })
+        : answer(404, {
+            error: { code: 'not_found', message: 'no account for this email' },
+          }),
+    );
+
+  beforeEach(() => {
+    sealOtpCode.mockResolvedValue('sealed-bundle');
+  });
+
+  it('is NoAccountForEmailError, and the proof it sent is kept by codeId for the sign-up', async () => {
+    noAccount();
+    await expect(v2CodeSession(user, code, stepsFor())).rejects.toBeInstanceOf(
+      NoAccountForEmailError,
+    );
+    const login = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(provenCode('c-new')).toEqual({
+      verificationToken: login.verificationToken,
+      sessionKey: { privateKey: KEY.privateKey, publicKey: KEY.publicKey },
+      clientSignature: login.clientSignature,
+    });
+    forgetProvenCode('c-new');
+    expect(provenCode('c-new')).toBeNull();
+  });
+
+  it('keeps only the latest proof', async () => {
+    noAccount();
+    await v2CodeSession(user, code, stepsFor()).catch(() => {});
+    await v2CodeSession(user, { ...code, otpId: 'c-newer' }, stepsFor()).catch(() => {});
+    expect(provenCode('c-new')).toBeNull();
+    expect(provenCode('c-newer')).not.toBeNull();
+  });
+
+  it('the error carries nothing of the proof: no key, token or signature anywhere, and no cause', async () => {
+    noAccount();
+    const error = (await v2CodeSession(user, code, stepsFor()).catch(
+      (e: unknown) => e,
+    )) as NoAccountForEmailError;
+    const proof = provenCode('c-new')!;
+    const surfaces = [
+      String(error),
+      error.message,
+      error.stack ?? '',
+      JSON.stringify(error),
+      JSON.stringify({ ...error }),
+      Object.getOwnPropertyNames(error)
+        .map((name) => String((error as unknown as Record<string, unknown>)[name]))
+        .join(' '),
+    ].join('\n');
+    for (const secret of [
+      proof.sessionKey.privateKey,
+      proof.verificationToken,
+      proof.clientSignature.signature,
+    ]) {
+      expect(surfaces).not.toContain(secret);
+    }
+    expect(error.cause).toBeUndefined();
+    expect(error).not.toHaveProperty('proof');
+    expect(error.name).toBe('NoAccountForEmailError');
+  });
+
+  it('a 409 (a sub-org accounts has no record of) is AccountNeedsSupportError, and keeps no proof', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v2/email-codes/verify')
+        ? answer(200, { verificationToken: tokenFor(KEY.publicKey) })
+        : answer(409, {
+            error: { code: 'conflict', message: 'this account needs support to sign in' },
+          }),
+    );
+    await expect(
+      v2CodeSession(user, { ...code, otpId: 'c-409' }, stepsFor()),
+    ).rejects.toBeInstanceOf(AccountNeedsSupportError);
+    expect(provenCode('c-409')).toBeNull();
+  });
+
+  it('a 404 that isn’t not_found is unavailable, and keeps no proof', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v2/email-codes/verify')
+        ? answer(200, { verificationToken: tokenFor(KEY.publicKey) })
+        : answer(404, { error: { code: 'other', message: 'no route' } }),
+    );
+    await expect(
+      v2CodeSession(user, { ...code, otpId: 'c-404' }, stepsFor()),
+    ).rejects.toMatchObject({ name: 'V2CodeError', kind: 'unavailable' });
+    expect(provenCode('c-404')).toBeNull();
   });
 });

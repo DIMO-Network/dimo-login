@@ -84,6 +84,7 @@ import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
 import { ensureV2Session, type V2Ready } from '../accountsV2';
 import {
   addCar,
+  canShare,
   carAccess,
   carsContext,
   CarsUnavailableError,
@@ -96,7 +97,6 @@ import {
 } from '../cars';
 
 const ENV = {
-  REACT_APP_ENVIRONMENT: 'dev',
   REACT_APP_ORG_HOST_URL: 'https://org-host.example',
 };
 const ORG_HOST = 'https://org-host.example';
@@ -157,7 +157,7 @@ beforeEach(() => {
   vi.mocked(turnkeyWalletDidKey).mockResolvedValue(WALLET_DID_KEY);
   vi.mocked(signIn).mockImplementation(async () => orgHostSession());
   vi.mocked(openRepository).mockResolvedValue({ dimoOrgKey: 'did:key:zDnaeOrg' });
-  vi.mocked(listCars).mockResolvedValue([{ did: CAR, finished: true }]);
+  vi.mocked(listCars).mockResolvedValue([{ did: CAR, finished: true, state: 'active' }]);
 });
 afterEach(() => {
   clearSessionStamper();
@@ -212,8 +212,8 @@ describe('carsContext', () => {
     });
   });
 
-  it('is not allowed outside development, and asks v2 for nothing', async () => {
-    process.env.REACT_APP_ENVIRONMENT = 'prod';
+  it('is not allowed without the org host, and asks v2 for nothing', async () => {
+    delete process.env.REACT_APP_ORG_HOST_URL;
 
     await expect(carsContext(USER)).rejects.toMatchObject({
       name: 'CarsUnavailableError',
@@ -424,17 +424,30 @@ describe('exchange identity', () => {
     expect(signIn).toHaveBeenCalledTimes(2);
   });
 
-  it('is not allowed outside development', async () => {
-    process.env.REACT_APP_ENVIRONMENT = 'prod';
+  it('is not allowed without the org host', async () => {
+    delete process.env.REACT_APP_ORG_HOST_URL;
     await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'not_allowed' });
     expect(signIn).not.toHaveBeenCalled();
   });
 });
 
+describe('canShare', () => {
+  it('offers only an active car', () => {
+    expect(canShare({ did: CAR, finished: true, state: 'active' })).toBe(true);
+  });
+
+  it.each(['deleted-soft', 'deleted-hard', 'sold', 'unfinished'] as const)(
+    'never a %s car',
+    (state) => {
+      expect(canShare({ did: CAR, finished: state !== 'unfinished', state })).toBe(false);
+    },
+  );
+});
+
 describe('the flows', () => {
   it('opens the repository on first use, then lists', async () => {
-    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true }]);
-    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true }]);
+    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true, state: 'active' }]);
+    expect(await loadCars(USER)).toEqual([{ did: CAR, finished: true, state: 'active' }]);
 
     const ctx = await carsContext(USER);
     expect(openRepository).toHaveBeenCalledTimes(1);
@@ -452,9 +465,17 @@ describe('the flows', () => {
   });
 
   it('adds a car in an open repository', async () => {
-    vi.mocked(sdkAddCar).mockResolvedValue({ did: CAR, finished: false });
+    vi.mocked(sdkAddCar).mockResolvedValue({
+      did: CAR,
+      finished: false,
+      state: 'unfinished',
+    });
 
-    expect(await addCar(USER)).toEqual({ did: CAR, finished: false });
+    expect(await addCar(USER)).toEqual({
+      did: CAR,
+      finished: false,
+      state: 'unfinished',
+    });
     const ctx = await carsContext(USER);
     expect(openRepository).toHaveBeenCalledWith(ctx);
     expect(sdkAddCar).toHaveBeenCalledWith(ctx);

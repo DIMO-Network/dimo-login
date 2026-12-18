@@ -47,13 +47,21 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
   /**
    * Whether to offer a phone number for text-message codes (PHONE_ADD): not
    * within 30 days of "Not now", and only when the person's own Turnkey user
-   * has no phone (services/v2/phone, loaded only then). Within
-   * PHONE_DECISION_MS; otherwise, or on any failure, not.
+   * has no phone (services/v2/phone, loaded only then). Never without the v2
+   * config (dauth, the directory, ...: v2Config throws), since adding a phone
+   * goes through it and could only fail. Within PHONE_DECISION_MS; otherwise,
+   * or on any failure, not.
    */
   const decidePhone = async (account: UserObject): Promise<boolean> => {
     const { subOrganizationId: sub } = account;
     if (!sub || isPhoneOfferSnoozed(sub)) return false;
     const offer = async () => {
+      const { v2Config } = await import('../services/v2/accountsV2');
+      try {
+        v2Config();
+      } catch {
+        return false;
+      }
       const { accountPhone } = await import('../services/v2/phone');
       if ((await accountPhone(account)) !== null) return false;
       await PhoneAdd.preload();
