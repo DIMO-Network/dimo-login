@@ -7,8 +7,10 @@ import { useUIManager } from '../../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../../i18n';
 import { formatDate, formatList } from '../../../i18n/format';
 import { lazyScreen } from '../../../screens';
+import { signInCodeForApp } from '../../../services/v2/appSignIn';
 import { carDetailsEnabled } from '../../../services/v2/carDetails';
 import {
+  canShare,
   loadCars,
   ShareCarsError,
   shareCars,
@@ -68,9 +70,16 @@ const AddCarDetails = lazyScreen(() =>
  * sends the person to sign in; the cars shared before then are kept for the
  * screen that comes back (shareProgress), so they're neither shared twice nor
  * left out of the answer.
- * Redirect URIs aren't checked against the app DID until phase 3 (only their
- * scheme is, DevCredentialsContext), so the share result is all that goes
- * there: never a token or a code (the sign-in made none, signInSteps).
+ * The app is named as it published itself (its profile, which
+ * DevCredentialsContext checked the redirect URI against). When the request
+ * sends the app's key (jkt), the answer also signs the person in to the app
+ * (clientId, even when the grantee is another DID), which the request card
+ * names with its redirect host: a sign-in code (appSignIn.ts), made once the
+ * cars are shared so it has its whole 5 minutes, goes with the cars and
+ * grants, in the redirect's fragment unless the request set
+ * responseMode=query, and dimoState with it in the message. A code that can't
+ * be made keeps the cars shared and offers Try again; Cancel then answers with
+ * the cars alone. Never a dex token.
  */
 export const ShareRequest: React.FC = () => {
   const t = useT();
@@ -85,12 +94,20 @@ export const ShareRequest: React.FC = () => {
     permissions,
     expirationDate,
     dimoState,
+    jkt,
+    devLicenseAlias,
+    oemBrand,
   } = useDevCredentials<VehicleManagerMandatoryParams>();
   const { setUiState, setBusy } = useUIManager();
   const ready = useCarSession();
   const person = user as V2User;
 
   const to = grantee || String(clientId);
+  // The app (clientId) by the name it published, which a sign-in code is for;
+  // another grantee by its DID.
+  const appName = oemBrand?.name || devLicenseAlias || shortDid(String(clientId));
+  const toName = to === String(clientId) ? appName : shortDid(to);
+  const host = getRedirectHost(redirectUri);
   const request = useMemo(
     () => abilitiesFromRequest({ abilities, permissions }),
     [abilities, permissions],
@@ -118,6 +135,8 @@ export const ShareRequest: React.FC = () => {
   const [managing, setManaging] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
+  // The cars are shared but the sign-in code couldn't be made (jkt).
+  const [signInFailed, setSignInFailed] = useState(false);
   // Cars a share that stopped partway granted: not shared again, still
   // reported, and kept until the request is answered (shareProgress).
   const [sharedBefore, setSharedBefore] = useState<SharedCar[]>(() =>
@@ -133,9 +152,9 @@ export const ShareRequest: React.FC = () => {
       const list = await loadCars(person);
       setCars(list);
       refreshDetails(list);
-      // A car can only stay chosen while it's listed and finished.
+      // A car can only stay chosen while it's listed and can be shared (active).
       setSelected((current) =>
-        current.filter((did) => list.some((car) => car.did === did && car.finished)),
+        current.filter((did) => list.some((car) => car.did === did && canShare(car))),
       );
     } catch (error) {
       captureException(error);
@@ -159,7 +178,7 @@ export const ShareRequest: React.FC = () => {
         <DoneHeader
           title={t('success.shared_title', {
             count: sharedBefore.length,
-            appName: shortDid(to),
+            appName: toName,
           })}
         />
       </Screen>
@@ -172,7 +191,15 @@ export const ShareRequest: React.FC = () => {
         user={person}
         car={managing}
         details={details[managing]}
+        state={cars?.find(({ did }) => did === managing)?.state}
         onBack={() => setManaging(null)}
+        // Deleted, maybe deleted (unconfirmed), or found deleted or sold: no
+        // longer chosen, even if the list can't be read again, and read again.
+        onDeleted={() => {
+          setSelected((current) => current.filter((did) => did !== managing));
+          setManaging(null);
+          void load();
+        }}
       />
     );
   }
@@ -205,12 +232,12 @@ export const ShareRequest: React.FC = () => {
   };
 
   const handleShare = async () => {
-    if (!('abilities' in request) || !selected.length) return;
+    if (!('abilities' in request) || (!selected.length && !signInFailed)) return;
     // A car shared before (on this screen, or before the code step) isn't shared again.
     const toShare = selected.filter((car) => !sharedBefore.some((s) => s.car === car));
-    if (!toShare.length) {
+    if (!toShare.length && !jkt) {
       setSelected([]);
-      answer(sharedBefore);
+      void answer(sharedBefore);
       return;
     }
     setShareFailed(false);
@@ -218,6 +245,12 @@ export const ShareRequest: React.FC = () => {
     setBusy(true);
     try {
       if (!(await ready())) return;
+      if (!toShare.length) {
+        // Shared already: only the sign-in code is left to make.
+        setSelected([]);
+        await answer(sharedBefore);
+        return;
+      }
       const granted = await shareCars(person, {
         cars: toShare,
         to,
@@ -229,7 +262,7 @@ export const ShareRequest: React.FC = () => {
       const shared = [...sharedBefore, ...granted];
       setSharedBefore(shared);
       setSelected([]);
-      answer(shared);
+      await answer(shared);
     } catch (error) {
       captureException(error);
       const granted = error instanceof ShareCarsError ? error.shared : [];
@@ -248,27 +281,52 @@ export const ShareRequest: React.FC = () => {
     }
   };
 
-  // The app hears which cars were shared and their grants, as a v1 share answers.
-  const answer = (shared: SharedCar[]) => {
+  // The app hears which cars were shared and their grants, as a v1 share
+  // answers, and with its key (jkt) a sign-in code, which a cancel never sends.
+  // A code that can't be made leaves the cars shared and kept, for Try again.
+  const answer = async (shared: SharedCar[], { signIn = true } = {}) => {
+    let signInCode: string | undefined;
+    if (signIn && jkt) {
+      setSignInFailed(false);
+      try {
+        signInCode = await signInCodeForApp(person, { app: String(clientId), jkt });
+      } catch (error) {
+        captureException(error);
+        saveSharedCars(progressKey, shared);
+        setSignInFailed(true);
+        return;
+      }
+    }
     clearSharedCars(progressKey);
     const sharedVehicles = shared.map(({ car }) => car);
     const grants = shared.map(({ uri }) => uri);
     sendMessageToReferrer(
-      { eventType: 'authResponse', sharedVehicles, grants },
+      {
+        eventType: 'authResponse',
+        sharedVehicles,
+        grants,
+        ...(signInCode && { signInCode, ...(dimoState && { dimoState }) }),
+      },
       redirectUri,
     );
     backToThirdParty(
-      { sharedVehicles: sharedVehicles.join(','), grants: grants.join(',') },
+      {
+        sharedVehicles: sharedVehicles.join(','),
+        grants: grants.join(','),
+        ...(signInCode && { signInCode }),
+      },
       redirectUri,
       utm,
       () => setDone(true),
+      // A sign-in code stays out of the query unless the request asked for it.
+      { defaultResponseMode: 'fragment' },
     );
   };
 
   // Cars a share that stopped partway granted stay shared, so the app hears of them.
   const handleCancel = () => {
     if (sharedBefore.length) {
-      answer(sharedBefore);
+      void answer(sharedBefore, { signIn: false });
       return;
     }
     clearSharedCars(progressKey);
@@ -292,10 +350,7 @@ export const ShareRequest: React.FC = () => {
           </ActionBar>
         }
       >
-        <ScreenHeader
-          title={t('share.title', { appName: shortDid(to) })}
-          host={getRedirectHost(redirectUri)}
-        />
+        <ScreenHeader title={t('share.title', { appName: toName })} host={host} />
         <ErrorBox title={t('share.error.title')}>
           {request.refused
             ? t('cars.refused', { name: refusedName(request.refused) })
@@ -305,10 +360,12 @@ export const ShareRequest: React.FC = () => {
     );
   }
 
-  const finishedCars = cars?.filter((car) => car.finished) ?? [];
+  const shareableCars = cars?.filter(canShare) ?? [];
   let hint: string | undefined;
   if (sharing) hint = t('share.keep_open');
-  else if (finishedCars.length && !selected.length) hint = t('share.hint.select');
+  else if (shareableCars.length && !selected.length && !signInFailed) {
+    hint = t('share.hint.select');
+  }
 
   return (
     <Screen
@@ -321,26 +378,31 @@ export const ShareRequest: React.FC = () => {
             onClick={handleShare}
             loading={sharing}
             loadingLabel={t('share.sharing')}
-            disabled={!selected.length}
+            disabled={!selected.length && !signInFailed}
             disabledReasonId={hintId}
           >
-            {shareFailed
+            {shareFailed || (signInFailed && !selected.length)
               ? t('common.try_again')
               : getShareButtonLabel(selected.length, 0, t)}
           </Button>
         </ActionBar>
       }
     >
-      <ScreenHeader
-        title={t('share.title', { appName: shortDid(to) })}
-        host={getRedirectHost(redirectUri)}
-      />
+      <ScreenHeader title={t('share.title', { appName: toName })} host={host} />
 
       <div className="flex flex-col gap-3 rounded-card bg-card px-4 py-3.5">
         <div className="flex flex-col gap-0.5">
           <p className="text-label text-muted">{t('cars.grantee')}</p>
           <p className="text-body-sm font-medium text-ink wrap-anywhere">{to}</p>
         </div>
+        {/* The code is for the app, whoever gets the cars: say which, by name and host. */}
+        {jkt && (
+          <div className="flex flex-col gap-0.5">
+            <p className="text-label text-muted">{t('share.signs_in_to')}</p>
+            <p className="text-body-sm font-medium text-ink wrap-anywhere">{appName}</p>
+            <p className="text-body-sm text-muted wrap-anywhere">{host}</p>
+          </div>
+        )}
         <div className="flex flex-col gap-0.5">
           <p className="text-label text-muted">{t('cars.abilities')}</p>
           <ul className="flex flex-col gap-0.5 text-body-sm text-ink">
@@ -363,6 +425,12 @@ export const ShareRequest: React.FC = () => {
         <h2 id={`${hintId}-cars`} className="text-card-title text-ink">
           {t('share.vehicles_heading')}
         </h2>
+
+        {signInFailed && (
+          <ErrorBox title={t('app_sign_in.error.title', { appName })}>
+            {t('share.sign_in_error.body')}
+          </ErrorBox>
+        )}
 
         {/* "Nothing was shared" only while it's true; else which cars were. */}
         {shareFailed && (

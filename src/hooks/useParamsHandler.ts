@@ -31,6 +31,7 @@ const SIGN_IN_ONLY_STATES: ReadonlySet<UiStates> = new Set([
   UiStates.PASSKEY_OFFER,
   UiStates.PHONE_ADD,
   UiStates.SIGNUP_RELAY_NOTICE,
+  UiStates.APP_SIGN_IN,
 ]);
 
 // The SDK makes it from 16 random bytes; anything else isn't echoed back.
@@ -202,6 +203,12 @@ export const useParamsHandler = (DEFAULT_CONTEXT: AllParams) => {
       if (!list.every((item) => typeof item === 'string')) return;
       setDevCredentialsState((prev) => ({ ...prev, abilities: list.join(',') }));
     },
+    // Kept as sent, for validateCredentials to judge; not one string is ''.
+    jkt: (value: unknown) =>
+      setDevCredentialsState((prev) => ({
+        ...prev,
+        jkt: typeof value === 'string' ? value : '',
+      })),
   };
 
   const applyDevCredentialsConfig = (config: Record<string, unknown>) => {

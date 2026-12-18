@@ -130,7 +130,7 @@ export function createSession({
   user: UserObject;
   turnkeySessionData: TurnkeySessionDataWithExpiry;
 }) {
-  // No token for an app DID's share request (signInSteps): nothing to keep.
+  // No token for an app DID (signInSteps): it gets a sign-in code, which isn't kept.
   if (jwt) storeJWTInCookies(clientId, jwt);
   storeUserInLocalStorage(clientId, user);
   setLoggedEmail(clientId, user.email);
@@ -179,6 +179,12 @@ export function handlePostAuthUIState({
   setUiState: (step: UiStates) => void;
 }) {
   if (entryState === UiStates.EMAIL_INPUT) {
+    // An app DID gets a sign-in code for the person's DID (APP_SIGN_IN), never
+    // dex's token, and no email: the code carries none to ask about.
+    if (clientId?.startsWith('did:')) {
+      setUiState(UiStates.APP_SIGN_IN);
+      return;
+    }
     // A plain login asks for the email on its own step, once per app and
     // account; the other flows ask with the rest of their request.
     if (needsEmailConsent(clientId, user?.email, getEmailRequest())) {
