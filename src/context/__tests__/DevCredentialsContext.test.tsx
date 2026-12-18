@@ -44,7 +44,8 @@ vi.mock('../../utils/messageHandler', () => ({
   sendMessageToReferrer: vi.fn(),
   setAppState: vi.fn(),
 }));
-vi.mock('../../utils/isStandalone', () => ({ isStandalone: () => false }));
+let mockStandalone = false;
+vi.mock('../../utils/isStandalone', () => ({ isStandalone: () => mockStandalone }));
 vi.mock('../../utils/reportRefusal', () => ({ reportRefusal: vi.fn() }));
 let mockEmbedded = false;
 let mockEmbedderOrigin: string | null = null;
@@ -112,6 +113,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/');
   mockEmbedded = false;
   mockEmbedderOrigin = null;
+  mockStandalone = false;
 });
 
 describe('DevCredentialsContext brand forwarding', () => {
@@ -1009,14 +1011,15 @@ describe('when the license lookup fails', () => {
     await waitFor(() => expect(probe()).toBe('false'));
   });
 
-  it('lets provisioning go on, since it doesn’t need the license', async () => {
-    renderProvider('invalidCredentials');
+  it('doesn’t let provisioning go on unchecked', async () => {
+    renderProvider('credentialsUnavailable');
     await dispatchAuthInit({
       clientId: CLIENT_ID,
       entryState: 'PROVISION_DEVELOPER_LICENSE',
     });
 
-    await waitFor(() => expect(probe()).toBe('false'));
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(initKernelSigner).not.toHaveBeenCalled();
   });
 
   it('never counts a check that failed as passed', async () => {
@@ -1097,5 +1100,70 @@ describe('DevCredentialsContext loginHint', () => {
       await Promise.resolve();
     });
     expect(window.location.search).toBe('?code=abc&state=xyz');
+  });
+});
+
+// Provisioning writes a signer and a redirect address to the user's license,
+// so the app asking is checked like a login, and must have opened this page.
+describe('DevCredentialsContext: developer license provisioning', () => {
+  const provision = { clientId: CLIENT_ID, entryState: 'PROVISION_DEVELOPER_LICENSE' };
+
+  it('lets a registered app that opened the page go on', async () => {
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit(provision);
+
+    await waitFor(() => expect(probe()).toBe('false'));
+    expect(isValidDeveloperLicense).toHaveBeenCalledWith({}, REDIRECT_URI);
+    expect(initKernelSigner).toHaveBeenCalled();
+  });
+
+  it('refuses a redirect URI the app’s license doesn’t list', async () => {
+    (isValidDeveloperLicense as Mock).mockResolvedValue(false);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit(
+      { ...provision, redirectUri: 'https://attacker.example/cb' },
+      {
+        origin: 'https://attacker.example',
+      },
+    );
+
+    await waitFor(() => expect(isValidDeveloperLicense).toHaveBeenCalled());
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(initKernelSigner).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('refuses a page opened from a link, with nobody to take the key', async () => {
+    mockStandalone = true;
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}` +
+        '&entryState=PROVISION_DEVELOPER_LICENSE',
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(reportRefusal).toHaveBeenCalledWith(
+      'untrusted_caller',
+      expect.objectContaining({ mode: 'standalone' }),
+    );
+    expect(initKernelSigner).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('still lets a login opened from a link go on', async () => {
+    mockStandalone = true;
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}`,
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(isValidDeveloperLicense).toHaveBeenCalled());
+    await waitFor(() => expect(probe()).toBe('false'));
   });
 });
