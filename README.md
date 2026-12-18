@@ -48,6 +48,8 @@ REACT_APP_RPCID_URL=localhost
 REACT_APP_DAUTH_URL=https://dauth.dev.dimo.zone
 REACT_APP_DID_DIRECTORY_URL=https://did.dev.dimo.zone
 REACT_APP_TURNKEY_PARENT_ORG_ID=<turnkey-parent-org-id>
+# Optional: Turnkey's API base URL, for a local run against a stand-in. Unset (as in prod) is Turnkey's own, https://api.turnkey.com.
+REACT_APP_TURNKEY_API_BASE_URL=
 # v2 cars, and (with the dauth and directory URLs above) app DIDs. Unset keeps both off.
 REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 # v2 car details (names); either unset skips them.

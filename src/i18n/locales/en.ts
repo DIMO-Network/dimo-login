@@ -384,6 +384,7 @@ const en = {
   'cars.abilities': 'What it can read',
   'cars.ability.location_precise': 'Precise location',
   'cars.ability.events': 'Vehicle events',
+  'cars.ability.summary': 'Vehicle summary',
   'cars.unfinished': 'Not finished',
   'cars.finish': 'Finish',
   'cars.finish_label': 'Finish {{vehicle}}',
@@ -407,6 +408,8 @@ const en = {
   'cars.deleted_soft': 'Deleted, history kept',
   'cars.deleted_hard': 'Deleted',
   'cars.sold': 'Sold',
+  'cars.moved': 'Moved',
+  'cars.incoming': 'Incoming',
   // Deleting a car on the org host
   'car_delete.action': 'Delete vehicle',
   'car_delete.title': 'Delete {{vehicle}}',
@@ -418,11 +421,14 @@ const en = {
   'car_delete.hard.body':
     'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
   'car_delete.note':
-    'Data from before you owned this vehicle isn’t affected. Deleting can’t be undone, and keeping history can’t be changed to deleting everything later.',
+    'Deleting can’t be undone, and keeping history can’t be changed to deleting everything later.',
+  'car_delete.before_you': 'Data from before you owned this vehicle isn’t affected.',
+  'car_delete.prior_eras_erased':
+    'This also erases data from earlier periods of this vehicle: from before a key change on your account, or from a previous owner who let you delete it when they sold it.',
   'car_delete.prior_eras':
-    'Data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back) won’t be erased.',
+    'Data from your earlier ownership periods of this vehicle (from before you sold it and bought it back) won’t be erased.',
   'car_delete.prior_eras_unknown':
-    'We couldn’t check for data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back). Any there is won’t be erased.',
+    'We couldn’t check for data from your earlier ownership periods of this vehicle (from before you sold it and bought it back). Any there is won’t be erased.',
   'car_delete.checking': 'Checking…',
   'car_delete.check_error': 'Couldn’t check this vehicle',
   'car_delete.confirm.title': 'Delete {{vehicle}}?',
@@ -441,7 +447,7 @@ const en = {
   'car_delete.already.hard': 'Everything from your ownership was deleted.',
   'car_delete.not_controlled.title': 'This vehicle can’t be deleted here',
   'car_delete.not_controlled.body':
-    'It isn’t yours any more: it was sold or transferred.',
+    'It isn’t yours any more: it was sold, moved or transferred.',
   'car_delete.incomplete.title': 'The deletion isn’t confirmed yet',
   'car_delete.incomplete.body':
     'It was sent but not confirmed, so the vehicle may already be deleted. Try again to finish it.',

@@ -93,9 +93,9 @@ let passkeyRefresh: Promise<void> | null = null;
  * one) is the current stamper, and a reset drops it. A passkey sign-in's
  * session that has lapsed is reopened with one passkey prompt at the next use.
  *
- * Coupled to KernelSigner internals. The lines below are the vendored 0.9.0's
- * dist/KernelSigner.js (vendor/dimo-network-transactions-0.9.0.tgz, installed
- * as node_modules/@dimo-network/transactions); check them on every SDK bump:
+ * Coupled to KernelSigner internals. The lines below are 0.9.0's
+ * dist/KernelSigner.js (node_modules/@dimo-network/transactions); check them
+ * on every SDK bump:
  * - getActiveClient (:135-160) is what every action calls, as
  *   `this.getActiveClient()`, before the send and again for the receipt, so
  *   this override sees both: executeTransaction :926 and :942,
@@ -187,7 +187,10 @@ export const createKernelSigner = (
   domain: string,
   redirectUri: string,
 ): KernelSigner => {
+  // A local run's Turnkey (a stand-in), by config alone; unset is Turnkey's own.
+  const turnkeyApiBaseUrl = process.env.REACT_APP_TURNKEY_API_BASE_URL?.trim();
   const kernelSignerConfig = newKernelConfig({
+    ...(turnkeyApiBaseUrl ? { turnkeyApiBaseUrl } : {}),
     rpcUrl: process.env.REACT_APP_POLYGON_RPC_URL!,
     bundlerUrl: process.env.REACT_APP_ZERODEV_BUNDLER_URL!,
     paymasterUrl: process.env.REACT_APP_ZERODEV_PAYMASTER_URL!,
@@ -281,7 +284,7 @@ export const createPasskey = async (
         residentKey: 'required',
         userVerification: 'preferred',
       },
-      // The vendored WebAuthn call passes options through: IDs must be bytes.
+      // The SDK's WebAuthn call passes options through: IDs must be bytes.
       ...(excludeCredentialIds.length > 0 && {
         excludeCredentials: excludeCredentialIds.map((id) => ({
           id: base64UrlToBytes(id),

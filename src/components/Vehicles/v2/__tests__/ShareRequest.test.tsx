@@ -87,6 +87,20 @@ vi.mock('../DeleteCar', () => ({
   ),
 }));
 
+// Receiving a car (ReceiveCar.test), as how it ends.
+vi.mock('../ReceiveCar', () => ({
+  ReceiveCar: ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+    <div>
+      <button type="button" onClick={onDone}>
+        stub: received
+      </button>
+      <button type="button" onClick={onCancel}>
+        stub: not now
+      </button>
+    </div>
+  ),
+}));
+
 import { captureException } from '@sentry/react';
 import { signInCodeForApp } from '../../../../services/v2/appSignIn';
 import { carDetailsEnabled, loadCarDetails } from '../../../../services/v2/carDetails';
@@ -417,6 +431,34 @@ it('offers no checkbox for an unfinished car', async () => {
 
   const unfinished = (await screen.findByText(shortDid(UNFINISHED))).closest('div')!;
   expect(within(unfinished).queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
+describe('receiving a vehicle', () => {
+  it('opens from the list, and the list is read again once it’s done', async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    render(<ShareRequest />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Receive a vehicle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub: received' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Receive a vehicle' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(loadCars).toHaveBeenCalledTimes(2));
+  });
+
+  it('comes back to the list as it was when cancelled', async () => {
+    Object.assign(mockCreds, { permissions: '1' });
+    render(<ShareRequest />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Receive a vehicle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub: not now' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Receive a vehicle' }),
+    ).toBeInTheDocument();
+    expect(loadCars).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('deleted and sold cars', () => {

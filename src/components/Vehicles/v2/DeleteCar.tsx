@@ -49,6 +49,12 @@ const keptErasKey = (
   return retained?.length ? 'car_delete.prior_eras' : undefined;
 };
 
+// The earlier eras a hard delete also erases (its walk back across the
+// person's own revoke_since and across sales whose seller let them delete):
+// a warning when there are some, since they may be a previous owner's.
+const erasedErasKey = (erased: number[] | undefined): TranslationKey | undefined =>
+  erased?.length ? 'car_delete.prior_eras_erased' : undefined;
+
 // Failures that end the flow: the car isn't the person's to delete (any more),
 // or is deleted already. Done goes back to the list, read again.
 const ENDED = {
@@ -124,10 +130,12 @@ const ModeOption = ({
  * Delete a car (v2), the person's choice of how: keep its history for the
  * apps it was shared with (soft), or delete everything (hard). Three steps
  * before anything is signed: choose, then a preview (previewCarDelete, the
- * only call before the confirmation) that says, for hard, which of the
- * person's earlier ownership periods keep their data, then a confirmation
- * naming the car and the choice (and that warning). Each step's heading takes
- * the focus, as a new screen's does. A deletion signed but not confirmed
+ * only call before the confirmation) that says, for hard, which earlier
+ * periods it also erases (perhaps a previous owner's, who allowed it) and
+ * which of the person's earlier ownership periods keep their data, and
+ * otherwise that data from before the person owned the car isn't affected,
+ * then a confirmation naming the car and the choice (and those warnings).
+ * Each step's heading takes the focus, as a new screen's does. A deletion signed but not confirmed
  * (car_delete_incomplete) is kept (carDelete.ts): Try again finishes it
  * without signing again, here or when the screen is opened again for the
  * car, and Not now goes back to the list, read again, since it may have
@@ -262,13 +270,19 @@ export const DeleteCar = ({
 
   let content: React.ReactNode;
   if (deletion) {
-    const keptEras =
-      deletion.mode === 'hard' ? keptErasKey(deletion.priorErasRetained) : undefined;
+    const hard = deletion.mode === 'hard';
+    const keptEras = hard ? keptErasKey(deletion.priorErasRetained) : undefined;
+    const erasedEras = hard ? erasedErasKey(deletion.priorErasErased) : undefined;
     content = (
       <Screen actions={doneBar}>
         <DoneHeader title={t('car_delete.done.title')}>
           {t(deletion.mode === 'hard' ? 'car_delete.done.hard' : 'car_delete.done.soft')}
         </DoneHeader>
+        {erasedEras && (
+          <Notice tone="warning" role="status">
+            {t(erasedEras)}
+          </Notice>
+        )}
         {keptEras && (
           <Notice tone="warning" role="status">
             {t(keptEras)}
@@ -345,10 +359,11 @@ export const DeleteCar = ({
     );
   } else {
     // The preview's answer, or the kept deletion's when finishing it.
-    const keptEras =
-      mode === 'hard'
-        ? keptErasKey(preview ? preview.priorErasRetained : kept?.priorErasRetained)
-        : undefined;
+    const read = preview ?? kept;
+    const keptEras = mode === 'hard' ? keptErasKey(read?.priorErasRetained) : undefined;
+    const erasedEras = mode === 'hard' ? erasedErasKey(read?.priorErasErased) : undefined;
+    // Data from before the person's ownership: untouched unless the walk reaches it.
+    const beforeYou = mode === 'soft' || (!!read && !erasedEras);
     const retry =
       failure?.kind === 'incomplete' ||
       failure?.kind === 'clock_skew' ||
@@ -392,12 +407,20 @@ export const DeleteCar = ({
           <p className="text-body-sm font-medium text-ink">{t(MODE_COPY[mode].title)}</p>
           <p className="text-body-sm text-muted">{t(MODE_COPY[mode].body)}</p>
         </div>
+        {erasedEras && (
+          <Notice tone="warning" role="status">
+            {t(erasedEras)}
+          </Notice>
+        )}
         {keptEras && (
           <Notice tone="warning" role="status">
             {t(keptEras)}
           </Notice>
         )}
-        <Notice>{t('car_delete.note')}</Notice>
+        <Notice>
+          {beforeYou && <p>{t('car_delete.before_you')}</p>}
+          <p>{t('car_delete.note')}</p>
+        </Notice>
         <Dialog
           open={confirming}
           onClose={closeConfirm}
@@ -405,6 +428,7 @@ export const DeleteCar = ({
           title={t('car_delete.confirm.title', { vehicle })}
           description={[
             t('car_delete.confirm.body', { choice: t(MODE_COPY[mode].title) }),
+            erasedEras && t(erasedEras),
             keptEras && t(keptEras),
           ]
             .filter(Boolean)

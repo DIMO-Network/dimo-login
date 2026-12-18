@@ -405,6 +405,7 @@ const es: PluralLocaleResources = {
   'cars.abilities': 'Qué puede leer',
   'cars.ability.location_precise': 'Ubicación precisa',
   'cars.ability.events': 'Eventos del vehículo',
+  'cars.ability.summary': 'Resumen del vehículo',
   'cars.unfinished': 'Sin terminar',
   'cars.finish': 'Terminar',
   'cars.finish_label': 'Terminar {{vehicle}}',
@@ -428,6 +429,8 @@ const es: PluralLocaleResources = {
   'cars.deleted_soft': 'Eliminado, historial conservado',
   'cars.deleted_hard': 'Eliminado',
   'cars.sold': 'Vendido',
+  'cars.moved': 'Movido',
+  'cars.incoming': 'En camino',
   // Deleting a car on the org host
   'car_delete.action': 'Eliminar vehículo',
   'car_delete.title': 'Eliminar {{vehicle}}',
@@ -439,11 +442,15 @@ const es: PluralLocaleResources = {
   'car_delete.hard.body':
     'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran.',
   'car_delete.note':
-    'Los datos de antes de que fueras propietario de este vehículo no se ven afectados. La eliminación no se puede deshacer, y conservar el historial no se puede cambiar después a eliminar todo.',
+    'La eliminación no se puede deshacer, y conservar el historial no se puede cambiar después a eliminar todo.',
+  'car_delete.before_you':
+    'Los datos de antes de que fueras propietario de este vehículo no se ven afectados.',
+  'car_delete.prior_eras_erased':
+    'Esto también borra datos de periodos anteriores de este vehículo: de antes de un cambio de clave en tu cuenta, o de un propietario anterior que te permitió eliminarlos al vendértelo.',
   'car_delete.prior_eras':
-    'Los datos de tus periodos anteriores como propietario de este vehículo (por ejemplo, antes de un cambio de clave o antes de que lo volvieras a comprar) no se borrarán.',
+    'Los datos de tus periodos anteriores como propietario de este vehículo (de antes de que lo vendieras y lo volvieras a comprar) no se borrarán.',
   'car_delete.prior_eras_unknown':
-    'No pudimos comprobar si hay datos de tus periodos anteriores como propietario de este vehículo (por ejemplo, antes de un cambio de clave o antes de que lo volvieras a comprar). Si los hay, no se borrarán.',
+    'No pudimos comprobar si hay datos de tus periodos anteriores como propietario de este vehículo (de antes de que lo vendieras y lo volvieras a comprar). Si los hay, no se borrarán.',
   'car_delete.checking': 'Comprobando…',
   'car_delete.check_error': 'No se pudo comprobar este vehículo',
   'car_delete.confirm.title': '¿Eliminar {{vehicle}}?',
@@ -461,7 +468,7 @@ const es: PluralLocaleResources = {
     'Se eliminó conservando su historial para las apps con las que lo compartiste.',
   'car_delete.already.hard': 'Se eliminó todo lo de tu periodo como propietario.',
   'car_delete.not_controlled.title': 'Este vehículo no se puede eliminar aquí',
-  'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
+  'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió, se movió o se transfirió.',
   'car_delete.incomplete.title': 'La eliminación aún no está confirmada',
   'car_delete.incomplete.body':
     'Se envió, pero no se confirmó, así que es posible que el vehículo ya esté eliminado. Inténtalo de nuevo para terminarla.',
@@ -480,6 +487,196 @@ const es: PluralLocaleResources = {
   'car_delete.unknown.title': 'No se encontró este vehículo en tu cuenta',
   'car_delete.unknown.body': 'No se eliminó nada.',
   'car_delete.cancelled': 'Cancelado. No se eliminó nada.',
+  // Shared by the car change screens
+  'cars.active': 'Activo',
+  'cars.receive': 'Recibir un vehículo',
+  'cars.done': 'Listo',
+  'cars.copy_code': 'Copiar código',
+  'cars.copied': 'Copiado',
+  'cars.copy_failed': 'No se pudo copiar. Selecciona el código y cópialo.',
+  'cars.not_now': 'Ahora no',
+  'cars.ended.not_controlled': 'Ya no es tuyo: se vendió, se movió o se transfirió.',
+  'cars.ended.deleted': 'Se eliminó.',
+  'cars.ended.custody_missing':
+    'Su clave no está en tu cuenta. Es posible que se haya vendido o que su clave se haya movido a otra cuenta.',
+  'cars.ended.unknown': 'No está en tu cuenta.',
+  // Moving a car to another account of the person's
+  'car_move.action': 'Mover a otra de mis cuentas',
+  'car_move.title': 'Mover {{vehicle}}',
+  'car_move.sign_in':
+    'Inicia sesión en la cuenta a la que se mueve. Aquí sigues con tu sesión iniciada.',
+  'car_move.email': 'Correo electrónico de tu otra cuenta',
+  'car_move.send_code': 'Enviar código',
+  'car_move.sending': 'Enviando…',
+  'car_move.code_sent': 'Enviamos un código de 6 dígitos a {{email}}.',
+  'car_move.sign_in_action': 'Iniciar sesión',
+  'car_move.signing_in': 'Iniciando sesión…',
+  'car_move.same_account.title': 'Esa es la cuenta con la que ya iniciaste sesión',
+  'car_move.same_account.body':
+    'Inicia sesión en tu otra cuenta para mover el vehículo allí.',
+  'car_move.this_account.title':
+    'No se pudo comprobar la cuenta con la que iniciaste sesión',
+  'car_move.cannot_take.title': 'Esa cuenta no puede recibir este vehículo',
+  'car_move.moved_elsewhere.title': 'Esa no es la cuenta a la que se movió el vehículo',
+  'car_move.moved_elsewhere.body':
+    'Inicia sesión en la cuenta a la que se movió para terminar de pasar el acceso de las apps.',
+  'car_move.sign_in_error.title': 'No se pudo iniciar sesión en esa cuenta',
+  'car_move.code_invalid': 'Ese código no funcionó. Revísalo o envía uno nuevo.',
+  'car_move.no_account': 'Ninguna cuenta usa este correo electrónico.',
+  'car_move.unavailable': 'Esa cuenta todavía no puede recibir vehículos aquí.',
+  'car_move.send_error':
+    'No se pudo enviar el código. Revisa tu conexión e inténtalo de nuevo.',
+  'car_move.signed_out':
+    'Tu sesión en la otra cuenta terminó. Vuelve a iniciar sesión en ella.',
+  'car_move.to': 'Se mueve a',
+  'car_move.no_data':
+    'No se mueve ningún dato. El vehículo y todo su historial siguen disponibles desde tu otra cuenta.',
+  'car_move.shares_heading': 'Accesos compartidos que se conservan',
+  'car_move.shares_body':
+    'Cada uno se vuelve a compartir desde tu otra cuenta, así que las apps conservan su acceso.',
+  'car_move.shares_none': 'Este vehículo no se comparte con nadie.',
+  'car_move.shares_error': 'No se pudieron cargar sus accesos compartidos',
+  'car_move.move_action': 'Mover vehículo',
+  'car_move.confirm.title': '¿Mover {{vehicle}} a {{email}}?',
+  'car_move.confirm.body':
+    'Esta cuenta pierde el vehículo. Las apps conservan su acceso.',
+  'car_move.confirm.keep': 'Dejarlo aquí',
+  'car_move.moving': 'Moviendo…',
+  'car_move.done.title': 'Vehículo movido',
+  'car_move.done.body': 'Ahora está en {{email}}, con todo su historial.',
+  'car_move.ended.title': 'Este vehículo no se puede mover aquí',
+  'car_move.refused.title': 'El movimiento no se aplicó',
+  'car_move.refused.body':
+    'El servidor rechazó el movimiento, así que el vehículo sigue en esta cuenta. Inténtalo de nuevo.',
+  'car_move.clock.title': 'No se pudo sincronizar la hora con el servidor',
+  'car_move.clock.body':
+    'No se movió nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_move.error.title': 'El movimiento no terminó',
+  'car_move.error.body':
+    'Es posible que se haya detenido a medias. Inténtalo de nuevo para terminarlo: nada se hace dos veces.',
+  'car_move.cancelled': 'Cancelado. No se movió nada.',
+  'car_move.leave.title': '¿Salir antes de terminar el movimiento?',
+  'car_move.leave.body':
+    'Algunas apps no podrán usar este vehículo hasta que termines de moverlo. Puedes terminarlo después desde este vehículo en tu lista.',
+  'car_move.leave.confirm': 'Salir de todos modos',
+  'car_move.leave.stay': 'Quedarme',
+  'car_move.finish_action': 'Terminar de mover',
+  'car_move.finish_title': 'Terminar de mover {{vehicle}}',
+  'car_move.finish_sign_in':
+    'Inicia sesión en la cuenta a la que se movió. Aquí sigues con tu sesión iniciada.',
+  'car_move.incomplete.title':
+    'El vehículo se movió, pero aún no se pasó el acceso de algunas apps',
+  'car_move.incomplete.body':
+    'Las apps cuyo acceso aún no se pasó no pueden leer el vehículo hasta que termines.',
+  'car_move.finish': 'Terminar',
+  'car_move.dropped.title': 'Estas apps perdieron el acceso',
+  'car_move.dropped.body':
+    'Su acceso no se pudo pasar a la otra cuenta. Si aún lo necesitan, vuelve a compartir el vehículo con ellas desde esa cuenta.',
+  'car_move.started.clock.body':
+    'Es posible que el vehículo se haya movido o no. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_move.started.cancelled':
+    'Cancelado. Es posible que el movimiento no haya terminado: inténtalo de nuevo para terminarlo.',
+  // Selling a car, or transferring it to someone else
+  'car_sell.action': 'Vender o transferir a otra persona',
+  'car_sell.title': 'Vender {{vehicle}}',
+  'car_sell.code_heading': 'Código de transferencia',
+  'car_sell.code_body':
+    'Dale este código al nuevo propietario. Lo pega en Recibir un vehículo, en su propia cuenta.',
+  'car_sell.code_error': 'No se pudo iniciar la venta',
+  'car_sell.accept_label': 'Código de aceptación del nuevo propietario',
+  'car_sell.accept_hint': 'Lo ve después de pegar tu código de transferencia.',
+  'car_sell.accept_invalid':
+    'Esto no es un código de aceptación. Revísalo y vuelve a pegarlo.',
+  'car_sell.accept_wrong_car': 'Este código de aceptación es de otro vehículo.',
+  'car_sell.choice':
+    '¿Permitir que el nuevo propietario elimine tus datos de antes de la venta?',
+  'car_sell.keep.title': 'No, conservar mis datos',
+  'car_sell.keep.body':
+    'Tus datos de antes de la venta se conservan. Si el nuevo propietario elimina el vehículo, solo se eliminan sus propios datos.',
+  'car_sell.erasable.title': 'Sí, puede eliminarlos',
+  'car_sell.erasable.body':
+    'Si el nuevo propietario elimina el vehículo y todo lo que contiene, tus datos de antes de la venta también se eliminan.',
+  'car_sell.summary_note':
+    'El nuevo propietario verá un resumen de este vehículo, nunca tus viajes ni tus ubicaciones.',
+  'car_sell.sell_action': 'Vender vehículo',
+  'car_sell.confirm.title': '¿Vender {{vehicle}}?',
+  'car_sell.confirm.body':
+    'Elegiste “{{choice}}”. El vehículo pasa a ser del nuevo propietario. Esto no se puede deshacer.',
+  'car_sell.confirm.buyer': 'Cuenta del nuevo propietario: {{account}}',
+  'car_sell.confirm.keep': 'Conservar el vehículo',
+  'car_sell.selling': 'Vendiendo…',
+  'car_sell.done.title': 'Vehículo vendido',
+  'car_sell.done.keep':
+    'Ahora es del nuevo propietario. Tus datos de antes de la venta siguen siendo tuyos.',
+  'car_sell.done.erasable':
+    'Ahora es del nuevo propietario. Puede eliminar tus datos de antes de la venta.',
+  'car_sell.done.earlier':
+    'Esta venta ya se había completado con tu elección anterior: “{{choice}}”.',
+  'car_sell.ended.title': 'Este vehículo no se puede vender aquí',
+  'car_sell.acceptance_invalid.title':
+    'El código de aceptación no corresponde a esta venta',
+  'car_sell.acceptance_invalid.body': 'Pide al nuevo propietario un código nuevo.',
+  'car_sell.self.title': 'Ese código de aceptación es tuyo',
+  'car_sell.self.body':
+    'El nuevo propietario pega tu código de transferencia en su propia cuenta.',
+  'car_sell.buyer_unavailable.title':
+    'La cuenta del nuevo propietario no está disponible',
+  'car_sell.buyer_unavailable.body':
+    'Se eliminó o no puede recibir un vehículo. Pide al nuevo propietario un código de aceptación de una cuenta activa.',
+  'car_sell.refused.title': 'La venta fue rechazada',
+  'car_sell.refused.body': 'El vehículo sigue siendo tuyo. Inténtalo de nuevo.',
+  'car_sell.grant_kept.body':
+    'No cambió nada, pero no se pudo retirar el acceso del nuevo propietario al resumen. Empieza de nuevo para retirarlo.',
+  'car_sell.start_again': 'Empezar de nuevo',
+  'car_sell.clock.title': 'No se pudo sincronizar la hora con el servidor',
+  'car_sell.clock.body':
+    'No cambió nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_sell.error.title': 'La venta aún no está confirmada',
+  'car_sell.error.body':
+    'Es posible que se haya completado. Inténtalo de nuevo para terminarla: nada se hace dos veces.',
+  'car_sell.cancelled': 'Cancelado. No cambió nada.',
+  'car_sell.resume':
+    'Es posible que una venta de este vehículo se haya completado. Pega el mismo código de aceptación para terminarla.',
+  'car_sell.locked.why':
+    'Tu elección se mantiene porque es posible que esta venta se haya completado.',
+  'car_sell.locked.grant_kept.body':
+    'Es posible que se haya completado o no, y no se pudo retirar el acceso del nuevo propietario al resumen. Inténtalo de nuevo para terminarla: nada se hace dos veces.',
+  'car_sell.locked.clock.body':
+    'Es posible que la venta se haya completado o no. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'car_sell.locked.cancelled':
+    'Cancelado. Es posible que la venta se haya completado o no: inténtalo de nuevo para terminarla.',
+  // Receiving a car someone sells or transfers to the person
+  'car_receive.title': 'Recibir un vehículo',
+  'car_receive.paste_label': 'Código de transferencia',
+  'car_receive.paste_hint': 'El vendedor lo ve cuando vende el vehículo.',
+  'car_receive.code_invalid':
+    'Esto no es un código de transferencia. Revísalo y vuelve a pegarlo.',
+  'car_receive.checking': 'Comprobando…',
+  'car_receive.code_heading': 'Tu código de aceptación',
+  'car_receive.code_body':
+    'Dale este código al vendedor. El vehículo llega cuando termine la venta.',
+  'car_receive.vehicle': 'Vehículo: {{car}}',
+  'car_receive.account': 'Tu cuenta: {{account}}',
+  'car_receive.waiting': 'Esperando al vendedor…',
+  'car_receive.leave_note':
+    'Puedes cerrar esto. El vehículo aparece como En camino hasta que el vendedor termine.',
+  'car_receive.done.title': 'Vehículo recibido',
+  'car_receive.done.body': 'Ya está en tus vehículos.',
+  'car_receive.stale.title': 'Este código de transferencia está desactualizado',
+  'car_receive.stale.body': 'Pide al vendedor uno nuevo.',
+  'car_receive.self.title': 'Este vehículo ya es tuyo',
+  'car_receive.unknown.title': 'No se encontró este vehículo',
+  'car_receive.unknown.body': 'Revisa el código o pide al vendedor uno nuevo.',
+  'car_receive.deleted.title': 'El vendedor eliminó este vehículo',
+  'car_receive.deleted.body': 'No llegará aquí.',
+  'car_receive.not_controlled.title': 'Este vehículo fue para otra persona',
+  'car_receive.not_controlled.body':
+    'El vendedor lo vendió a otra cuenta. No llegará aquí.',
+  'car_receive.error.title': 'No se pudo aceptar el vehículo',
+  'car_receive.error.body': 'Revisa tu conexión e inténtalo de nuevo.',
+  'car_receive.cancelled': 'Cancelado. No cambió nada.',
+  'car_receive.paused': 'Se dejó de comprobar. Revisa de nuevo cuando quieras.',
+  'car_receive.check_again': 'Revisar de nuevo',
   'stop.title': '¿Dejar de compartir este vehículo?',
   'stop.body':
     '{{appName}} perderá el acceso a tu {{vehicle}}. Puedes volver a compartirlo cuando quieras.',

@@ -108,6 +108,14 @@ export const Trans = ({
   return <AnyTrans i18nKey={k} values={values} components={components} />;
 };
 
+/**
+ * Adds English copy that loads with its screens instead of the first one
+ * (locales/enCars.ts), beside en's: keys already there are kept.
+ */
+export const addEnglishCopy = (table: object): void => {
+  i18n.addResourceBundle(DEFAULT_LANGUAGE, 'translation', table, true, false);
+};
+
 // English is bundled; the others are separate chunks fetched when chosen.
 const LOADERS: Partial<Record<Language, () => Promise<{ default: object }>>> = {
   'es': () => import('./locales/es'),

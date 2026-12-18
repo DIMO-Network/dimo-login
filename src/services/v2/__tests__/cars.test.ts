@@ -82,11 +82,13 @@ import type { Hex } from 'viem';
 
 import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
 import { ensureV2Session, type V2Ready } from '../accountsV2';
+import type { OtherAccountSession } from '../otherAccount';
 import {
   addCar,
   canShare,
   carAccess,
   carsContext,
+  carsContextFor,
   CarsUnavailableError,
   exchangeIdentity,
   finishCar,
@@ -581,5 +583,74 @@ describe('the flows', () => {
       to: APP,
       abilities: ['raw:read'],
     });
+  });
+});
+
+describe('carsContextFor', () => {
+  const OTHER_STAMPER = { stamp: vi.fn() } as unknown as ApiKeyStamper;
+  const OTHER_PERSON = 'did:dimo:otherotherotherotherot';
+  const OTHER_WALLET: Hex = '0x2222222222222222222222222222222222222222';
+  const otherDpop = { keyPair: { other: true } } as unknown as Session['dpopKey'];
+  const other = (): OtherAccountSession => ({
+    stamper: OTHER_STAMPER,
+    session: {
+      did: OTHER_PERSON,
+      token: 'other-token',
+      expiresAt: new Date(Date.now() + 900_000),
+      dpopKey: otherDpop,
+      scopes: ['read', 'write'],
+      clockOffsetMs: 5_000,
+    },
+    user: { subOrganizationId: 'sub-other', walletAddress: OTHER_WALLET },
+    person: OTHER_PERSON,
+    expiresAt: Date.now() + 3_600_000,
+  });
+
+  it("builds the second account's context from its own stamper, without the module session", async () => {
+    const ctx = await carsContextFor(other());
+
+    expect(ctx.person).toBe(OTHER_PERSON);
+    expect(made.turnkeyClients).toEqual([
+      { config: { baseUrl: 'https://api.turnkey.example' }, stamper: OTHER_STAMPER },
+    ]);
+    expect(made.custodies).toEqual([
+      { client: made.turnkeyClients[0], organizationId: 'sub-other' },
+    ]);
+    expect(turnkeyWalletDidKey).toHaveBeenCalledWith(
+      made.turnkeyClients[0],
+      'sub-other',
+      OTHER_WALLET,
+    );
+    expect(ensureV2Session).not.toHaveBeenCalled();
+  });
+
+  it("signs the second account's org host sessions with its own DPoP key", async () => {
+    await carsContextFor(other());
+    await sessionsOf()('read');
+
+    expect(signIn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ did: OTHER_PERSON, dpopKey: otherDpop }),
+    );
+  });
+
+  it("doesn't replace the signed-in account's cached context or clock", async () => {
+    const first = await carsContext(USER);
+    const second = await carsContextFor(other());
+    const third = await carsContext(USER);
+
+    expect(second).not.toBe(first);
+    expect(third).toBe(first);
+    expect(second.person).toBe(OTHER_PERSON);
+    expect(first.person).toBe(PERSON);
+    // The other session's clock offset is its own.
+    const offset = second.now!().getTime() - Date.now();
+    expect(offset).toBeGreaterThanOrEqual(4_900);
+    expect(Math.abs(first.now!().getTime() - Date.now())).toBeLessThan(1_000);
+  });
+
+  it('is refused where cars are not allowed', async () => {
+    delete process.env.REACT_APP_ORG_HOST_URL;
+    await expect(carsContextFor(other())).rejects.toBeInstanceOf(CarsUnavailableError);
   });
 });

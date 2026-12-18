@@ -923,3 +923,29 @@ describe('AdvancedTransaction', () => {
     }
   });
 });
+
+describe('createKernelSigner Turnkey base URL', () => {
+  afterEach(() => {
+    delete process.env.REACT_APP_TURNKEY_API_BASE_URL;
+  });
+
+  it('leaves the SDK default when REACT_APP_TURNKEY_API_BASE_URL is not set', () => {
+    delete process.env.REACT_APP_TURNKEY_API_BASE_URL;
+    createKernelSigner('0xc', 'https://app.example', 'https://app.example/cb');
+    expect(wallet.state.kernel!.config).not.toHaveProperty('turnkeyApiBaseUrl');
+  });
+
+  it('passes it as turnkeyApiBaseUrl when set', () => {
+    process.env.REACT_APP_TURNKEY_API_BASE_URL = 'http://localhost:28790';
+    createKernelSigner('0xc', 'https://app.example', 'https://app.example/cb');
+    expect(wallet.state.kernel!.config).toMatchObject({
+      turnkeyApiBaseUrl: 'http://localhost:28790',
+    });
+  });
+
+  it('ignores an empty value', () => {
+    process.env.REACT_APP_TURNKEY_API_BASE_URL = '  ';
+    createKernelSigner('0xc', 'https://app.example', 'https://app.example/cb');
+    expect(wallet.state.kernel!.config).not.toHaveProperty('turnkeyApiBaseUrl');
+  });
+});
