@@ -52,7 +52,7 @@ const detailsOf = (year: number, name = `${year} Ford Bronco`) => ({
 beforeEach(() => {
   mockValidateSession.mockResolvedValue(true);
   vi.mocked(emailSessionForCars).mockResolvedValue(true);
-  vi.mocked(addCar).mockResolvedValue({ did: CAR, finished: true });
+  vi.mocked(addCar).mockResolvedValue({ did: CAR, finished: true, state: 'active' });
   vi.mocked(finishCar).mockResolvedValue(undefined);
   vi.mocked(saveCarDetails).mockResolvedValue(true);
   vi.mocked(searchDeviceDefinitions).mockImplementation(async ({ page }) => ({
@@ -241,7 +241,12 @@ it('goes back from a failed save with the car, without its details', async () =>
 
 it('finishes a car whose DID was not submitted before saving its details', async () => {
   const cause = new Error('directory down');
-  vi.mocked(addCar).mockResolvedValue({ did: CAR, finished: false, error: cause });
+  vi.mocked(addCar).mockResolvedValue({
+    did: CAR,
+    finished: false,
+    state: 'unfinished',
+    error: cause,
+  });
   vi.mocked(finishCar).mockRejectedValueOnce(new Error('still down'));
   const { onDone } = renderScreen();
   await pick('2021 Ford Bronco');

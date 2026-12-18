@@ -7,6 +7,7 @@ import {
 import { UiStates } from '../../enums';
 import type { UserObject } from '../../models/user';
 import { clearSessionData, storeJWTInCookies } from '../../services/storageService';
+import { setEmailRequest } from '../../stores/AuthStateStore';
 import * as messageHandler from '../messageHandler';
 
 vi.mock('../messageHandler', () => ({
@@ -172,5 +173,57 @@ describe('handlePostAuthUIState', () => {
     expect(setUiState).toHaveBeenCalledWith(UiStates.CONNECTED_APPS);
     expect(messageHandler.sendMessageToReferrer).not.toHaveBeenCalled();
     expect(messageHandler.backToThirdParty).not.toHaveBeenCalled();
+  });
+
+  const REDIRECT = 'https://app.example/cb';
+
+  // LIWD for app DIDs: the app gets a sign-in code (APP_SIGN_IN), never dex's
+  // token, and no email, which isn't the app's to ask for.
+  it.each(['optional', 'required'] as const)(
+    'sends an app DID on to its sign-in code, with no email step or token (email %s)',
+    (emailRequest) => {
+      setEmailRequest(emailRequest);
+      const setUiState = vi.fn();
+      handlePostAuthUIState({
+        entryState: UiStates.EMAIL_INPUT,
+        clientId: 'did:dimo:appappappappappappappapp' as never,
+        jwt: '',
+        user: account('alice'),
+        redirectUri: REDIRECT,
+        utm: '',
+        setUiState,
+      });
+      expect(setUiState).toHaveBeenCalledTimes(1);
+      expect(setUiState).toHaveBeenCalledWith(UiStates.APP_SIGN_IN);
+      expect(messageHandler.sendMessageToReferrer).not.toHaveBeenCalled();
+      expect(messageHandler.backToThirdParty).not.toHaveBeenCalled();
+      setEmailRequest('none');
+    },
+  );
+
+  it('still hands a v1 app its token after a plain login', () => {
+    setEmailRequest('none');
+    const setUiState = vi.fn();
+    const token = tokenExpiringIn(3600, 'alice');
+    handlePostAuthUIState({
+      entryState: UiStates.EMAIL_INPUT,
+      clientId: CLIENT,
+      jwt: token,
+      user: account('alice'),
+      redirectUri: REDIRECT,
+      utm: '',
+      setUiState,
+    });
+    expect(messageHandler.sendMessageToReferrer).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'authResponse', token }),
+      REDIRECT,
+    );
+    expect(messageHandler.backToThirdParty).toHaveBeenCalledWith(
+      { token, walletAddress: '0xalice-sca', email: undefined },
+      REDIRECT,
+      '',
+    );
+    expect(setUiState).toHaveBeenCalledWith(UiStates.SUCCESS);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.APP_SIGN_IN);
   });
 });

@@ -57,6 +57,14 @@ const zhHans: LocaleResources = {
   'error.credentials_unavailable.title': '无法检查此应用',
   'error.credentials_unavailable.message':
     '我们尝试验证时，DIMO没有响应。请检查网络连接，然后从应用重新开始。',
+  'error.app_profile_missing.message':
+    '此应用尚未在DIMO上发布其名称和重定向URI，因此你无法在此登录或共享。请联系该应用的客服团队。',
+  'error.app_profile_invalid.message':
+    '此应用在DIMO上发布的名称或重定向URI无效，因此你无法在此登录或共享。请联系该应用的客服团队。',
+  'error.redirect_unpublished.message':
+    '此应用要求将你送回一个它未在DIMO上发布的地址，因此你无法在此登录或共享。请联系该应用的客服团队。',
+  'error.jkt_invalid.message':
+    '此应用未发送此次登录所需的有效密钥，因此你无法在此登录。请联系该应用的客服团队。',
   'error.missing_transaction_data.title': '缺少交易数据',
   'error.missing_transaction_data.message':
     '应用未发送要签名的交易。请检查配置后重新加载。',
@@ -211,6 +219,10 @@ const zhHans: LocaleResources = {
   'passkey_offer.error': '无法添加通行密钥。你可以继续使用邮件验证码登录。',
 
   'login_done.title': '你已登录',
+  'app_sign_in.loading': '正在登录{{appName}}…',
+  'app_sign_in.error.title': '无法登录{{appName}}',
+  'app_sign_in.error.body': '请检查网络连接并重试。',
+  'app_sign_in.refused': 'DIMO未允许你登录此应用。请联系该应用的客服团队。',
   'account.signed_in_as': '已登录：{{email}}',
   'logout.signing_out': '正在退出登录…',
 
@@ -254,6 +266,7 @@ const zhHans: LocaleResources = {
   'share.keep_open': '共享完成前请勿关闭此窗口。每辆车需要几秒钟。',
   'share.error.title': '无法共享你的车辆',
   'share.error.body': '未共享任何内容。请检查网络连接并重试。',
+  'share.sign_in_error.body': '你的车辆已共享。请重试以完成登录。',
   'share.load_error.title': '无法加载你的车辆',
   'share.load_error.body': '请检查网络连接并重试。',
   'share.empty.title': '尚未连接任何车辆',
@@ -319,6 +332,7 @@ const zhHans: LocaleResources = {
   'manage.error.body': '未做任何更改。请检查网络连接并重试。',
   // org host 上的车辆
   'cars.grantee': '访问权限授予',
+  'share.signs_in_to': '同时登录到',
   'cars.abilities': '可读取的内容',
   'cars.ability.location_precise': '精确位置',
   'cars.ability.events': '车辆事件',
@@ -341,6 +355,58 @@ const zhHans: LocaleResources = {
   'cars.more': '显示更多',
   'cars.save_error': '无法保存车辆名称',
   'cars.save_error_body': '车辆已添加，但没有名称。请重试，或返回并保持现状。',
+  'cars.deleted_soft': '已删除，保留历史',
+  'cars.deleted_hard': '已删除',
+  'cars.sold': '已售出',
+  // Deleting a car on the org host
+  'car_delete.action': '删除车辆',
+  'car_delete.title': '删除{{vehicle}}',
+  'car_delete.choose': '选择如何处理它的数据。',
+  'car_delete.soft.title': '为我共享过的应用保留历史',
+  'car_delete.soft.body':
+    '你共享过此车辆的应用会保留截至删除时的数据。它们的实时访问将停止。',
+  'car_delete.hard.title': '删除全部',
+  'car_delete.hard.body':
+    '所有应用和你都将无法再访问此车辆在你拥有期间的数据，已存储的数据会被清除。',
+  'car_delete.note':
+    '你拥有此车辆之前的数据不受影响。删除无法撤销，选择保留历史后也无法再改为删除全部。',
+  'car_delete.prior_eras':
+    '你此前拥有此车辆期间（例如更换密钥之前，或你重新买回它之前）的数据不会被清除。',
+  'car_delete.prior_eras_unknown':
+    '我们无法检查你此前拥有此车辆期间（例如更换密钥之前，或你重新买回它之前）是否有数据。如有，这些数据不会被清除。',
+  'car_delete.checking': '正在检查…',
+  'car_delete.check_error': '无法检查此车辆',
+  'car_delete.confirm.title': '要删除{{vehicle}}吗？',
+  'car_delete.confirm.body': '你选择了“{{choice}}”。此操作无法撤销。',
+  'car_delete.confirm.keep': '保留车辆',
+  'car_delete.deleting': '正在删除…',
+  'car_delete.done.title': '车辆已删除',
+  'car_delete.done.soft': '你共享过的应用会保留截至现在的历史。它们的实时访问已停止。',
+  'car_delete.done.hard':
+    '任何人都无法再访问它在你拥有期间的数据，已存储的数据将被清除。',
+  'car_delete.done_action': '完成',
+  'car_delete.already.title': '此车辆已被删除',
+  'car_delete.already.soft': '它在删除时为你共享过的应用保留了历史。',
+  'car_delete.already.hard': '你拥有期间的所有数据都已删除。',
+  'car_delete.not_controlled.title': '无法在此删除此车辆',
+  'car_delete.not_controlled.body': '它已不再属于你：已被售出或转让。',
+  'car_delete.incomplete.title': '删除尚未确认',
+  'car_delete.incomplete.body':
+    '删除请求已发送，但尚未确认，车辆可能已被删除。请重试以完成删除。',
+  'car_delete.stale.title': '删除过程中车辆发生了变化',
+  'car_delete.stale.body': '此次删除未生效。请继续以重新检查车辆。',
+  'car_delete.clock.title': '无法与服务器校准时间',
+  'car_delete.clock.body':
+    '未删除任何内容。请重试。如果问题持续出现，请检查设备的日期和时间是否设为自动更新。',
+  'car_delete.error.title': '无法删除车辆',
+  'car_delete.error.body': '未删除任何内容。请检查网络连接并重试。',
+  'car_delete.not_now': '暂不',
+  'car_delete.custody_missing.title': '你的账号中没有此车辆的密钥',
+  'car_delete.custody_missing.body':
+    '它可能已被售出，或其密钥已转移到另一个账号。未删除任何内容。',
+  'car_delete.unknown.title': '在你的账号中找不到此车辆',
+  'car_delete.unknown.body': '未删除任何内容。',
+  'car_delete.cancelled': '已取消。未删除任何内容。',
   'stop.title': '要停止共享此车辆吗？',
   'stop.body': '{{appName}}将无法再访问你的{{vehicle}}。你可以随时再次共享。',
   'stop.confirm': '停止共享',

@@ -59,7 +59,8 @@ export const setAppState = (value: string | undefined) => {
 
 /**
  * Where a redirect back puts the session (SDK `responseMode`): the query (the
- * default), or the fragment, which isn't sent to the app's server.
+ * default for a v1 app), or the fragment, which isn't sent to the app's
+ * server (the default for an app DID's sign-in code).
  */
 export type ResponseMode = 'query' | 'fragment';
 
@@ -67,30 +68,40 @@ export type ResponseMode = 'query' | 'fragment';
 export const normalizeResponseMode = (value: unknown): ResponseMode | undefined =>
   value === 'query' || value === 'fragment' ? value : undefined;
 
-let responseMode: ResponseMode = 'query';
-export const setResponseMode = (value: ResponseMode) => {
+// What the request asked for; unset, each answer's default applies.
+let responseMode: ResponseMode | undefined;
+export const setResponseMode = (value: ResponseMode | undefined) => {
   responseMode = value;
 };
 
-// What the SDK reads from a redirect back. In fragment mode these, and
-// dimoState, go in the fragment; what the app reads itself (error,
-// transactionHash, sharedVehicles…) stays in the query.
-const SESSION_KEYS = new Set(['token', 'walletAddress', 'email', 'logout']);
+// What the SDK reads from a redirect back, and an app DID's sign-in code
+// (LIWD), a credential as a token is. In fragment mode these, and dimoState,
+// go in the fragment; what the app reads itself (error, transactionHash,
+// sharedVehicles…) stays in the query.
+const SESSION_KEYS = new Set(['token', 'walletAddress', 'email', 'logout', 'signInCode']);
 
+/**
+ * `defaultResponseMode`: where the session goes when the request named no
+ * responseMode. `query` for a v1 app, as always; an app DID passes `fragment`,
+ * so its sign-in code stays out of server, CDN and analytics logs unless the
+ * request set `responseMode=query`.
+ */
 export function backToThirdParty(
   payload: Record<string, string | number | boolean | undefined | null>,
   redirectUri: string,
   utm: string,
   handleEmbed?: () => void,
+  { defaultResponseMode = 'query' }: { defaultResponseMode?: ResponseMode } = {},
 ) {
   if (isStandalone()) {
     // Redirect with the payload in the query (or the session in the fragment).
     // Missing values are left out: String(undefined) used to send
     // `email=undefined` when email wasn't shared.
     const redirectUriWithUtm = getRedirectUriWithUtm(redirectUri, utm || '');
+    const mode = responseMode ?? defaultResponseMode;
     // The app's own fragment (a hash route) can't carry ours as well.
-    const useFragment = responseMode === 'fragment' && !redirectUri.includes('#');
-    if (responseMode === 'fragment' && !useFragment) {
+    const useFragment = mode === 'fragment' && !redirectUri.includes('#');
+    if (mode === 'fragment' && !useFragment) {
       console.warn(
         'responseMode=fragment needs a redirect URI without a #: answering in the query',
       );

@@ -150,9 +150,9 @@ export async function authenticateUser(
   const { smartContractAddress, walletAddress, turnkeySessionExpiration } =
     await initializeKernelClient(subOrganizationId, stamper, passkeySub);
 
-  // An app DID (a v2 share request) gets no token: its
-  // redirect URI is unverified, and dex never sees a DID as a client. The
-  // Turnkey session above is all its share needs (accounts v2).
+  // An app DID gets no token: dex never sees a DID as a client. The Turnkey
+  // session above is all its share and its sign-in code need (accounts v2,
+  // then dauth: APP_SIGN_IN, ShareRequest).
   if (clientId?.startsWith('did:')) {
     return {
       accessToken: '',

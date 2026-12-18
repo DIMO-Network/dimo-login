@@ -14,6 +14,7 @@ import {
   addCar as sdkAddCar,
   carAccess as sdkCarAccess,
   type CarEntry,
+  type CarState,
   type CarsContext,
   DirectoryClient,
   finishCar as sdkFinishCar,
@@ -46,7 +47,7 @@ import {
 import { getKernelSigner, getSessionKeyStamper } from '../turnkeyService';
 import { ensureV2Session, v2Config, type V2Unavailable, type V2User } from './accountsV2';
 
-export type { CarEntry, ReadAbility };
+export type { CarEntry, CarState, ReadAbility };
 
 /** A session is signed in again once it has less than this left. */
 const SESSION_MARGIN_MS = 20_000;
@@ -261,8 +262,12 @@ export const emailSessionForCars = async (
   }
 };
 
-/** The context, with the person's repository open: opened on first use, again after a failure. */
-const openContext = async (user: V2User): Promise<CarsContext> => {
+/**
+ * The context, with the person's repository open: opened on first use, again
+ * after a failure. Exported for the car delete flow (carDelete.ts), which
+ * loads with its own screen.
+ */
+export const openContext = async (user: V2User): Promise<CarsContext> => {
   const ctx = await carsContext(user);
   let opening = opened.get(ctx);
   if (!opening) {
@@ -279,6 +284,12 @@ const openContext = async (user: V2User): Promise<CarsContext> => {
 /** The person's cars. The first visit opens their repository on the org host. */
 export const loadCars = async (user: V2User): Promise<CarEntry[]> =>
   listCars(await openContext(user));
+
+/**
+ * Whether a car can be offered for sharing: only an active one (listCars'
+ * state), never one that is deleted (soft or hard), sold or unfinished.
+ */
+export const canShare = (car: CarEntry): boolean => car.state === 'active';
 
 /** Adds a car. `finished: false` when its DID wasn't submitted: finishCar does that. */
 export const addCar = async (user: V2User): Promise<CarEntry> =>

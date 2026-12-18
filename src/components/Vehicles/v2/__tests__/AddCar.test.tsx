@@ -20,7 +20,11 @@ import { addCar, emailSessionForCars } from '../../../../services/v2/cars';
 import { AddCar } from '../AddCar';
 
 const USER = { subOrganizationId: 'sub-jun' };
-const CAR = { did: 'did:dimo:aaaaaaaaaaaaaaaaaaaaaaaa', finished: true };
+const CAR = {
+  did: 'did:dimo:aaaaaaaaaaaaaaaaaaaaaaaa',
+  finished: true,
+  state: 'active' as const,
+};
 
 beforeEach(() => {
   mockValidateSession.mockResolvedValue(true);
@@ -60,7 +64,12 @@ it('says so when the car could not be added', async () => {
 
 it('reports why a car was left unfinished, and still lists it', async () => {
   const cause = new Error('directory down');
-  const unfinished = { did: CAR.did, finished: false, error: cause };
+  const unfinished = {
+    did: CAR.did,
+    finished: false,
+    state: 'unfinished' as const,
+    error: cause,
+  };
   vi.mocked(addCar).mockResolvedValue(unfinished);
   const onAdded = vi.fn();
   render(<AddCar user={USER} onAdded={onAdded} />);
