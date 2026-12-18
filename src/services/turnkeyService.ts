@@ -284,7 +284,7 @@ export const createPasskey = async (
         residentKey: 'required',
         userVerification: 'preferred',
       },
-      // The vendored WebAuthn call passes options through: IDs must be bytes.
+      // The SDK's WebAuthn call passes options through: IDs must be bytes.
       ...(excludeCredentialIds.length > 0 && {
         excludeCredentials: excludeCredentialIds.map((id) => ({
           id: base64UrlToBytes(id),
