@@ -777,6 +777,14 @@ const es: PluralLocaleResources = {
   'apps.stop_slow':
     'Esto está tardando más de lo normal. Vuelve a revisar en unos minutos.',
   'apps.check_again': 'Revisar de nuevo',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': 'Continúa en una ventana nueva',
+  'frame.own_window.message':
+    'Por tu seguridad, este paso no se ejecuta dentro de otro sitio. Ábrelo en una ventana nueva para continuar.',
+  'frame.own_window.message_app':
+    'Por tu seguridad, este paso no se ejecuta dentro de otro sitio. Vuelve a la app y ábrelo en una ventana nueva.',
+  'frame.own_window.open': 'Abrir en una ventana nueva',
 };
 
 export default es;

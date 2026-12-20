@@ -640,6 +640,14 @@ const zhHant: LocaleResources = {
   'apps.stop_waiting': '正在停止…可能需要一分鐘。',
   'apps.stop_slow': '所需時間比平常久。請過幾分鐘再查看。',
   'apps.check_again': '再次查看',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': '在新視窗中繼續',
+  'frame.own_window.message':
+    '為了您的安全，此步驟無法在其他網站內進行。請在新視窗中開啟以繼續。',
+  'frame.own_window.message_app':
+    '為了您的安全，此步驟無法在其他網站內進行。請返回應用程式並在新視窗中開啟。',
+  'frame.own_window.open': '在新視窗中開啟',
 };
 
 export default zhHant;
