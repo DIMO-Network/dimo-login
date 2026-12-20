@@ -30,8 +30,23 @@ describe('reservedMessageKind', () => {
     expect(reservedMessageKind(sacd)).toBe('agreement');
   });
 
+  it('refuses CAIP-122 sign-in variants', () => {
+    expect(reservedMessageKind('x wants you to sign in with your Solana account:')).toBe(
+      'sign_in',
+    );
+    expect(reservedMessageKind('x wants you to sign in as did:dimo:abc')).toBe('sign_in');
+  });
+
+  it('refuses an SACD agreement whose type is written with JSON escapes', () => {
+    const escaped = '{"specVersion":"1.0","type":"dimo\\u002esacd","data":{}}';
+    expect(escaped.includes('dimo.sacd')).toBe(false);
+    expect(reservedMessageKind(escaped)).toBe('agreement');
+    expect(reservedMessageKind('[{"t":"\\u0064imo.SACD"}]')).toBe('agreement');
+  });
+
   it('lets an app’s own message through', () => {
     expect(reservedMessageKind('I agree to the Acme terms, nonce 42')).toBeNull();
     expect(reservedMessageKind('Sign in to Acme')).toBeNull();
+    expect(reservedMessageKind('{"order":42,"type":"acme.receipt"}')).toBeNull();
   });
 });
