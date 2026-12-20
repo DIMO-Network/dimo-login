@@ -699,6 +699,14 @@ const ja: LocaleResources = {
   'apps.stop_waiting': '共有を停止しています…1分ほどかかる場合があります。',
   'apps.stop_slow': '通常より時間がかかっています。数分後にもう一度ご確認ください。',
   'apps.check_again': 'もう一度確認',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': '新しいウィンドウで続行',
+  'frame.own_window.message':
+    '安全のため、この手順は他のサイト内では実行できません。新しいウィンドウで開いて続けてください。',
+  'frame.own_window.message_app':
+    '安全のため、この手順は他のサイト内では実行できません。アプリに戻り、新しいウィンドウで開いてください。',
+  'frame.own_window.open': '新しいウィンドウで開く',
 };
 
 export default ja;

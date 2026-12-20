@@ -4,6 +4,7 @@ import { initializeSession } from './services/sessionService';
 import { loadSignInSteps } from './services/walletLoader';
 import { handlePostAuthUIState } from './utils/authUtils';
 import { isEmbed } from './utils/isEmbed';
+import { ownWindowUrl, signingInFrame } from './utils/frameGuard';
 import { onIdle } from './utils/onIdle';
 import { useAuthContext } from './context/AuthContext';
 import { useDevCredentials } from './context/DevCredentialsContext';
@@ -13,6 +14,7 @@ import { getValidationsForState } from './validations';
 
 import { EmailInput } from './components/Auth/EmailInput';
 import { ErrorScreen } from './components/Shared/ErrorScreen';
+import { OwnWindowNotice } from './components/Shared/OwnWindowNotice';
 import { LoadingScreen } from './components/Shared/LoadingScreen';
 import { AppShell } from './components/Shell/AppShell';
 import { FocusScreenHeading } from './components/Shell/FocusScreenHeading';
@@ -181,6 +183,16 @@ const App = () => {
             },
           }}
         />
+      </AppShell>
+    );
+  }
+
+  // Embedded, a step that signs goes on in a window of its own (frameGuard):
+  // the one the app asked for, before anyone signs in, or one reached later.
+  if (signingInFrame(entryState, uiState)) {
+    return (
+      <AppShell>
+        <OwnWindowNotice url={ownWindowUrl(entryState)} />
       </AppShell>
     );
   }

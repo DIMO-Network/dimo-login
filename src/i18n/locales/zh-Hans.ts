@@ -633,6 +633,14 @@ const zhHans: LocaleResources = {
   'apps.stop_waiting': '正在停止…可能需要一分钟。',
   'apps.stop_slow': '所需时间比平常长。请过几分钟再查看。',
   'apps.check_again': '再次查看',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': '在新窗口中继续',
+  'frame.own_window.message':
+    '为了您的安全，此步骤不能在其他网站内进行。请在新窗口中打开以继续。',
+  'frame.own_window.message_app':
+    '为了您的安全，此步骤不能在其他网站内进行。请返回应用并在新窗口中打开。',
+  'frame.own_window.open': '在新窗口中打开',
 };
 
 export default zhHans;

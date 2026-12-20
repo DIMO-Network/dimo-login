@@ -735,6 +735,14 @@ const en = {
   'apps.stop_waiting': 'Stopping… this can take a minute.',
   'apps.stop_slow': 'This is taking longer than usual. Check again in a few minutes.',
   'apps.check_again': 'Check again',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': 'Continue in a new window',
+  'frame.own_window.message':
+    'For your security, this step doesn’t run inside another site. Open it in a new window to go on.',
+  'frame.own_window.message_app':
+    'For your security, this step doesn’t run inside another site. Go back to the app and open it in a new window.',
+  'frame.own_window.open': 'Open in a new window',
 } as const;
 
 export default en;

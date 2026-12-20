@@ -15,6 +15,7 @@ import { initKernelSigner } from '../../services/walletLoader';
 import { checkAppDid } from '../../services/v2/appProfile';
 import { initializeSession } from '../../services/sessionService';
 import { UiStates } from '../../enums';
+import { ownWindowUrl, resetEmbedParams } from '../../utils/frameGuard';
 import {
   getDeveloperLicense,
   getLicenseAlias,
@@ -552,6 +553,34 @@ describe('DevCredentialsContext: who may configure the login', () => {
     renderProvider('invalidCredentials');
 
     await waitFor(() => expect(probe()).toBe('false'));
+  });
+});
+
+describe('DevCredentialsContext: a step that signs, embedded', () => {
+  beforeEach(() => resetEmbedParams());
+
+  it('keeps what the app sent, for the same step in a window of its own', async () => {
+    mockEmbedded = true;
+    mockEmbedderOrigin = APP_ORIGIN;
+    renderProvider('vehicleTokenIds');
+    await dispatchAuthInit({ clientId: CLIENT_ID, entryState: 'VEHICLE_MANAGER' });
+    await dispatchMessage({
+      eventType: 'SHARE_VEHICLES_DATA',
+      permissionTemplateId: '1',
+      vehicles: ['7'],
+      // An action message can't repoint the flow, here either.
+      redirectUri: 'https://elsewhere.example',
+      isAdmin: true,
+    });
+
+    await waitFor(() => expect(probe()).toBe('["7"]'));
+    const query = new URL(ownWindowUrl('VEHICLE_MANAGER')!).searchParams;
+    expect(query.get('clientId')).toBe(CLIENT_ID);
+    expect(query.get('redirectUri')).toBe(REDIRECT_URI);
+    expect(query.get('entryState')).toBe('VEHICLE_MANAGER');
+    expect(query.get('permissionTemplateId')).toBe('1');
+    expect(query.getAll('vehicles')).toEqual(['7']);
+    expect(query.has('isAdmin')).toBe(false);
   });
 });
 

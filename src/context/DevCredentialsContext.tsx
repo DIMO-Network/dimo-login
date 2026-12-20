@@ -37,6 +37,7 @@ import { getDefaultExpirationDate } from '../utils/dateUtils';
 import { sendMessageToReferrer } from '../utils/messageHandler';
 import { isStandalone } from '../utils/isStandalone';
 import { getEmbedderOrigin, isEmbed } from '../utils/isEmbed';
+import { rememberEmbedParams } from '../utils/frameGuard';
 import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelpers';
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
@@ -253,6 +254,13 @@ export const DevCredentialsProvider = ({
       customParams.waitingForParams = false;
       CALLER_PARAM_KEYS.forEach((key) => delete params[key]);
     }
+
+    // As sent, for the same step in a window of its own (frameGuard).
+    rememberEmbedParams(
+      eventType === Event.AUTH_INIT && typeof entryState === 'string'
+        ? { ...params, entryState }
+        : params,
+    );
 
     // Allowlist the inbound payload: only keys the app legitimately acts on are
     // written to state. Internal control flags (waitingForDevLicense,
