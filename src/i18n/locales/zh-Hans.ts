@@ -74,6 +74,9 @@ const zhHans: LocaleResources = {
   'error.invalid_message.message': '要签名的消息必须是非空字符串。',
   'error.invalid_hash.title': '哈希无效',
   'error.invalid_hash.message': '十六进制消息必须是以0x开头的32字节哈希。',
+  'error.reserved_message.title': '无法在此签署此消息',
+  'error.reserved_message.message':
+    '这是DIMO的登录或共享协议，只有DIMO会请你签署。{{appName}}不能请求签署。',
   'error.missing_permissions.title': '缺少权限',
   'error.missing_permissions.message': '应用未说明它需要哪些权限。',
   'error.invalid_permissions_format.title': '权限格式无效',

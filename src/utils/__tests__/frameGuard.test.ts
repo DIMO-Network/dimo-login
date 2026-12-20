@@ -97,14 +97,18 @@ describe('ownWindowUrl', () => {
   it('is null for data that isn’t JSON, rather than a link that drops it', () => {
     rememberEmbedParams({ clientId: CLIENT_ID, redirectUri: REDIRECT_URI });
     rememberEmbedParams({ transactionData: { value: BigInt(1) } });
-    expect(ownWindowUrl('ADVANCED_TRANSACTION')).toBeNull();
+    expect(ownWindowUrl('VEHICLE_MANAGER')).toBeNull();
   });
 
-  it.each(['PROVISION_DEVELOPER_LICENSE', 'CONNECTED_APPS'])(
-    'is null for %s, which answers only the page that opened it',
-    (state) => {
-      rememberEmbedParams({ clientId: CLIENT_ID, redirectUri: REDIRECT_URI });
-      expect(ownWindowUrl(state)).toBeNull();
-    },
-  );
+  it.each([
+    'PROVISION_DEVELOPER_LICENSE',
+    'CONNECTED_APPS',
+    // A link's transaction or signature needs the app's page as its referrer,
+    // and a window opened from here has none (linkRequester).
+    'ADVANCED_TRANSACTION',
+    'SIGN_MESSAGE',
+  ])('is null for %s, which answers only the page that opened it', (state) => {
+    rememberEmbedParams({ clientId: CLIENT_ID, redirectUri: REDIRECT_URI });
+    expect(ownWindowUrl(state)).toBeNull();
+  });
 });

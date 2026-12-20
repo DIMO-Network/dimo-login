@@ -86,6 +86,9 @@ const es: PluralLocaleResources = {
   'error.invalid_hash.title': 'Hash no válido',
   'error.invalid_hash.message':
     'Un mensaje hexadecimal debe ser un hash de 32 bytes con el prefijo 0x.',
+  'error.reserved_message.title': 'Este mensaje no se puede firmar aquí',
+  'error.reserved_message.message':
+    'Es un inicio de sesión o un acuerdo para compartir de DIMO, que solo DIMO te pide firmar. {{appName}} no puede pedirlo.',
   'error.missing_permissions.title': 'Faltan los permisos',
   'error.missing_permissions.message': 'La app no indicó qué permisos necesita.',
   'error.invalid_permissions_format.title': 'Formato de permisos no válido',

@@ -84,6 +84,9 @@ const en = {
   'error.invalid_message.message': 'The message to sign must be a non-empty string.',
   'error.invalid_hash.title': 'Invalid hash',
   'error.invalid_hash.message': 'A hex message must be a 0x-prefixed 32-byte hash.',
+  'error.reserved_message.title': 'This message can’t be signed here',
+  'error.reserved_message.message':
+    'It’s a DIMO sign-in or sharing agreement, which only DIMO asks you to sign. {{appName}} can’t ask for it.',
   'error.missing_permissions.title': 'Missing permissions',
   'error.missing_permissions.message': 'The app didn’t say which permissions it needs.',
   'error.invalid_permissions_format.title': 'Invalid permissions format',

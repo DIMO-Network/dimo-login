@@ -38,6 +38,7 @@ import { sendMessageToReferrer } from '../utils/messageHandler';
 import { isStandalone } from '../utils/isStandalone';
 import { getEmbedderOrigin, isEmbed } from '../utils/isEmbed';
 import { rememberEmbedParams } from '../utils/frameGuard';
+import { linkCarriesAction, linkRequesterOrigin } from '../utils/linkRequester';
 import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelpers';
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
@@ -199,6 +200,11 @@ export const DevCredentialsProvider = ({
     if (!urlParams.has('loginHint')) {
       parsedUrlParams.loginHint = normalizeLoginHint(readHistoryState('loginHint'));
     }
+    // A transaction or a signature asked for in a link: the page that sent
+    // the person here has to be the app's (linkRequester).
+    if (linkCarriesAction(parsedUrlParams)) {
+      linkRequesterRef.current = linkRequesterOrigin();
+    }
     applyDevCredentialsConfig({
       ...filterMessageParams(parsedUrlParams),
       waitingForParams: false,
@@ -285,6 +291,11 @@ export const DevCredentialsProvider = ({
 
     try {
       const config = await fetchConfigFromIPFS(cid);
+      // Anyone can pin a config naming any app: a transaction or a signature
+      // in one needs the app's own page as the referrer, as a link does.
+      if (linkCarriesAction(config)) {
+        linkRequesterRef.current = linkRequesterOrigin();
+      }
 
       applyDevCredentialsConfig({
         ...filterMessageParams(config),
@@ -436,6 +447,7 @@ export const DevCredentialsProvider = ({
     const callers = [
       callerOriginRef.current,
       isEmbed() ? (getEmbedderOrigin() ?? 'unknown') : null,
+      linkRequesterRef.current,
     ].filter((origin): origin is string => origin !== null);
     const unopenedProvision = isProvisionFlow && isStandalone();
     const fromApp = callers.every((origin) => origin === appOrigin) && !unopenedProvision;
@@ -457,7 +469,13 @@ export const DevCredentialsProvider = ({
           clientId,
           appOrigin,
           callers: callers.join(', '),
-          mode: unopenedProvision ? 'standalone' : isEmbed() ? 'embed' : 'popup',
+          mode: unopenedProvision
+            ? 'standalone'
+            : isEmbed()
+              ? 'embed'
+              : linkRequesterRef.current
+                ? 'link'
+                : 'popup',
         });
       }
       console.error(
@@ -506,6 +524,9 @@ export const DevCredentialsProvider = ({
   const validateSeqRef = useRef(0);
   // The origin of the accepted AUTH_INIT: the only one later messages may come from.
   const callerOriginRef = useRef<string | null>(null);
+  // The referrer's origin ('unknown' without one) when a link or configCID
+  // asks for a transaction or a signature: it must be the app's (linkRequester).
+  const linkRequesterRef = useRef<string | null>(null);
 
   const initAuthProcess = async () => {
     const isProcessedByConfigId = await processConfigByConfigId();

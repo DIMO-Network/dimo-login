@@ -78,6 +78,9 @@ const ja: LocaleResources = {
   'error.invalid_hash.title': '無効なハッシュ',
   'error.invalid_hash.message':
     '16進数のメッセージは、0xで始まる32バイトのハッシュである必要があります。',
+  'error.reserved_message.title': 'このメッセージはここでは署名できません',
+  'error.reserved_message.message':
+    'これはDIMOのサインインまたは共有の同意書で、署名を求めるのはDIMOだけです。{{appName}}はこれを求めることはできません。',
   'error.missing_permissions.title': '権限が指定されていません',
   'error.missing_permissions.message': 'アプリが必要な権限を指定していません。',
   'error.invalid_permissions_format.title': '権限の形式が無効です',
