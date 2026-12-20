@@ -2,7 +2,7 @@
  * DevCredentialsContext.tsx
  *
  * This file provides the DevCredentialsContext and DevCredentialsProvider, which manage global
- * state for developer credentials (clientId, apiKey, redirectUri) in the application. These credentials
+ * state for developer credentials (clientId, redirectUri) in the application. These credentials
  * are typically provided by the developer when using the SDK
  *
  */
@@ -51,7 +51,6 @@ const DEFAULT_CONTEXT: AllParams = {
   waitingForParams: true,
   waitingForDevLicense: true,
   utm: '',
-  apiKey: 'api key',
   invalidCredentials: true,
   devLicenseAlias: '',
   oemBrand: null,

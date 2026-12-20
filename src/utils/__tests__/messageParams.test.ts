@@ -36,6 +36,13 @@ describe('filterMessageParams', () => {
     expect(result).toEqual({ clientId: '0xabc' });
   });
 
+  it('drops apiKey sent by older SDKs', () => {
+    const result = filterMessageParams({ clientId: '0xabc', apiKey: 'secret' });
+    expect(result).toEqual({ clientId: '0xabc' });
+    expect(ALLOWED_MESSAGE_PARAM_KEYS.has('apiKey')).toBe(false);
+    expect(CALLER_PARAM_KEYS.has('apiKey')).toBe(false);
+  });
+
   it('returns an empty object when nothing is allowlisted', () => {
     expect(filterMessageParams({ junk: 1, more: 2 })).toEqual({});
   });
