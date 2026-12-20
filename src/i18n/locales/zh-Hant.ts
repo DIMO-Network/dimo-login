@@ -75,6 +75,9 @@ const zhHant: LocaleResources = {
   'error.invalid_message.message': '要簽署的訊息必須是非空字串。',
   'error.invalid_hash.title': '無效的雜湊值',
   'error.invalid_hash.message': '十六進位訊息必須是以0x開頭的32位元組雜湊值。',
+  'error.reserved_message.title': '無法在此簽署此訊息',
+  'error.reserved_message.message':
+    '這是DIMO的登入或共享協議，只有DIMO會請你簽署。{{appName}}不能要求簽署。',
   'error.missing_permissions.title': '缺少權限',
   'error.missing_permissions.message': '應用程式未說明需要哪些權限。',
   'error.invalid_permissions_format.title': '權限格式無效',

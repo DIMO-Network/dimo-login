@@ -556,6 +556,99 @@ describe('DevCredentialsContext: who may configure the login', () => {
   });
 });
 
+describe('DevCredentialsContext: a transaction or signature in a link', () => {
+  const TX = encodeURIComponent(
+    JSON.stringify({ address: '0x1', abi: [], functionName: 'transferFrom', args: [] }),
+  );
+  const MSG = encodeURIComponent(JSON.stringify({ message: 'hi', isHex: false }));
+  const link = (action: string) =>
+    `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}&${action}`;
+  const setReferrer = (value: string) =>
+    Object.defineProperty(document, 'referrer', { value, configurable: true });
+
+  afterEach(() => setReferrer(''));
+
+  it('refuses a transaction link opened from another site', async () => {
+    setReferrer('https://attacker.example/phish');
+    window.history.pushState(
+      {},
+      '',
+      link(`entryState=ADVANCED_TRANSACTION&transactionData=${TX}`),
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(reportRefusal).toHaveBeenCalledWith(
+      'untrusted_caller',
+      expect.objectContaining({ callers: 'https://attacker.example', mode: 'link' }),
+    );
+  });
+
+  it('refuses a transaction link with no referrer (email, chat)', async () => {
+    window.history.pushState(
+      {},
+      '',
+      link(`entryState=ADVANCED_TRANSACTION&transactionData=${TX}`),
+    );
+    renderProvider('invalidCredentials');
+
+    await waitFor(() => expect(fetchOemBrandMock).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(reportRefusal).toHaveBeenCalledWith(
+        'untrusted_caller',
+        expect.objectContaining({ callers: 'unknown', mode: 'link' }),
+      ),
+    );
+    expect(probe()).toBe('true');
+  });
+
+  it('refuses a sign-message link opened from another site', async () => {
+    setReferrer('https://attacker.example/');
+    window.history.pushState({}, '', link(`entryState=SIGN_MESSAGE&messageData=${MSG}`));
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+  });
+
+  it("accepts the SDK's redirect from the app's own site", async () => {
+    setReferrer(`${APP_ORIGIN}/checkout`);
+    window.history.pushState(
+      {},
+      '',
+      link(`entryState=ADVANCED_TRANSACTION&transactionData=${TX}`),
+    );
+    renderProvider('invalidCredentials');
+
+    await waitFor(() => expect(probe()).toBe('false'));
+  });
+
+  it('leaves a plain sign-in link alone, whatever the referrer', async () => {
+    setReferrer('https://news.example/');
+    window.history.pushState({}, '', link('entryState=EMAIL_INPUT'));
+    renderProvider('invalidCredentials');
+
+    await waitFor(() => expect(probe()).toBe('false'));
+  });
+
+  it("refuses a pinned config's transaction for an app from another site", async () => {
+    setReferrer('https://attacker.example/');
+    (fetchConfigFromIPFS as Mock).mockResolvedValue({
+      clientId: CLIENT_ID,
+      redirectUri: REDIRECT_URI,
+      entryState: 'ADVANCED_TRANSACTION',
+      transactionData: { address: '0x1', abi: [], functionName: 'f', args: [] },
+    });
+    window.history.pushState(
+      {},
+      '',
+      '/?configCID=bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy',
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+  });
+});
+
 describe('DevCredentialsContext: a step that signs, embedded', () => {
   beforeEach(() => resetEmbedParams());
 

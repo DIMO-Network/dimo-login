@@ -37,10 +37,15 @@ export const signingInFrame = (...states: (string | null | undefined)[]): boolea
 /**
  * Steps that can't go on in a window of their own: provisioning hands its key
  * to the page that opened or embeds the login, which a new window doesn't have.
+ * A transaction or a signature from a link needs the app's page as its referrer
+ * (linkRequester), and the new window opens with none, so the app opens those
+ * in a popup or by redirect itself.
  */
 const NO_OWN_WINDOW: ReadonlySet<string> = new Set<string>([
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.ADVANCED_TRANSACTION,
+  UiStates.SIGN_MESSAGE,
 ]);
 
 // Values the SDK's redirect mode sends as JSON (encoded once more), which the

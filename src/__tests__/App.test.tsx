@@ -308,7 +308,29 @@ describe('embedded', () => {
     );
   });
 
-  it.each(['VEHICLE_MANAGER', 'ADVANCED_TRANSACTION', 'SIGN_MESSAGE', 'ACCOUNT_MANAGER'])(
+  // A transaction or a signature from a link needs the app's page as its
+  // referrer (linkRequester), which a window opened from here doesn't have:
+  // the app opens those in a popup or by redirect itself.
+  it.each(['ADVANCED_TRANSACTION', 'SIGN_MESSAGE'])(
+    'asks the app to open %s in a window of its own, with no link',
+    (entryState) => {
+      mockApp.entryState = entryState;
+      mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+      window.history.pushState(
+        {},
+        '',
+        `/?clientId=0x2222222222222222222222222222222222222222&redirectUri=https%3A%2F%2Fapp.example&entryState=${entryState}`,
+      );
+      render(<App />);
+      expect(
+        screen.getByRole('heading', { name: 'Continue in a new window' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Open in a new window' })).toBeNull();
+      window.history.pushState({}, '', '/');
+    },
+  );
+
+  it.each(['VEHICLE_MANAGER', 'ACCOUNT_MANAGER'])(
     'sends %s to a window of its own, before anyone signs in',
     async (entryState) => {
       mockApp.entryState = entryState;
