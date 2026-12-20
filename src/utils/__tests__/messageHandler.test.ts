@@ -137,6 +137,19 @@ describe('redirect back to the app', () => {
     });
   });
 
+  it('never goes to a redirect URI with a script scheme', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    backToThirdParty({ token: 'jwt' }, 'javascript:alert(document.domain)//', '');
+    backToThirdParty({ token: 'jwt' }, 'data:text/html,hi', '');
+    expect(assigned).toBe('');
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('goes to an app scheme', () => {
+    backToThirdParty({ token: 'jwt' }, 'com.dimo.driver://', '');
+    expect(assigned).toBe('com.dimo.driver://?token=jwt');
+  });
+
   it('leaves out values that are missing instead of sending "undefined"', () => {
     backToThirdParty(
       { token: 'jwt', walletAddress: '0xabc', email: undefined },
