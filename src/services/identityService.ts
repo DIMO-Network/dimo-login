@@ -7,6 +7,7 @@
  */
 
 import { queryIdentity, type IdentityError } from './identityGraphql';
+import { isBlockedRedirectUri } from '../utils/urlHelpers';
 
 type IFetchVehicleParams = {
   ownerAddress: `0x${string}` | null;
@@ -262,6 +263,12 @@ export const isValidDeveloperLicense = async (
   if (redirectUri && redirectURIs && redirectURIs.nodes) {
     const uris = redirectURIs.nodes.map((node: { uri: any }) => node.uri);
     const exists = uris.includes(redirectUri);
+
+    // Registered or not, the login never goes to a script or local page.
+    if (exists && isBlockedRedirectUri(redirectUri)) {
+      console.error('The redirect URI has a scheme the login does not go to.');
+      return false;
+    }
 
     return exists;
   }

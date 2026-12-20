@@ -1,5 +1,5 @@
 import { isStandalone } from './isStandalone';
-import { getAppUrl, getRedirectUriWithUtm } from './urlHelpers';
+import { getAppUrl, getRedirectUriWithUtm, isBlockedRedirectUri } from './urlHelpers';
 
 /**
  * Posts `data` to the window that opened (popup) or embeds (iframe) this page.
@@ -94,6 +94,14 @@ export function backToThirdParty(
   { defaultResponseMode = 'query' }: { defaultResponseMode?: ResponseMode } = {},
 ) {
   if (isStandalone()) {
+    // Checked with the app's credentials already (isValidDeveloperLicense);
+    // checked again here, the one place the login navigates to the app.
+    if (isBlockedRedirectUri(redirectUri)) {
+      console.error(
+        'Not redirecting: the redirect URI has a scheme the login does not go to.',
+      );
+      return;
+    }
     // Redirect with the payload in the query (or the session in the fragment).
     // Missing values are left out: String(undefined) used to send
     // `email=undefined` when email wasn't shared.

@@ -29,6 +29,37 @@ export const originOf = (url?: string | null): string | null => {
 };
 
 /**
+ * Schemes a redirect URI must never have: navigating to them runs script, or
+ * opens a local, inline or browser-internal page, rather than going back to the
+ * app.
+ */
+const BLOCKED_REDIRECT_SCHEMES = new Set([
+  'javascript:',
+  'data:',
+  'vbscript:',
+  'file:',
+  'blob:',
+  'about:',
+  'filesystem:',
+]);
+
+/**
+ * Whether a redirect URI has a scheme the login never goes to (see
+ * BLOCKED_REDIRECT_SCHEMES). Read the way the browser reads it (new URL), so
+ * case, whitespace and tabs make no difference. An app scheme (myapp://…) is
+ * fine. So is a value that isn't a URL at all ("www.example.com"): no answer is
+ * ever sent to one, as answers parse the redirect URI first (backToThirdParty,
+ * sendMessageToReferrer).
+ */
+export const isBlockedRedirectUri = (uri: string): boolean => {
+  try {
+    return BLOCKED_REDIRECT_SCHEMES.has(new URL(uri).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Where the request comes from, for the origin chip: the host of the redirect
  * URI the license registered (validated before any screen shows), not the
  * referrer, which the page that opened the popup controls.
