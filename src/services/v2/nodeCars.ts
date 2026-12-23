@@ -381,9 +381,27 @@ const connectLocked = async (
     return { address };
   };
 
+  /** The person's last word was stop, in a tab that may not get to all three itself. */
+  const takeBack = async (): Promise<never> => {
+    rememberCar(user, tokenId, { did, relay, open: { address, step: 'stopping' } });
+    await disconnectVehicle(ctx, {
+      vehicle: did,
+      relay,
+      address,
+      unlink: () => unlinkCar(user, jwt, tokenId),
+    }).then(
+      () => rememberCar(user, tokenId, { did, relay }),
+      () => undefined, // still remembered as stopping; checkCar says where it is
+    );
+    throw new NodeCarError('stopped');
+  };
+
   try {
     await connectVehicle(ctx, { vehicle: did, relay, address, link: agreed });
   } catch (error) {
+    // However it failed, the relay may have made the link after the stop deleted
+    // it. With an address and a grant from before, the car would send again.
+    if (stoppedSince(user, tokenId, begun)) return takeBack();
     // The DID belongs to another vehicle at the relay: the next try makes a new
     // one, and this one is shown.
     if (relayErrorIn(error)?.code === 'did-taken') {
@@ -397,17 +415,7 @@ const connectLocked = async (
   const after = await fetchConnected(jwt).catch(() => undefined);
   const stopped = stoppedSince(user, tokenId, begun);
   if (stopped || (after && !after.some((v) => v.tokenId === tokenId))) {
-    rememberCar(user, tokenId, { did, relay, open: { address, step: 'stopping' } });
-    await disconnectVehicle(ctx, {
-      vehicle: did,
-      relay,
-      address,
-      unlink: () => unlinkCar(user, jwt, tokenId),
-    }).then(
-      () => rememberCar(user, tokenId, { did, relay }),
-      () => undefined, // still remembered as stopping; checkCar says where it is
-    );
-    throw new NodeCarError('stopped');
+    return takeBack();
   }
   if (!after) throw new NodeCarError('unchecked');
   const link = linkedHere(after, did);

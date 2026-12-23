@@ -959,6 +959,46 @@ describe('two tabs', () => {
     expect(world.grants()).toBe(0);
   });
 
+  it.each([
+    ['answers', false],
+    ['has its answer lost', true],
+  ])(
+    'Remove in a tab that never finishes, while the other’s PUT is under way and %s',
+    async (_, lost) => {
+      await connected().then(({ unmount }) => unmount());
+      // The relay stopped it by itself; the address and the grant are still there.
+      world.links.get(7)!.over = { state: 'stopped', reason: 'no-grant' };
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let held = false;
+      const answers = world.fetchImpl;
+      vi.stubGlobal('fetch', (async (input, init) => {
+        const put = init?.method === 'PUT' && String(input).startsWith(RELAY);
+        if (put) {
+          held = true;
+          await gate;
+        }
+        const answered = await answers(input, init);
+        if (put && lost) throw new TypeError('lost');
+        return answered;
+      }) as typeof fetch);
+      const one = tab(LINK);
+      await start(one);
+      await waitFor(() => expect(held).toBe(true));
+
+      // Its passkey prompt stays open, so it never comes to the address and the grant.
+      mockAuth.validateSession.mockImplementationOnce(() => new Promise(() => {}));
+      const two = tab('');
+      fireEvent.click(await two.in.findByRole('button', { name: /Remove what’s left/ }));
+      await waitFor(() => expect(world.links.size).toBe(0));
+      release();
+      expect(await one.in.findByText(/stopped in the meantime/)).toBeInTheDocument();
+      expect(world.links.size).toBe(0);
+      expect(named()).toEqual([]);
+      expect(world.grants()).toBe(0);
+    },
+  );
+
   it('stopped on another device while the address went out: it’s taken back', async () => {
     const answers = world.fetchImpl;
     vi.stubGlobal('fetch', (async (input, init) => {
