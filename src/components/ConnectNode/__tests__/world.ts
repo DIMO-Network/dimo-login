@@ -14,7 +14,12 @@ import {
   type Session,
   WebCryptoP256Signer,
 } from '@dimo-network/transactions/accounts';
-import { computeCid, type Operation } from '@dimo-network/transactions/accounts/core';
+import {
+  buildCarServiceUpdate,
+  computeCid,
+  encodeSigningPayload,
+  type Operation,
+} from '@dimo-network/transactions/accounts/core';
 
 export const RELAY = 'https://node-relay.example';
 export const ORG_HOST = 'https://org-host.example';
@@ -51,6 +56,8 @@ export const makeWorld = async () => {
   const logs = new Map<string, Operation[]>();
   const records = new Map<string, Stored>();
   const broken = new Map<string, 'fail' | 'hang'>();
+  // Sessions made for connecting: how many, and the one the relay takes.
+  const sessions = { made: 0, good: 1, asked: [] as Record<string, string>[] };
   const codes: Record<string, string> = { acme: CODE, other: 'other-code-123' };
 
   const addressOf = (did: string) =>
@@ -103,6 +110,10 @@ export const makeWorld = async () => {
     }
     const body = JSON.parse(String(init.body)) as Record<string, string>;
     if (!signed) return json({ error: 'unauthorized' }, 401);
+    // Of the last hour, and naming the DID that asks.
+    if (headers.get('X-Dimo-Session') !== `naming ${PERSON} ${sessions.good}`) {
+      return json({ error: 'sign-in-again', message: 'x' }, 401);
+    }
     if (body.code !== codes[body.nodeId]) return json({ error: 'unknown-node' }, 404);
     const granted = [...records.values()].some((stored) => {
       const grant = stored.record as {
@@ -199,7 +210,9 @@ export const makeWorld = async () => {
     ],
   };
 
+  let asked = 0;
   const fetchImpl: typeof fetch = async (input, init = {}) => {
+    asked++;
     const url = new URL(String(input));
     const method = (init.method ?? 'GET').toUpperCase();
     const service = services[url.origin];
@@ -231,14 +244,16 @@ export const makeWorld = async () => {
     },
     keys: async () => [...keys],
   };
+  // Through the page's fetch, so a test's stub of it holds for the SDK too.
+  const throughPage: typeof fetch = (input, init) => fetch(input, init);
   const ctx: CarsContext = {
     person: PERSON,
     wallet: await WebCryptoP256Signer.generate(),
-    directory: new DirectoryClient(DIRECTORY, fetchImpl, { sleep: async () => {} }),
+    directory: new DirectoryClient(DIRECTORY, throughPage, { sleep: async () => {} }),
     orgHost: new OrgHostClient({
       url: ORG_HOST,
       sessions: async () => session,
-      fetchImpl,
+      fetchImpl: throughPage,
     }),
     orgHostUrl: ORG_HOST,
     custody,
@@ -252,12 +267,33 @@ export const makeWorld = async () => {
     logs,
     records,
     codes,
+    sessions,
+    /** dex's sign-in, as signInSteps does it: the nonce goes into the session. */
+    sessionNaming: async (asked: { nonce: string } & Record<string, string>) => {
+      sessions.asked.push(asked);
+      return `naming ${asked.nonce} ${++sessions.made}`;
+    },
     hosts,
     vehicles,
     ctx,
     session,
     fetchImpl,
     addressOf,
+    /** Once nothing has been asked for a while: what a click began is over. */
+    idle: async () => {
+      for (let before = -1; before !== asked;) {
+        before = asked;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    },
+    /** Another tool of the person's names a node for the car. */
+    publish: async (did: string, endpoint: string) => {
+      const log = logs.get(did)!;
+      const { sig: _sig, ...head } = log[log.length - 1];
+      const op = buildCarServiceUpdate(head, computeCid(log[log.length - 1]), endpoint);
+      const key = keys.find(({ didKey }) => op.rotationKeys.includes(didKey))!;
+      logs.set(did, [...log, { ...op, sig: await key.sign(encodeSigningPayload(op)) }]);
+    },
     /** Breaks `<service> <METHOD>[ <collection>]` until mend(). */
     fail: (step: string) => broken.set(step, 'fail'),
     hang: (step: string) => broken.set(step, 'hang'),

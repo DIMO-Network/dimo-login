@@ -411,6 +411,8 @@ const en = {
     'The vehicle was added without it. Try again, or go back to keep it as it is.',
   'cars.deleted_soft': 'Deleted, history kept',
   'cars.deleted_hard': 'Deleted',
+  'cars.moved': 'Moved to another account of yours',
+  'cars.incoming': 'On its way to you',
   'cars.sold': 'Sold',
   // Sending a car's data to a node (/connect-node)
   'connect_node.off.title': 'Not available yet',
@@ -437,9 +439,11 @@ const en = {
   'connect_node.load_error': 'Couldn’t load your cars and nodes',
   'connect_node.signed_out': 'Your sign-in has ended',
   'connect_node.sign_in_again': 'Sign in again',
+  'connect_node.error.sign_in_again':
+    'DIMO’s relay wants a sign-in from the last hour before it connects a car. Sign in again; your choice is kept.',
+  'connect_node.signed_in_again':
+    'You’re signed in again. Look at this once more, then press “Start sending”.',
   'connect_node.error.title': 'Couldn’t connect the car',
-  'connect_node.error.nothing': 'Nothing is sent, and nothing is public.',
-  'connect_node.error.unchanged': 'The car keeps sending its data where it did.',
   'connect_node.error.bad_link':
     'The link was replaced. Ask the company that gave it to you for a new one.',
   'connect_node.error.not_owner': 'This car belongs to another account now.',
@@ -447,7 +451,32 @@ const en = {
   'connect_node.error.account': 'This doesn’t work with your account yet.',
   'connect_node.error.unconfirmed.title': 'The last step isn’t confirmed',
   'connect_node.error.unconfirmed.body':
-    'The car may already be sending, and the connection may already be public. Try again to finish it, or stop it under Connected nodes.',
+    'Try again to finish it, or stop it under Connected nodes.',
+  'connect_node.done.soon':
+    '{{vehicle}} is connected to {{host}}. DIMO starts sending within a minute. Stop any time under Connected nodes.',
+  'connect_node.now.sending': 'The car sends its data to {{host}}.',
+  'connect_node.now.not_sending': 'Nothing is sent.',
+  'connect_node.now.public': 'The car’s public record names {{host}}.',
+  'connect_node.now.not_public': 'The car’s public record names no node.',
+  'connect_node.unchecked.sending':
+    'We couldn’t check whether the car sends its data. Look under Connected nodes before you try again.',
+  'connect_node.unchecked.public': 'We couldn’t check the car’s public record.',
+  'connect_node.error.too_often':
+    'That was too many changes in a short time. Wait a minute, then try again.',
+  'connect_node.error.no_grant':
+    'DIMO’s relay can’t see your permission yet. Try again in a few minutes.',
+  'connect_node.error.relay_unavailable':
+    'DIMO’s relay can’t check this right now. Try again in a minute.',
+  'connect_node.error.changed':
+    'The car’s connection has changed since this page was opened. Look at it again, then try again.',
+  'connect_node.error.stopped':
+    'It was stopped in the meantime, in another tab or on another device.',
+  'connect_node.error.other_account':
+    'This car is already connected from another account or tool of yours. Stop it there, or remove it under Connected nodes.',
+  'connect_node.error.busy':
+    'Another tab is connecting or stopping this car. Finish there or close it, then try again.',
+  'connect_node.error.unsupported':
+    'This browser is too old to connect a car safely. Update it, or use another one.',
   'connected_nodes.title': 'Connected nodes',
   'connected_nodes.intro': 'Where your cars send their data, and where you stop it.',
   'connected_nodes.empty': 'None of your cars sends its data to a node.',
@@ -456,7 +485,8 @@ const en = {
   'connected_nodes.last_sent': 'Last sent {{date}}',
   'connected_nodes.never_sent': 'Nothing sent yet',
   'connected_nodes.unfinished': 'Connecting wasn’t finished. Nothing is sent.',
-  'connected_nodes.elsewhere': 'The car’s public record names another node.',
+  'connected_nodes.elsewhere':
+    'Nothing is sent. The car’s public record names {{host}} instead.',
   'connected_nodes.owner_changed': 'The car has a new owner.',
   'connected_nodes.no_grant': 'DIMO no longer has your permission to send.',
   'connected_nodes.node_gone': 'The node is gone.',
@@ -464,7 +494,7 @@ const en = {
   'connected_nodes.still_public':
     'Nothing is sent. The car’s public record still names {{host}}.',
   'connected_nodes.something_left':
-    'Nothing is sent. Something from the connection is still there.',
+    'Nothing is sent, and the car’s public record names no node. Your permission for DIMO to send may still be there.',
   'connected_nodes.unknown_node': 'a node that’s gone',
   'connected_nodes.stop': 'Stop sending',
   'connected_nodes.stop_label': 'Stop sending the data of {{vehicle}}',
@@ -479,11 +509,16 @@ const en = {
   'connected_nodes.left.title': 'Sending stopped, but something is left',
   'connected_nodes.left.body': 'These couldn’t be removed for {{vehicle}}. Try again.',
   'connected_nodes.left.link': 'DIMO’s record of the connection',
-  'connected_nodes.left.address': 'The node’s name in the car’s public record',
+  'connected_nodes.left.address': 'The car’s public record, which names {{host}}',
   'connected_nodes.left.grant': 'Your permission for DIMO to send',
   'connected_nodes.failed.title': 'Couldn’t stop sending',
   'connected_nodes.failed.body':
     'The data of {{vehicle}} still goes to {{host}}. Check your connection and try again.',
+  'connected_nodes.removing': 'Removing what’s left…',
+  'connected_nodes.unchecked.title': 'We couldn’t check whether sending stopped',
+  'connected_nodes.unchecked.body': 'DIMO’s relay didn’t answer. Try again in a minute.',
+  'connected_nodes.unchecked.records':
+    'We couldn’t check the public records of all your cars. Open this page again later.',
   // Deleting a car on the org host
   'car_delete.action': 'Delete vehicle',
   'car_delete.title': 'Delete {{vehicle}}',

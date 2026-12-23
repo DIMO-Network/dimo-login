@@ -21,6 +21,7 @@ import {
 } from './turnkeyService';
 import { GenerateChallengeParams, SubmitChallengeParams } from '../models/web3';
 import type { TStamper } from '../utils/authUtils';
+import { reservedMessageKind } from '../utils/signMessageGuard';
 
 export {
   createKernelSigner,
@@ -89,16 +90,19 @@ async function getChallenge({
   clientId,
   redirectUri,
   smartContractAddress,
+  nonce,
 }: {
   clientId: `0x${string}` | null;
   redirectUri: string;
   smartContractAddress: string;
+  nonce?: string;
 }): Promise<{ challenge: string; state: string }> {
   const generateChallengeParams: GenerateChallengeParams = {
     clientId,
     domain: redirectUri,
     scope: 'openid email',
     address: smartContractAddress,
+    ...(nonce !== undefined && { nonce }),
   };
 
   const resp = await generateChallenge(generateChallengeParams);
@@ -135,6 +139,40 @@ async function submitSignedChallenge({
   }
 
   return jwtResponse.data.access_token;
+}
+
+/**
+ * A new session of the account already signed in here, whose `nonce` claim is
+ * `nonce`: DIMO's relay connects a car only with one that names the DID asking
+ * (nodeCars.ts). Signed by the wallet session that's open (validateSession
+ * first), so nothing is shown and the page stays. The page's own session isn't
+ * replaced.
+ */
+export async function sessionNaming({
+  clientId,
+  redirectUri,
+  smartContractAddress,
+  nonce,
+}: {
+  clientId: string;
+  redirectUri: string;
+  smartContractAddress: string;
+  nonce: string;
+}): Promise<string> {
+  const app = clientId as `0x${string}`;
+  const { challenge, state } = await getChallenge({
+    clientId: app,
+    redirectUri,
+    smartContractAddress,
+    nonce,
+  });
+  // The wallet signs a sign-in here and nothing else, whoever answered.
+  if (reservedMessageKind(challenge) !== 'sign_in') {
+    throw new Error('The challenge isn’t a sign-in');
+  }
+  const signature = await signChallenge(challenge);
+  if (!signature) throw new Error('Failed to sign challenge');
+  return submitSignedChallenge({ clientId: app, redirectUri, signature, state });
 }
 
 export async function authenticateUser(

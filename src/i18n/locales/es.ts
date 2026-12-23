@@ -432,6 +432,8 @@ const es: PluralLocaleResources = {
     'El vehículo se agregó sin él. Inténtalo de nuevo o vuelve atrás para dejarlo así.',
   'cars.deleted_soft': 'Eliminado, historial conservado',
   'cars.deleted_hard': 'Eliminado',
+  'cars.moved': 'Movido a otra de tus cuentas',
+  'cars.incoming': 'En camino a ti',
   'cars.sold': 'Vendido',
   // Sending a car's data to a node (/connect-node)
   'connect_node.off.title': 'Aún no está disponible',
@@ -459,10 +461,11 @@ const es: PluralLocaleResources = {
   'connect_node.load_error': 'No se pudieron cargar tus vehículos y nodos',
   'connect_node.signed_out': 'Tu sesión terminó',
   'connect_node.sign_in_again': 'Volver a iniciar sesión',
+  'connect_node.error.sign_in_again':
+    'El servicio de envío de DIMO pide un inicio de sesión de la última hora antes de conectar un vehículo. Vuelve a iniciar sesión; tu elección se conserva.',
+  'connect_node.signed_in_again':
+    'Volviste a iniciar sesión. Revisa esto una vez más y pulsa “Empezar a enviar”.',
   'connect_node.error.title': 'No se pudo conectar el vehículo',
-  'connect_node.error.nothing': 'No se envía nada y nada es público.',
-  'connect_node.error.unchanged':
-    'El vehículo sigue enviando sus datos a donde lo hacía.',
   'connect_node.error.bad_link':
     'El enlace se reemplazó. Pide uno nuevo a la empresa que te lo dio.',
   'connect_node.error.not_owner': 'Este vehículo ahora pertenece a otra cuenta.',
@@ -471,7 +474,34 @@ const es: PluralLocaleResources = {
   'connect_node.error.account': 'Esto todavía no funciona con tu cuenta.',
   'connect_node.error.unconfirmed.title': 'El último paso no está confirmado',
   'connect_node.error.unconfirmed.body':
-    'Es posible que el vehículo ya esté enviando datos y que la conexión ya sea pública. Inténtalo de nuevo para terminar, o detenlo en Nodos conectados.',
+    'Inténtalo de nuevo para terminar, o detenlo en Nodos conectados.',
+  'connect_node.done.soon':
+    '{{vehicle}} está conectado a {{host}}. DIMO empieza a enviar en menos de un minuto. Puedes detenerlo cuando quieras en Nodos conectados.',
+  'connect_node.now.sending': 'El vehículo envía sus datos a {{host}}.',
+  'connect_node.now.not_sending': 'No se envía nada.',
+  'connect_node.now.public': 'El registro público del vehículo indica {{host}}.',
+  'connect_node.now.not_public':
+    'El registro público del vehículo no indica ningún nodo.',
+  'connect_node.unchecked.sending':
+    'No pudimos comprobar si el vehículo envía sus datos. Mira en Nodos conectados antes de intentarlo de nuevo.',
+  'connect_node.unchecked.public':
+    'No pudimos comprobar el registro público del vehículo.',
+  'connect_node.error.too_often':
+    'Fueron demasiados cambios en poco tiempo. Espera un minuto e inténtalo de nuevo.',
+  'connect_node.error.no_grant':
+    'El servicio de envío de DIMO aún no ve tu permiso. Inténtalo de nuevo en unos minutos.',
+  'connect_node.error.relay_unavailable':
+    'El servicio de envío de DIMO no puede comprobarlo en este momento. Inténtalo de nuevo en un minuto.',
+  'connect_node.error.changed':
+    'La conexión del vehículo cambió desde que se abrió esta página. Vuelve a revisarla e inténtalo de nuevo.',
+  'connect_node.error.stopped':
+    'Mientras tanto se detuvo, en otra pestaña o en otro dispositivo.',
+  'connect_node.error.other_account':
+    'Este vehículo ya está conectado desde otra cuenta o herramienta tuya. Detenlo allí o quítalo en Nodos conectados.',
+  'connect_node.error.busy':
+    'Otra pestaña está conectando o deteniendo este vehículo. Termina allí o ciérrala, y luego inténtalo de nuevo.',
+  'connect_node.error.unsupported':
+    'Este navegador es demasiado antiguo para conectar un vehículo de forma segura. Actualízalo o usa otro.',
   'connected_nodes.title': 'Nodos conectados',
   'connected_nodes.intro':
     'A dónde envían sus datos tus vehículos, y dónde puedes detenerlo.',
@@ -481,7 +511,8 @@ const es: PluralLocaleResources = {
   'connected_nodes.last_sent': 'Último envío: {{date}}',
   'connected_nodes.never_sent': 'Aún no se ha enviado nada',
   'connected_nodes.unfinished': 'La conexión no se terminó. No se envía nada.',
-  'connected_nodes.elsewhere': 'El registro público del vehículo indica otro nodo.',
+  'connected_nodes.elsewhere':
+    'No se envía nada. El registro público del vehículo indica {{host}} en su lugar.',
   'connected_nodes.owner_changed': 'El vehículo tiene un nuevo propietario.',
   'connected_nodes.no_grant': 'DIMO ya no tiene tu permiso para enviar.',
   'connected_nodes.node_gone': 'El nodo ya no existe.',
@@ -489,7 +520,7 @@ const es: PluralLocaleResources = {
   'connected_nodes.still_public':
     'No se envía nada. El registro público del vehículo todavía indica {{host}}.',
   'connected_nodes.something_left':
-    'No se envía nada. Todavía queda algo de la conexión.',
+    'No se envía nada y el registro público del vehículo no indica ningún nodo. Es posible que tu permiso para que DIMO envíe los datos siga ahí.',
   'connected_nodes.unknown_node': 'un nodo que ya no existe',
   'connected_nodes.stop': 'Dejar de enviar',
   'connected_nodes.stop_label': 'Dejar de enviar los datos de {{vehicle}}',
@@ -505,12 +536,17 @@ const es: PluralLocaleResources = {
   'connected_nodes.left.body':
     'No se pudo quitar lo siguiente de {{vehicle}}. Inténtalo de nuevo.',
   'connected_nodes.left.link': 'El registro de la conexión en DIMO',
-  'connected_nodes.left.address':
-    'El nombre del nodo en el registro público del vehículo',
+  'connected_nodes.left.address': 'El registro público del vehículo, que indica {{host}}',
   'connected_nodes.left.grant': 'Tu permiso para que DIMO envíe los datos',
   'connected_nodes.failed.title': 'No se pudo detener el envío',
   'connected_nodes.failed.body':
     'Los datos de {{vehicle}} siguen llegando a {{host}}. Revisa tu conexión e inténtalo de nuevo.',
+  'connected_nodes.removing': 'Quitando lo que queda…',
+  'connected_nodes.unchecked.title': 'No pudimos comprobar si el envío se detuvo',
+  'connected_nodes.unchecked.body':
+    'El servicio de envío de DIMO no respondió. Inténtalo de nuevo en un minuto.',
+  'connected_nodes.unchecked.records':
+    'No pudimos comprobar los registros públicos de todos tus vehículos. Vuelve a abrir esta página más tarde.',
   // Deleting a car on the org host
   'car_delete.action': 'Eliminar vehículo',
   'car_delete.title': 'Eliminar {{vehicle}}',

@@ -147,7 +147,10 @@ describe('writes', () => {
 
   it('PUT shows both credentials, with a proof for this address', async () => {
     mockFetch.mockResolvedValue(json({ ...VEHICLE, address: NODE.address }));
-    expect(await putVehicle(USER, 'jwt', 123, body)).toEqual({ address: NODE.address });
+    expect(await putVehicle(USER, 'jwt', 123, body)).toMatchObject({
+      tokenId: 123,
+      vehicleDid: CAR,
+    });
     expect(identityFor).toHaveBeenCalledWith(USER, RELAY, 'write', { fresh: false });
     const { url, init, headers } = sent();
     expect([init.method, url]).toEqual(['PUT', `${RELAY}/v1/vehicles/123`]);
@@ -160,9 +163,20 @@ describe('writes', () => {
     expect(JSON.parse(String(init.body))).toEqual(body);
   });
 
+  it.each([
+    ['no car', { address: NODE.address }],
+    ['another address than the hostname’s', { ...VEHICLE, address: 'https://x.example' }],
+    ['no address', VEHICLE],
+  ])('takes a PUT answered with %s for no yes', async (_, answered) => {
+    mockFetch.mockResolvedValue(json(answered));
+    expect(await failure(putVehicle(USER, 'jwt', 123, body))).toMatchObject({
+      code: 'bad-answer',
+    });
+  });
+
   it('signs in again once when the token isn’t taken', async () => {
     mockFetch.mockResolvedValueOnce(json({ error: 'unauthorized' }, 401));
-    mockFetch.mockResolvedValueOnce(json({ address: NODE.address }));
+    mockFetch.mockResolvedValueOnce(json({ ...VEHICLE, address: NODE.address }));
     await putVehicle(USER, 'jwt', 123, body);
     expect(vi.mocked(identityFor).mock.calls.map(([, , , opts]) => opts)).toEqual([
       { fresh: false },

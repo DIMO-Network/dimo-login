@@ -1,5 +1,7 @@
 import type { BrowserOptions } from '@sentry/react';
 
+import { scrubReport } from './utils/reportScrub';
+
 /** What index.tsx starts Sentry with. */
 export const sentryOptions: BrowserOptions = {
   dsn: process.env.REACT_APP_SENTRY_DSN,
@@ -15,6 +17,12 @@ export const sentryOptions: BrowserOptions = {
     // and an OAuth return's code.
     urlQueryParams: { deny: ['loginHint', 'code'] },
   },
+  // No DID, token id, or path at the relay, the org host or the directory
+  // (reportScrub): in what Sentry notes as the page runs, and once more in all
+  // that's sent. Session replay isn't loaded; it would need its own.
+  beforeBreadcrumb: (breadcrumb) => scrubReport(breadcrumb),
+  beforeSend: (event) => scrubReport(event),
+  beforeSendTransaction: (event) => scrubReport(event),
   // Set tracesSampleRate to 1.0 to capture 100%
   // of transactions for tracing.
   // We recommend adjusting this value in production

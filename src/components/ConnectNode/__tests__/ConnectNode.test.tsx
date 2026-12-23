@@ -4,7 +4,14 @@
  * the network behind them in memory (world.ts). Only signing in is a stand-in.
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 
 vi.mock('../../../services/v2/cars', async (importOriginal) => ({
   CarsUnavailableError: (
@@ -17,6 +24,7 @@ vi.mock('../../../services/v2/cars', async (importOriginal) => ({
 vi.mock('../../../services/v2/accountsV2', () => ({
   v2Config: () => ({ directoryUrl: 'https://did.example' }),
 }));
+vi.mock('../../../services/walletLoader', () => ({ signInStepsWithSigner: vi.fn() }));
 vi.hoisted(() => {
   process.env.REACT_APP_DIMO_IDENTITY_URL = 'https://identity.example/query';
 });
@@ -41,9 +49,13 @@ import {
   identityFor,
   openContext,
 } from '../../../services/v2/cars';
+import { forgetNaming } from '../../../services/v2/nodeCars';
+import { signInStepsWithSigner } from '../../../services/walletLoader';
 import { reportOnce } from '../../../utils/reportOnce';
+import { releaseLocks } from '../../../setupTests';
 import { takeConnectLink } from '../../../utils/connectNodePage';
 import { ConnectNode } from '../ConnectNode';
+import { clearDraft } from '../draft';
 import { CODE, HOST, makeWorld, PERSON, RELAY, RELAY_DID, type World } from './world';
 
 const CONSENT =
@@ -64,8 +76,14 @@ beforeEach(async () => {
   vi.mocked(emailSessionForCars).mockResolvedValue(true);
   vi.mocked(openContext).mockImplementation(async () => world.ctx);
   vi.mocked(identityFor).mockImplementation(async () => world.session);
+  vi.mocked(signInStepsWithSigner).mockImplementation(async () => world as never);
+  // A session is kept for the page's life; each test is a page of its own.
+  forgetNaming();
+  clearDraft();
 });
-afterEach(() => {
+afterEach(async () => {
+  cleanup();
+  await world.idle();
   vi.unstubAllGlobals();
   delete process.env.REACT_APP_NODE_RELAY_URL;
   window.history.replaceState(null, '', '/');
@@ -209,6 +227,7 @@ describe('connecting', () => {
       await waitFor(() => expect(world.grants()).toBe(1));
       await waitFor(() => expect(world.links.size).toBe(1 - linkless));
       view.unmount();
+      releaseLocks();
 
       expect(world.addressOf(car())).toBeNull();
       expect(world.logs.get(car())).toHaveLength(1);
@@ -229,9 +248,11 @@ describe('connecting', () => {
     ['not-owner', 403, 'This car belongs to another account now.'],
     ['node-full', 409, 'This node can’t take more cars right now.'],
     ['unknown-node', 404, /The link was replaced/],
-    ['unavailable', 503, 'Check your connection and try again.'],
+    ['unavailable', 503, /relay can’t check this right now/],
+    ['too-many-requests', 429, /too many changes/],
+    ['bad-request', 400, 'Check your connection and try again.'],
   ])(
-    'a relay that answers %s: says why, and that nothing is sent or public',
+    'a relay that answers %s: says why, and what is so now',
     async (error, status, why) => {
       const answers = world.fetchImpl;
       vi.stubGlobal('fetch', (async (input, init) =>
@@ -244,7 +265,8 @@ describe('connecting', () => {
       await connect();
       const alert = await screen.findByRole('alert');
       expect(within(alert).getByText(why)).toBeInTheDocument();
-      expect(alert).toHaveTextContent('Nothing is sent, and nothing is public.');
+      expect(alert).toHaveTextContent('Nothing is sent.');
+      expect(alert).toHaveTextContent('The car’s public record names no node.');
       expect(alert).not.toHaveTextContent('relay>');
       expect(world.addressOf(car())).toBeNull();
       // What Sentry hears names no car, person or code.
@@ -298,7 +320,7 @@ describe('connecting', () => {
     );
     open();
     await connect();
-    expect(await screen.findByRole('alert')).toHaveTextContent('nothing is public');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing is sent.');
     expect(reportOnce).not.toHaveBeenCalled();
     mockAuth.validateSession.mockResolvedValueOnce(null);
     fireEvent.click(button('Try again'));
@@ -438,6 +460,8 @@ describe('Connected nodes', () => {
     expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
     expect(world.writes).toEqual([
       'relay DELETE',
+      // Once more with the car's lock, in case a tab had made it again.
+      'relay DELETE',
       'directory POST',
       'org host DELETE network.dimo.delegation',
     ]);
@@ -448,7 +472,11 @@ describe('Connected nodes', () => {
   });
 
   it.each([
-    ['the address', 'directory POST', 'The node’s name in the car’s public record'],
+    [
+      'the address',
+      'directory POST',
+      'The car’s public record, which names nodes.acme.com',
+    ],
     [
       'the grant',
       'org host DELETE network.dimo.delegation',
@@ -559,10 +587,583 @@ describe('Connected nodes', () => {
     await waitFor(() => expect(world.addressOf(car())).toBeNull());
   });
 
+  it('Remove takes away the node the public record names, not the one at the relay', async () => {
+    await openNodes();
+    world.links.get(7)!.nodeId = 'other';
+    open('');
+    expect(
+      await screen.findByText(
+        'Nothing is sent. The car’s public record names nodes.acme.com instead.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove what’s left for 2021 Ford Bronco' }),
+    );
+    expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
+    expect(world.addressOf(car())).toBeNull();
+  });
+
+  it('an address nobody was shown stays, and is named, with a way to take it away', async () => {
+    await openNodes();
+    // Another tool names a node of its own between the page and the stop.
+    const log = world.logs.get(car())!;
+    const answers = world.fetchImpl;
+    vi.stubGlobal('fetch', (async (input, init) => {
+      const answered = await answers(input, init);
+      if (init?.method === 'DELETE' && String(input).startsWith(RELAY)) {
+        await world.publish(car(), 'https://nodes.other.example');
+      }
+      return answered;
+    }) as typeof fetch);
+    await stop();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('which names nodes.other.example');
+    expect(world.logs.get(car())!.length).toBeGreaterThan(log.length);
+    vi.stubGlobal('fetch', answers);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
+    expect(world.addressOf(car())).toBeNull();
+  });
+
+  it('a car the relay forgot is still shown while its record names a node', async () => {
+    await openNodes();
+    // A finished connection, and the row gone: 30 days stopped, or the buyer connected.
+    world.links.clear();
+    open('');
+    expect(
+      await screen.findByText(
+        'Nothing is sent. The car’s public record still names nodes.acme.com.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /Remove what’s left/ }).at(-1)!,
+    );
+    await waitFor(() => expect(world.addressOf(car())).toBeNull());
+  });
+
+  it('a relay that can’t be asked: never says that it stopped', async () => {
+    await openNodes();
+    world.fail('relay DELETE');
+    world.fail('relay GET');
+    await stop();
+    expect(
+      await screen.findByText('We couldn’t check whether sending stopped'),
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Sending stopped');
+  });
+
+  it('a directory that can’t be read: never says that nothing is left', async () => {
+    await openNodes();
+    world.fail('directory GET');
+    await stop();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('We couldn’t check the car’s public record.');
+    expect(alert).toHaveTextContent('Sending stopped, but something is left');
+  });
+
   it('a session the relay no longer takes: sign in again', async () => {
     mockAuth.jwt = 'old';
     open('');
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in again' }));
     expect(mockAuth.switchAccount).toHaveBeenCalled();
+  });
+});
+
+// The review's reproductions (review-p6-t11.md), and what goes with them.
+describe('the relay’s yes comes right before the address, on every path', () => {
+  /** The car as a tab closed after the link leaves it, and its Finish page open. */
+  const finishing = async () => {
+    await connected().then(({ unmount }) => unmount());
+    world.logs.set(car(), world.logs.get(car())!.slice(0, 1));
+    const view = open('');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Finish 2021 Ford Bronco' }),
+    );
+    world.writes.length = 0;
+    return view;
+  };
+  const refused = async (why: string | RegExp) => {
+    fireEvent.click(button('Start sending'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(why);
+    expect(world.writes.filter((write) => write.startsWith('directory'))).toEqual([]);
+    expect([...world.logs.keys()].map((did) => world.addressOf(did))).toEqual([null]);
+    return alert;
+  };
+
+  it('R1: Finish for a car whose DID the person doesn’t control makes no other', async () => {
+    await finishing();
+    const other = 'did:dimo:oooooooooooooooooooooooo';
+    world.links.get(7)!.vehicleDid = other;
+    localStorage.clear();
+    await refused(/already connected from another account or tool/);
+    expect(world.logs.size).toBe(1);
+    expect(world.writes).toEqual([]);
+  });
+
+  it('nor does a connect link', async () => {
+    await finishing().then(({ unmount }) => unmount());
+    world.links.get(7)!.vehicleDid = 'did:dimo:oooooooooooooooooooooooo';
+    open();
+    await choose();
+    await refused(/already connected from another account or tool/);
+    expect(world.writes).toEqual([]);
+  });
+
+  it('R2: Finish after another tab stopped it', async () => {
+    await finishing();
+    world.links.delete(7);
+    await refused(/connection has changed/);
+  });
+
+  it.each([
+    ['stopped at the relay', () => (world.links.get(7)!.over = { state: 'stopped' })],
+    ['moved to another node', () => (world.links.get(7)!.nodeId = 'other')],
+    ['sold', () => world.vehicles.splice(0, 1)],
+  ])('Finish for one that was %s meanwhile', async (_, change) => {
+    await finishing();
+    change();
+    fireEvent.click(button('Start sending'));
+    await screen.findByText(/connection has changed/);
+    expect(world.addressOf(car())).toBeNull();
+  });
+
+  it.each([
+    ['another car', { tokenId: 8 }],
+    ['another DID', { vehicleDid: 'did:dimo:oooooooooooooooooooooooo' }],
+    ['another node', { nodeId: 'other' }],
+    ['another relay', { relayDid: 'did:dimo:oooooooooooooooooooooooo' }],
+    ['a stopped link', { state: 'stopped' }],
+  ])('a relay whose yes is about %s publishes nothing', async (_, over) => {
+    const answers = world.fetchImpl;
+    vi.stubGlobal('fetch', (async (input, init) => {
+      const answered = await answers(input, init);
+      if (init?.method !== 'PUT' || !String(input).startsWith(RELAY)) return answered;
+      const body = (await answered.json()) as object;
+      return new Response(JSON.stringify({ ...body, ...over }), { status: 200 });
+    }) as typeof fetch);
+    open();
+    await choose();
+    fireEvent.click(button('Start sending'));
+    await screen.findByRole('alert');
+    expect(world.addressOf(car())).toBeNull();
+  });
+
+  it('a car that began to send elsewhere since the page was read isn’t moved unasked', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const links = new Map(world.links);
+    world.links.clear();
+    open('?node=other&code=other-code-123');
+    await choose();
+    links.forEach((link, id) => world.links.set(id, link));
+    fireEvent.click(button('Start sending'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/connection has changed/);
+    // Then it says which node it leaves, and moves when asked again.
+    expect(
+      await screen.findByText('Sends its data to nodes.acme.com'),
+    ).toBeInTheDocument();
+    expect(world.addressOf(car())).toBe(`https://${HOST}`);
+    fireEvent.click(button('Try again'));
+    await screen.findByRole('heading', { name: 'Connected' });
+    expect(world.addressOf(car())).toBe('https://nodes.other.example');
+  });
+});
+
+describe('after a failure the page says what the relay and the directory say', () => {
+  const during = (
+    hook: (
+      to: 'relay PUT' | 'directory POST' | 'directory GET' | '',
+      go: () => Promise<Response>,
+    ) => Promise<Response>,
+  ) => {
+    const answers = world.fetchImpl;
+    vi.stubGlobal('fetch', (async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const to =
+        method === 'PUT' && url.startsWith(RELAY)
+          ? 'relay PUT'
+          : url.startsWith('https://did.example')
+            ? (`directory ${method}` as 'directory GET')
+            : '';
+      return hook(to, () => answers(input, init));
+    }) as typeof fetch);
+  };
+  const down = () => new Response('{"error":"unavailable"}', { status: 503 });
+
+  it('R3: a lost last answer, then a relay that can’t check', async () => {
+    let lost = false;
+    during(async (to, go) => {
+      if (lost && to) return down();
+      const answered = await go();
+      if (to === 'directory POST' && world.logs.get(car())!.length === 2) {
+        lost = true;
+        throw new TypeError('lost');
+      }
+      return answered;
+    });
+    open();
+    await connect();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The last step isn’t confirmed');
+    expect(alert).toHaveTextContent('We couldn’t check the car’s public record.');
+    expect(alert).not.toHaveTextContent('Nothing is sent');
+
+    // The directory answers again, the relay's PUT doesn't: both lists say it's done.
+    during(async (to, go) => (to === 'relay PUT' ? down() : go()));
+    fireEvent.click(button('Try again'));
+    expect(await screen.findByRole('heading', { name: 'Connected' })).toBeInTheDocument();
+    expect(world.addressOf(car())).toBe(`https://${HOST}`);
+  });
+
+  it('a published address isn’t enough: a relay that paused the car is quoted', async () => {
+    await connected().then(({ unmount }) => unmount());
+    world.links.get(7)!.over = { state: 'waiting-address' };
+    during(async (to, go) => (to === 'relay PUT' ? down() : go()));
+    open();
+    await connect();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Nothing is sent.');
+    expect(alert).toHaveTextContent('The car’s public record names nodes.acme.com.');
+  });
+
+  it('R4: a move whose link landed; then the old address is named, and goes', async () => {
+    await connected().then(({ unmount }) => unmount());
+    during(async (to, go) => {
+      const answered = await go();
+      if (to === 'relay PUT') throw new TypeError('lost');
+      return answered;
+    });
+    open('?node=other&code=other-code-123');
+    await connect();
+    const alert = await screen.findByRole('alert');
+    expect(world.links.get(7)!.nodeId).toBe('other');
+    expect(alert).toHaveTextContent('Nothing is sent.');
+    expect(alert).toHaveTextContent('The car’s public record names nodes.acme.com.');
+    vi.stubGlobal('fetch', world.fetchImpl);
+    fireEvent.click(button('Connected nodes'));
+    fireEvent.click(await screen.findByRole('button', { name: /Remove what’s left/ }));
+    expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
+    expect(world.addressOf(car())).toBeNull();
+    expect(world.grants()).toBe(0);
+  });
+
+  it('a relay that can’t be asked: “couldn’t check”, never “nothing is sent”', async () => {
+    open();
+    await choose();
+    world.fail('relay GET');
+    fireEvent.click(button('Start sending'));
+    await screen.findByText(/We couldn’t check whether the car sends its data./);
+    expect(document.body).not.toHaveTextContent('Nothing is sent');
+    expect(document.body).not.toHaveTextContent('names no node');
+  });
+
+  it('published, and the relay can’t be asked again: the last step isn’t confirmed', async () => {
+    during(async (to, go) => {
+      const answered = await go();
+      if (to === 'directory POST' && world.links.size) world.fail('relay GET');
+      return answered;
+    });
+    open();
+    await connect();
+    expect(await screen.findByText('The last step isn’t confirmed')).toBeInTheDocument();
+    expect(
+      screen.getByText(/We couldn’t check whether the car sends its data/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('The car’s public record names nodes.acme.com.'),
+    ).toBeInTheDocument();
+  });
+
+  it('connected, with the relay yet to see the address: it says soon, not now', async () => {
+    during(async (to, go) => {
+      const answered = await go();
+      if (to === 'relay PUT') world.links.get(7)!.over = { state: 'waiting-address' };
+      return answered;
+    });
+    open();
+    await connect();
+    expect(
+      await screen.findByText(/is connected to nodes.acme.com. DIMO starts sending/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('two tabs', () => {
+  const tab = (search: string) => {
+    window.history.replaceState(null, '', `/connect-node${search}`);
+    takeConnectLink();
+    const { container, unmount } = render(<ConnectNode />);
+    return { container, unmount, in: within(container) };
+  };
+  const start = async (view: ReturnType<typeof tab>) => {
+    fireEvent.click(await view.in.findByRole('radio', { name: /Ford/ }));
+    fireEvent.click(view.in.getByRole('button', { name: 'Start sending' }));
+  };
+  const named = () => [...world.logs.keys()].filter((did) => world.addressOf(did));
+
+  it('R5: both connect the same car: one DID, one address, and Stop leaves none', async () => {
+    const [one, two] = [tab(LINK), tab(LINK)];
+    await start(one);
+    await start(two);
+    await one.in.findByRole('heading', { name: 'Connected' });
+    await two.in.findByRole('heading', { name: 'Connected' });
+    expect(world.logs.size).toBe(1);
+    expect(named()).toHaveLength(1);
+    one.unmount();
+    two.unmount();
+    open('');
+    fireEvent.click(await screen.findByRole('button', { name: /Stop sending the data/ }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Stop sending',
+      }),
+    );
+    await screen.findByText('Sending stopped');
+    expect(named()).toEqual([]);
+    expect(world.grants()).toBe(0);
+  });
+
+  it.each([
+    ['before its last step', (step: string) => step === 'directory POST'],
+    ['before the relay’s link', (step: string) => step === 'relay PUT'],
+  ])('R6: stopped in one tab while the other is %s', async (_, isHeld) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    const answers = world.fetchImpl;
+    vi.stubGlobal('fetch', (async (input, init) => {
+      const url = String(input);
+      const step = `${url.startsWith(RELAY) ? 'relay' : url.startsWith('https://did.example') ? 'directory' : ''} ${init?.method}`;
+      if (!held && world.grants() === 1 && isHeld(step)) {
+        held = true;
+        await gate;
+      }
+      return answers(input, init);
+    }) as typeof fetch);
+    const one = tab(LINK);
+    await start(one);
+    await waitFor(() => expect(held).toBe(true));
+    const two = tab('');
+    fireEvent.click(await two.in.findByRole('button', { name: /Remove what’s left/ }));
+    // No link at the relay any more, and the rest waits for the other tab.
+    await waitFor(() => expect(world.links.size).toBe(0));
+    if (isHeld('directory POST')) {
+      expect(await two.in.findByText('Removing what’s left…')).toBeInTheDocument();
+    }
+    release();
+    expect(await one.in.findByText(/stopped in the meantime/)).toBeInTheDocument();
+    expect(named()).toEqual([]);
+    expect(await two.in.findByText(/gets no new data/)).toBeInTheDocument();
+    expect(world.links.size).toBe(0);
+    expect(world.grants()).toBe(0);
+  });
+
+  it('stopped on another device while the address went out: it’s taken back', async () => {
+    const answers = world.fetchImpl;
+    vi.stubGlobal('fetch', (async (input, init) => {
+      const answered = await answers(input, init);
+      if (init?.method === 'POST' && world.links.size) world.links.clear();
+      return answered;
+    }) as typeof fetch);
+    open();
+    await connect();
+    expect(await screen.findByText(/stopped in the meantime/)).toBeInTheDocument();
+    expect(named()).toEqual([]);
+  });
+
+  it('a browser without Web Locks connects nothing, and still stops', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const locks = Object.getOwnPropertyDescriptor(navigator, 'locks')!;
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+    try {
+      world.writes.length = 0;
+      const view = open('?node=other&code=other-code-123');
+      await connect();
+      expect(await screen.findByText(/browser is too old/)).toBeInTheDocument();
+      expect(world.writes).toEqual([]);
+      view.unmount();
+      open('');
+      fireEvent.click(await screen.findByRole('button', { name: /Stop sending/ }));
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', {
+          name: 'Stop sending',
+        }),
+      );
+      await screen.findByText('Sending stopped');
+      expect(named()).toEqual([]);
+    } finally {
+      Object.defineProperty(navigator, 'locks', locks);
+    }
+  });
+});
+
+describe('one car, one DID, in another browser too', () => {
+  it('one begun and never linked is taken up, not made again', async () => {
+    world.hang('relay PUT');
+    const view = open();
+    await connect();
+    await waitFor(() => expect(world.grants()).toBe(1));
+    view.unmount();
+    releaseLocks();
+    world.mend();
+    localStorage.clear();
+    await connected();
+    expect(world.logs.size).toBe(1);
+  });
+
+  it('nor is one a node once had data under, though its record names none now', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const old = car();
+    open('');
+    world.fail('org host DELETE network.dimo.delegation');
+    fireEvent.click(await screen.findByRole('button', { name: /Stop sending the data/ }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Stop sending',
+      }),
+    );
+    await screen.findByRole('alert');
+    cleanup();
+    world.mend();
+    expect([world.addressOf(old), world.grants()]).toEqual([null, 1]);
+    localStorage.clear();
+    await connected();
+    expect(world.links.get(7)!.vehicleDid).not.toBe(old);
+  });
+
+  it('one that names a node, with no link, is never taken: it’s shown, and can be removed', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const old = car();
+    world.links.clear();
+    localStorage.clear();
+    await connected().then(({ unmount }) => unmount());
+    expect(world.logs.size).toBe(2);
+    expect(world.links.get(7)!.vehicleDid).not.toBe(old);
+    open('');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Remove what’s left for did:/ }),
+    );
+    await waitFor(() => expect(world.addressOf(old)).toBeNull());
+    await screen.findByText('Sending stopped');
+    expect(world.addressOf(world.links.get(7)!.vehicleDid)).toBe(`https://${HOST}`);
+  });
+});
+
+describe('the relay wants a session of the last hour that names the DID', () => {
+  it('signs in for it once the person confirmed, with their DID as the nonce', async () => {
+    open();
+    await choose();
+    expect(world.sessions.made).toBe(0);
+    fireEvent.click(button('Start sending'));
+    await screen.findByRole('heading', { name: 'Connected' });
+    expect(world.sessions.asked).toEqual([
+      {
+        clientId: 'node-relay',
+        redirectUri: window.location.origin,
+        smartContractAddress: mockAuth.user.smartContractAddress,
+        nonce: PERSON,
+      },
+    ]);
+    // Used again for the next car, kept nowhere but in the page.
+    fireEvent.click(button('Connect another car'));
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /Ford/ })).toBeDisabled(),
+    );
+    await connect('2024 Kia EV6');
+    await screen.findByRole('heading', { name: 'Connected' });
+    expect(world.sessions.made).toBe(1);
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(
+      'naming',
+    );
+  });
+
+  it('one the relay finds too old is renewed on the spot: the person sees nothing of it', async () => {
+    world.sessions.good = 2;
+    await connected();
+    expect(world.sessions.made).toBe(2);
+    expect(world.logs.size).toBe(1);
+  });
+
+  it('refused again, it says so, and signing in again comes back to the same car', async () => {
+    world.sessions.good = 99;
+    const view = open();
+    await connect('2024 Kia EV6');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/wants a sign-in from the last hour/);
+    expect(alert).toHaveTextContent('Nothing is sent.');
+    expect(world.sessions.made).toBe(2);
+    expect(world.addressOf(car())).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Sign in again' }));
+    expect(mockAuth.switchAccount).toHaveBeenCalled();
+    // The sign-in screens take the page's place; then it's back.
+    view.unmount();
+    world.writes.length = 0;
+    world.sessions.good = 3;
+    render(<ConnectNode />);
+    expect(await screen.findByText(/You’re signed in again/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Kia/ })).toBeChecked();
+    expect(screen.getByRole('heading', { name: HOST })).toBeInTheDocument();
+    expect(screen.getByText(text(PUBLIC))).toBeInTheDocument();
+    // The consent is theirs to give again: nothing went on by itself.
+    expect(world.writes).toEqual([]);
+    expect(world.sessions.made).toBe(2);
+    fireEvent.click(button('Start sending'));
+    await screen.findByRole('heading', { name: 'Connected' });
+    expect(world.links.get(8)).toBeDefined();
+    expect(world.logs.size).toBe(1);
+  });
+
+  it('sent to sign in by the wallet session: the car and Finish are kept too', async () => {
+    await connected().then(({ unmount }) => unmount());
+    world.logs.set(car(), world.logs.get(car())!.slice(0, 1));
+    const view = open('');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Finish 2021 Ford Bronco' }),
+    );
+    mockAuth.validateSession.mockResolvedValueOnce(null);
+    fireEvent.click(button('Start sending'));
+    await waitFor(() => expect(mockUi.setBusy).toHaveBeenLastCalledWith(false));
+    view.unmount();
+    render(<ConnectNode />);
+    expect(await screen.findByText(/You’re signed in again/)).toBeInTheDocument();
+    fireEvent.click(button('Start sending'));
+    await screen.findByRole('heading', { name: 'Connected' });
+    expect(world.addressOf(car())).toBe(`https://${HOST}`);
+  });
+
+  it('somebody else who signs in finds nothing chosen', async () => {
+    const view = open();
+    await choose();
+    view.unmount();
+    const { subOrganizationId } = mockAuth.user;
+    mockAuth.user.subOrganizationId = 'sub-other';
+    try {
+      render(<ConnectNode />);
+      expect(await screen.findByRole('radio', { name: /Ford/ })).not.toBeChecked();
+    } finally {
+      mockAuth.user.subOrganizationId = subOrganizationId;
+    }
+  });
+
+  it('makes nothing when that sign-in fails', async () => {
+    vi.mocked(signInStepsWithSigner).mockRejectedValue(new Error('dex down'));
+    open();
+    await connect();
+    await screen.findByRole('alert');
+    expect(world.writes).toEqual([]);
+  });
+
+  it('Finish and Stop ask for none', async () => {
+    await connected().then(({ unmount }) => unmount());
+    world.logs.set(car(), world.logs.get(car())!.slice(0, 1));
+    forgetNaming();
+    open('');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Finish 2021 Ford Bronco' }),
+    );
+    fireEvent.click(button('Start sending'));
+    await screen.findByRole('heading', { name: 'Connected' });
+    expect(world.sessions.made).toBe(1);
   });
 });

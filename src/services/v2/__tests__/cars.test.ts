@@ -432,6 +432,17 @@ describe('exchange identity', () => {
   });
 });
 
+describe('a half-configured environment', () => {
+  it('says why through carsContext, not with v2Config’s plain error', async () => {
+    vi.mocked(ensureV2Session).mockResolvedValue({
+      kind: 'unavailable',
+      reason: 'config_missing',
+    });
+    await expect(exchangeIdentity(USER)).rejects.toBeInstanceOf(CarsUnavailableError);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+});
+
 describe('identityFor', () => {
   it('signs in for each audience and scope once, and never mixes them', async () => {
     const relay = 'https://node-relay.example';

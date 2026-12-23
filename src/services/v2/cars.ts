@@ -215,6 +215,12 @@ export const carsContext = async (user: V2User): Promise<CarsContext> => {
   return ctx;
 };
 
+const sessionsOf = (ctx: CarsContext, audience: string): OrgHostSessions => {
+  const sessions = audienceSessions.get(ctx);
+  if (!sessions) throw new CarsUnavailableError('config_missing');
+  return sessions(audience);
+};
+
 /**
  * The person's identity session for `audience` with one scope, signed in by the
  * wallet with the v2 session's DPoP key. Reused as org host sessions are;
@@ -226,9 +232,7 @@ export const identityFor = async (
   scope: Scope,
   opts?: { fresh?: boolean },
 ): Promise<Session> => {
-  const sessions = audienceSessions.get(await carsContext(user));
-  if (!sessions) throw new CarsUnavailableError('config_missing');
-  return sessions(audience)(scope, opts);
+  return sessionsOf(await carsContext(user), audience)(scope, opts);
 };
 
 /**
@@ -243,8 +247,9 @@ export const exchangeIdentity = async (
   user: V2User,
   opts?: { fresh?: boolean },
 ): Promise<Session> => {
-  if (!v2CarsAllowed()) throw new CarsUnavailableError('not_allowed');
-  return identityFor(user, `${normalizeUrl(v2Config().dauthUrl)}/exchange`, 'read', opts);
+  // First: it says why the cars can't be reached, where v2Config only throws.
+  const ctx = await carsContext(user);
+  return sessionsOf(ctx, `${normalizeUrl(v2Config().dauthUrl)}/exchange`)('read', opts);
 };
 
 /**

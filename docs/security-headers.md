@@ -28,6 +28,8 @@ key lives in `localStorage`.
 - **`Cross-Origin-Opener-Policy: same-origin`.** A page that opened it in a popup keeps no handle on it.
 - **`Cache-Control: no-store`.**
 
+Error reports (`reportScrub.ts`, for the whole login) carry no DID, no token id, and nothing of the relay's, the org host's or the directory's addresses but their origin. Session replay isn't loaded; it would need the same before it is.
+
 The page reads `node` and `code` from its address and nothing else: no `clientId`, no redirect address, no message from another window. An app's request can't name its screen (`entryState=CONNECT_NODE` is dropped anywhere but at that path). It never goes to another site.
 
 ## Changing it

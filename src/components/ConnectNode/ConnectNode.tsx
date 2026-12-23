@@ -14,6 +14,7 @@ import { VehicleSkeleton } from '../Vehicles/VehicleList';
 import { useStepFocus } from '../Vehicles/v2/useStepFocus';
 import { ConnectCar } from './ConnectCar';
 import { ConnectedNodes } from './ConnectedNodes';
+import { clearDraft, readDraft, updateDraft } from './draft';
 import { LoadProblem } from './LoadProblem';
 import { reportNodeFailure } from './reportNodeFailure';
 import { useNodeVehicles } from './useNodeVehicles';
@@ -55,10 +56,18 @@ export const ConnectNode = () => {
   const vehicles = useNodeVehicles();
   const { link, node, load } = useLinkedNode();
   const [view, setView] = useState<'link' | 'nodes'>(link ? 'link' : 'nodes');
-  const [finishing, setFinishing] = useState<ConnectedVehicle | null>(null);
+  const person = vehicles.user.subOrganizationId;
+  const [finishing, setFinishing] = useState<ConnectedVehicle | null>(
+    () => readDraft(person).finishing ?? null,
+  );
   const root = useStepFocus(finishing ? 'finish' : view, { onMount: false });
 
+  const finish = (vehicle: ConnectedVehicle) => {
+    updateDraft(person, { finishing: vehicle, interrupted: false });
+    setFinishing(vehicle);
+  };
   const openNodes = () => {
+    clearDraft();
     setFinishing(null);
     setView('nodes');
     void vehicles.reload();
@@ -84,7 +93,7 @@ export const ConnectNode = () => {
     content = (
       <ConnectedNodes
         vehicles={vehicles}
-        onFinish={setFinishing}
+        onFinish={finish}
         {...(link && link !== 'invalid' && node !== 'invalid'
           ? { onBack: () => setView('link') }
           : {})}

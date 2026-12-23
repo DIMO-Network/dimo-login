@@ -367,6 +367,8 @@ const zhHant: LocaleResources = {
   'cars.save_error_body': '車輛已新增，但沒有名稱。請再試一次，或返回並維持現狀。',
   'cars.deleted_soft': '已刪除，保留歷史',
   'cars.deleted_hard': '已刪除',
+  'cars.moved': '已移至你的另一個帳號',
+  'cars.incoming': '正在轉移給你',
   'cars.sold': '已售出',
   // Sending a car's data to a node (/connect-node)
   'connect_node.off.title': '尚未開放',
@@ -392,16 +394,38 @@ const zhHant: LocaleResources = {
   'connect_node.load_error': '無法載入你的車輛和節點',
   'connect_node.signed_out': '你的登入已失效',
   'connect_node.sign_in_again': '重新登入',
+  'connect_node.error.sign_in_again':
+    'DIMO 的傳送服務要求在最近一小時內登入過，才能連接車輛。請重新登入；你的選擇會保留。',
+  'connect_node.signed_in_again': '你已重新登入。請再查看一次，然後點按「開始傳送」。',
   'connect_node.error.title': '無法連接此車輛',
-  'connect_node.error.nothing': '未傳送任何資料，也沒有公開任何資訊。',
-  'connect_node.error.unchanged': '此車輛會繼續將資料傳送至原來的節點。',
   'connect_node.error.bad_link': '連結已被更換。請向提供連結的公司索取新連結。',
   'connect_node.error.not_owner': '此車輛現在屬於另一個帳號。',
   'connect_node.error.node_full': '此節點目前無法接收更多車輛。',
   'connect_node.error.account': '你的帳號暫時無法使用此功能。',
   'connect_node.error.unconfirmed.title': '最後一步尚未確認',
-  'connect_node.error.unconfirmed.body':
-    '此車輛可能已在傳送資料，連接也可能已公開。請重試以完成，或在「已連接的節點」中停止。',
+  'connect_node.error.unconfirmed.body': '請重試以完成，或在「已連接的節點」中停止。',
+  'connect_node.done.soon':
+    '{{vehicle}}已連接到{{host}}。DIMO 會在一分鐘內開始傳送。你可以隨時在「已連接的節點」中停止。',
+  'connect_node.now.sending': '此車輛正在傳送資料至{{host}}。',
+  'connect_node.now.not_sending': '未傳送任何資料。',
+  'connect_node.now.public': '此車輛的公開記錄中是{{host}}。',
+  'connect_node.now.not_public': '此車輛的公開記錄中沒有節點。',
+  'connect_node.unchecked.sending':
+    '我們無法檢查此車輛是否在傳送資料。重試之前，請先查看「已連接的節點」。',
+  'connect_node.unchecked.public': '我們無法檢查此車輛的公開記錄。',
+  'connect_node.error.too_often': '短時間內變更次數過多。請等待一分鐘後重試。',
+  'connect_node.error.no_grant': 'DIMO 的傳送服務還看不到你的許可。請幾分鐘後重試。',
+  'connect_node.error.relay_unavailable':
+    'DIMO 的傳送服務目前無法進行檢查。請一分鐘後重試。',
+  'connect_node.error.changed':
+    '開啟此頁面後，此車輛的連接發生了變化。請重新查看後再試。',
+  'connect_node.error.stopped': '在此期間，它已在另一個分頁或另一台裝置上被停止。',
+  'connect_node.error.other_account':
+    '此車輛已透過你的另一個帳號或工具連接。請在那裡停止，或在「已連接的節點」中移除。',
+  'connect_node.error.busy':
+    '另一個分頁正在連接或停止此車輛。請在那裡完成或將其關閉，然後重試。',
+  'connect_node.error.unsupported':
+    '此瀏覽器版本過舊，無法安全地連接車輛。請更新瀏覽器或改用其他瀏覽器。',
   'connected_nodes.title': '已連接的節點',
   'connected_nodes.intro': '查看你的車輛將資料傳送到哪裡，並可在此停止。',
   'connected_nodes.empty': '你沒有傳送資料至節點的車輛。',
@@ -410,13 +434,14 @@ const zhHant: LocaleResources = {
   'connected_nodes.last_sent': '上次傳送：{{date}}',
   'connected_nodes.never_sent': '尚未傳送任何資料',
   'connected_nodes.unfinished': '連接未完成。未傳送任何資料。',
-  'connected_nodes.elsewhere': '此車輛的公開記錄中是另一個節點。',
+  'connected_nodes.elsewhere': '未傳送任何資料。此車輛的公開記錄中是{{host}}。',
   'connected_nodes.owner_changed': '此車輛已有新車主。',
   'connected_nodes.no_grant': 'DIMO 不再擁有你的傳送許可。',
   'connected_nodes.node_gone': '該節點已不存在。',
   'connected_nodes.vehicle_deleted': '此車輛已被刪除。',
   'connected_nodes.still_public': '未傳送任何資料。此車輛的公開記錄中仍有{{host}}。',
-  'connected_nodes.something_left': '未傳送任何資料。連接仍有部分內容未移除。',
+  'connected_nodes.something_left':
+    '未傳送任何資料，此車輛的公開記錄中也沒有節點。你授予 DIMO 的傳送許可可能仍然存在。',
   'connected_nodes.unknown_node': '一個已不存在的節點',
   'connected_nodes.stop': '停止傳送',
   'connected_nodes.stop_label': '停止傳送{{vehicle}}的資料',
@@ -431,11 +456,16 @@ const zhHant: LocaleResources = {
   'connected_nodes.left.title': '已停止傳送，但仍有內容未移除',
   'connected_nodes.left.body': '無法移除{{vehicle}}的以下內容。請重試。',
   'connected_nodes.left.link': 'DIMO 中的連接記錄',
-  'connected_nodes.left.address': '此車輛公開記錄中的節點名稱',
+  'connected_nodes.left.address': '此車輛的公開記錄，其中是{{host}}',
   'connected_nodes.left.grant': '你授予 DIMO 的傳送許可',
   'connected_nodes.failed.title': '無法停止傳送',
   'connected_nodes.failed.body':
     '{{vehicle}}的資料仍在傳送至{{host}}。請檢查網路連線並重試。',
+  'connected_nodes.removing': '正在移除剩餘內容…',
+  'connected_nodes.unchecked.title': '我們無法檢查是否已停止傳送',
+  'connected_nodes.unchecked.body': 'DIMO 的傳送服務沒有回應。請一分鐘後重試。',
+  'connected_nodes.unchecked.records':
+    '我們無法檢查你所有車輛的公開記錄。請稍後再開啟此頁面。',
   // Deleting a car on the org host
   'car_delete.action': '刪除車輛',
   'car_delete.title': '刪除{{vehicle}}',

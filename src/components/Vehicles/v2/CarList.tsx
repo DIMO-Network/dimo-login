@@ -55,6 +55,8 @@ const STATE_LABEL: Partial<Record<CarState, TranslationKey>> = {
   'deleted-soft': 'cars.deleted_soft',
   'deleted-hard': 'cars.deleted_hard',
   'sold': 'cars.sold',
+  'moved': 'cars.moved',
+  'incoming': 'cars.incoming',
 };
 
 /**

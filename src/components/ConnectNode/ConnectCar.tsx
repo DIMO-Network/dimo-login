@@ -4,9 +4,12 @@ import { useAuthContext } from '../../context/AuthContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { Trans, useT, type TranslationKey } from '../../i18n';
 import {
+  type CarNow,
+  checkCar,
   connectCar,
   connectFailure,
   type ConnectFailure,
+  failedPublishing,
 } from '../../services/v2/nodeCars';
 import type { ConnectedVehicle, RelayNode } from '../../services/v2/nodeRelay';
 import {
@@ -24,19 +27,57 @@ import { VehicleTile } from '../Vehicles/VehicleRow';
 import { VehicleSkeleton } from '../Vehicles/VehicleList';
 import { useCarSession } from '../Vehicles/v2/useCarSession';
 import { useStepFocus } from '../Vehicles/v2/useStepFocus';
+import { clearDraft, readDraft, updateDraft } from './draft';
 import { LoadProblem } from './LoadProblem';
 import { reportNodeFailure } from './reportNodeFailure';
 import type { useNodeVehicles } from './useNodeVehicles';
 
-// Why, when there's more to say than that nothing happened.
+// Why it failed, when there's something to say. Where that left the car is
+// CarFacts': it's asked, not guessed.
 const REASON: Partial<Record<ConnectFailure, TranslationKey>> = {
   bad_link: 'connect_node.error.bad_link',
   not_owner: 'connect_node.error.not_owner',
   node_full: 'connect_node.error.node_full',
+  too_often: 'connect_node.error.too_often',
+  no_grant: 'connect_node.error.no_grant',
+  relay_unavailable: 'connect_node.error.relay_unavailable',
   no_account: 'connect_node.error.account',
   signed_out: 'connect_node.signed_out',
+  sign_in_again: 'connect_node.error.sign_in_again',
+  changed: 'connect_node.error.changed',
+  stopped: 'connect_node.error.stopped',
+  other_account: 'connect_node.error.other_account',
+  busy: 'connect_node.error.busy',
+  unsupported: 'connect_node.error.unsupported',
   failed: 'share.load_error.body',
 };
+
+const hostOf = (address: string) => address.replace('https://', '');
+
+/** What the relay and the directory just said of the car, or that they couldn't be asked. */
+const CarFacts = ({ now: { link, address } }: { now: CarNow }) => {
+  const t = useT();
+  return (
+    <>
+      <span>
+        {link === undefined
+          ? t('connect_node.unchecked.sending')
+          : link?.state === 'sending'
+            ? t('connect_node.now.sending', { host: link.hostname })
+            : t('connect_node.now.not_sending')}
+      </span>
+      <span>
+        {address === undefined
+          ? t('connect_node.unchecked.public')
+          : address === null
+            ? t('connect_node.now.not_public')
+            : t('connect_node.now.public', { host: hostOf(address) })}
+      </span>
+    </>
+  );
+};
+
+type Failed = { why: ConnectFailure; publishing: boolean; now: CarNow };
 
 /** One of the person's vehicles, as a radio card laid out as a car row. */
 const VehicleOption = ({
@@ -87,7 +128,8 @@ const VehicleOption = ({
  * its hostname, as DIMO's relay knows it: never a name its owner typed. That it
  * is public stands above the vehicles and the button. Nothing is signed or
  * written until the button is pressed; then the order is nodeCars.ts's, with the
- * public step last. `code` is the connect link's; without one (`only`, from
+ * public step last. After a failure it says what the relay and the directory say
+ * of the car then. `code` is the connect link's; without one (`only`, from
  * Connected nodes) it finishes a vehicle the relay has linked already.
  */
 export const ConnectCar = ({
@@ -95,7 +137,6 @@ export const ConnectCar = ({
   code,
   only,
   vehicles,
-  onConnected,
   onNodes,
 }: {
   node: RelayNode;
@@ -103,8 +144,6 @@ export const ConnectCar = ({
   /** Just this vehicle, which was left half connected. */
   only?: number;
   vehicles: ReturnType<typeof useNodeVehicles>;
-  /** A vehicle was connected here: the lists have changed. */
-  onConnected?: () => void;
   onNodes: () => void;
 }) => {
   const t = useT();
@@ -114,10 +153,18 @@ export const ConnectCar = ({
   const { setBusy } = useUIManager();
   const ready = useCarSession();
   const { user, jwt, data, failed, reload, nameOf } = vehicles;
-  const [chosen, setChosen] = useState<number | null>(only ?? null);
+  const person = user.subOrganizationId;
+  // Back from signing in again, the car is still chosen: only the click is missing.
+  const [{ chosen: kept, interrupted }] = useState(() => readDraft(person));
+  const [chosen, setChosen] = useState<number | null>(only ?? kept ?? null);
+  const signInAgain = () => {
+    updateDraft(person, { interrupted: true });
+    switchAccount();
+  };
   const [connecting, setConnecting] = useState(false);
-  const [failure, setFailure] = useState<ConnectFailure | null>(null);
-  const [done, setDone] = useState<number | null>(null);
+  const [failure, setFailure] = useState<Failed | null>(null);
+  /** The vehicle connected here, and whether the relay sends already. */
+  const [done, setDone] = useState<{ tokenId: number; sending: boolean } | null>(null);
   const running = useRef(false);
   const root = useStepFocus(done === null ? 'choose' : 'done', { onMount: false });
 
@@ -137,11 +184,15 @@ export const ConnectCar = ({
   };
   const listed =
     data?.owned.filter((v) => only === undefined || v.tokenId === only) ?? [];
+  // One that sends here already needs nothing, unless a try at it wasn't confirmed.
   const choice =
-    chosen !== null && listed.some((v) => v.tokenId === chosen) && !sendsHere(chosen)
+    chosen !== null &&
+    listed.some((v) => v.tokenId === chosen) &&
+    (failure !== null || !sendsHere(chosen))
       ? chosen
       : null;
   const leaving = choice === null ? undefined : sendsElsewhere(choice);
+  const reason = failure && REASON[failure.why];
 
   const connect = async () => {
     if (choice === null || running.current || !data) return;
@@ -150,21 +201,39 @@ export const ConnectCar = ({
     setBusy(true);
     setFailure(null);
     try {
-      if (!(await ready())) return;
-      await connectCar({
+      if (!(await ready())) {
+        // On to the sign-in screens, and back here from them.
+        updateDraft(person, { interrupted: true });
+        return;
+      }
+      const link = await connectCar({
         user,
         jwt,
         tokenId: choice,
         node,
         ...(code !== undefined && { code }),
-        connected: data.connected,
+        ...(leaving !== undefined && { leaving }),
       });
-      setDone(choice);
-      onConnected?.();
+      clearDraft();
+      setDone({ tokenId: choice, sending: link.state === 'sending' });
     } catch (error) {
       const why = connectFailure(error);
       if (why !== 'cancelled') reportNodeFailure('connect', error);
-      setFailure(why);
+      // Whatever failed may have landed all the same: both are asked again, and
+      // the page says what they say. Both may say that it's done.
+      const now = await checkCar(user, jwt, choice);
+      const { link, address } = now;
+      if (
+        link?.state === 'sending' &&
+        link.nodeId === node.nodeId &&
+        address === node.address
+      ) {
+        clearDraft();
+        setDone({ tokenId: choice, sending: true });
+      } else {
+        setFailure({ why, publishing: failedPublishing(error), now });
+        void reload();
+      }
     } finally {
       running.current = false;
       setConnecting(false);
@@ -196,7 +265,10 @@ export const ConnectCar = ({
         >
           <DoneHeader title={t('connect_node.done.title')}>
             <span className="wrap-anywhere">
-              {t('connect_node.done.body', { vehicle: nameOf(done), host })}
+              {t(done.sending ? 'connect_node.done.body' : 'connect_node.done.soon', {
+                vehicle: nameOf(done.tokenId),
+                host,
+              })}
             </span>
           </DoneHeader>
         </Screen>
@@ -264,31 +336,34 @@ export const ConnectCar = ({
           </span>
         </Notice>
 
-        {failure === 'unconfirmed' ? (
-          <ErrorBox title={t('connect_node.error.unconfirmed.title')}>
-            {t('connect_node.error.unconfirmed.body')}
+        {interrupted && choice !== null && !failure && !connecting && (
+          <Notice role="status">{t('connect_node.signed_in_again')}</Notice>
+        )}
+        {failure && (
+          <ErrorBox
+            title={t(
+              failure.publishing
+                ? 'connect_node.error.unconfirmed.title'
+                : 'connect_node.error.title',
+            )}
+          >
+            {failure.publishing ? (
+              <span>{t('connect_node.error.unconfirmed.body')}</span>
+            ) : (
+              reason && <span>{t(reason)}</span>
+            )}
+            <CarFacts now={failure.now} />
+            {(failure.why === 'signed_out' || failure.why === 'sign_in_again') && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-2 self-start"
+                onClick={signInAgain}
+              >
+                {t('connect_node.sign_in_again')}
+              </Button>
+            )}
           </ErrorBox>
-        ) : (
-          failure && (
-            <ErrorBox title={t('connect_node.error.title')}>
-              {REASON[failure] && <span>{t(REASON[failure])}</span>}
-              <span>
-                {t(
-                  leaving ? 'connect_node.error.unchanged' : 'connect_node.error.nothing',
-                )}
-              </span>
-              {failure === 'signed_out' && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="mt-2 self-start"
-                  onClick={switchAccount}
-                >
-                  {t('connect_node.sign_in_again')}
-                </Button>
-              )}
-            </ErrorBox>
-          )
         )}
 
         {failed ? (
@@ -315,6 +390,7 @@ export const ConnectCar = ({
                 disabled={connecting || sendsHere(tokenId)}
                 onChoose={() => {
                   setChosen(tokenId);
+                  updateDraft(person, { chosen: tokenId, interrupted: false });
                   setFailure(null);
                 }}
               />

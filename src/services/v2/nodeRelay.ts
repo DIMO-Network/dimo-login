@@ -5,8 +5,10 @@
  * controllers chose a node to that node. Its API takes two credentials: a
  * session of the dex client node-relay, which says whose the NFT is, and an
  * identity token from dauth, which says who controls the car's DID. Connecting
- * takes both; reading and disconnecting take either, and here they use the
- * session, so that nothing is signed until the person asked for something.
+ * takes both, and a session of the last hour whose `nonce` is that same DID, so
+ * that one that leaked can't move a car. Reading and disconnecting take either,
+ * and here they use the session the person signed in with, so that nothing is
+ * signed until they asked for something.
  *
  * What it answers is shown on a page people decide by, so each field is checked
  * before it's used, and none of its texts is shown. Errors here never carry the
@@ -52,6 +54,7 @@ export type ConnectedVehicle = {
 export type RelayErrorCode =
   | 'bad-request'
   | 'unauthorized'
+  | 'sign-in-again'
   | 'not-owner'
   | 'unknown-node'
   | 'not-connected'
@@ -66,6 +69,7 @@ export type RelayErrorCode =
 const CODES: ReadonlySet<string> = new Set<RelayErrorCode>([
   'bad-request',
   'unauthorized',
+  'sign-in-again',
   'not-owner',
   'unknown-node',
   'not-connected',
@@ -197,6 +201,11 @@ const vehicleOf = (value: unknown): ConnectedVehicle => {
   };
 };
 
+const listOf = (list: unknown): ConnectedVehicle[] => {
+  if (!Array.isArray(list)) throw new RelayError('bad-answer');
+  return list.map(vehicleOf);
+};
+
 const session = (jwt: string) => ({ 'X-Dimo-Session': jwt });
 
 /** The cars this wallet connected. */
@@ -204,51 +213,66 @@ export const fetchConnected = async (jwt: string): Promise<ConnectedVehicle[]> =
   const list = await answer(
     send(READ_TIMEOUT_MS)(`${relayUrl()}/v1/vehicles`, { headers: session(jwt) }),
   );
-  if (!Array.isArray(list)) throw new RelayError('bad-answer');
-  return list.map(vehicleOf);
+  return listOf(list);
 };
 
-/** A write with the person's identity token; one the relay refuses (401) is signed in for again, once. */
-const signedWrite = async (
+/** A request with the person's identity token; one the relay refuses (401) is signed in for again, once. */
+const signed = async (
   user: V2User,
-  tokenId: number,
+  scope: 'read' | 'write',
+  path: string,
   init: RequestInit,
 ): Promise<unknown> => {
   const base = relayUrl();
-  const write = async (fresh: boolean) => {
-    const identity = await identityFor(user, base, 'write', { fresh });
+  const ask = async (fresh: boolean) => {
+    const identity = await identityFor(user, base, scope, { fresh });
     return answer(
       authedFetch(
         { fetchImpl: send(WRITE_TIMEOUT_MS) },
         identity,
         'relay',
-      )(`${base}/v1/vehicles/${tokenId}`, init),
+      )(base + path, init),
     );
   };
   try {
-    return await write(false);
+    return await ask(false);
   } catch (error) {
-    if (error instanceof RelayError && error.code === 'unauthorized') return write(true);
+    if (error instanceof RelayError && error.code === 'unauthorized') return ask(true);
     throw error;
   }
 };
 
-/** Links a car to the link's node. Resolves with the address to publish. Safe to repeat. */
-export const putVehicle = async (
+/** The cars this wallet connected, and those of any wallet that this person's DID controls. */
+export const fetchConnectedAsController = async (
   user: V2User,
   jwt: string,
+): Promise<ConnectedVehicle[]> =>
+  listOf(
+    await signed(user, 'read', '/v1/vehicles', { method: 'GET', headers: session(jwt) }),
+  );
+
+/**
+ * Links a car to the link's node. `naming` is a session that names the person's
+ * DID; one the relay finds too old, or without it, is `sign-in-again`. Safe to repeat. Resolves with the link as the
+ * relay now has it, which is its yes: the address it answers is the hostname's,
+ * the one to publish.
+ */
+export const putVehicle = async (
+  user: V2User,
+  naming: string,
   tokenId: number,
   body: { nodeId: string; code: string; vehicleDid: string },
-): Promise<{ address: string }> => {
-  const { address } = fieldsOf(
-    await signedWrite(user, tokenId, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...session(jwt) },
-      body: JSON.stringify(body),
-    }),
-  );
-  if (!isNodeAddress(address)) throw new RelayError('bad-answer');
-  return { address };
+): Promise<ConnectedVehicle> => {
+  const linked = await signed(user, 'write', `/v1/vehicles/${tokenId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...session(naming) },
+    body: JSON.stringify(body),
+  });
+  const vehicle = vehicleOf(linked);
+  if (fieldsOf(linked).address !== `https://${vehicle.hostname}`) {
+    throw new RelayError('bad-answer');
+  }
+  return vehicle;
 };
 
 const goneIsFine = (error: unknown) => {
@@ -271,5 +295,7 @@ export const deleteVehicleAsController = async (
   user: V2User,
   tokenId: number,
 ): Promise<void> => {
-  await signedWrite(user, tokenId, { method: 'DELETE' }).catch(goneIsFine);
+  await signed(user, 'write', `/v1/vehicles/${tokenId}`, { method: 'DELETE' }).catch(
+    goneIsFine,
+  );
 };

@@ -26,6 +26,7 @@ export const generateChallenge = async ({
   domain,
   scope,
   address,
+  nonce,
 }: GenerateChallengeParams): Promise<GenerateChallengeResult> => {
   try {
     const queryParams = new URLSearchParams({
@@ -34,6 +35,7 @@ export const generateChallenge = async ({
       scope: scope,
       response_type: 'code',
       address: address,
+      ...(nonce !== undefined && { nonce }),
     });
 
     const response = await fetchWithTimeout(`${DIMO_AUTH_BASE_URL}/auth/web3/generate_challenge`, {

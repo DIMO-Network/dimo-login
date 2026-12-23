@@ -394,6 +394,8 @@ const ja: LocaleResources = {
     '車両は名前なしで追加されました。もう一度お試しいただくか、戻ってそのままにしてください。',
   'cars.deleted_soft': '削除済み（履歴は保持）',
   'cars.deleted_hard': '削除済み',
+  'cars.moved': 'あなたの別のアカウントに移動済み',
+  'cars.incoming': '受け取り待ち',
   'cars.sold': '売却済み',
   // Sending a car's data to a node (/connect-node)
   'connect_node.off.title': 'まだご利用いただけません',
@@ -422,10 +424,11 @@ const ja: LocaleResources = {
   'connect_node.load_error': '車両とノードを読み込めませんでした',
   'connect_node.signed_out': 'サインインの有効期限が切れました',
   'connect_node.sign_in_again': 'もう一度サインイン',
+  'connect_node.error.sign_in_again':
+    'DIMOの送信サービスで車両を接続するには、1時間以内のサインインが必要です。もう一度サインインしてください。選択内容は保持されます。',
+  'connect_node.signed_in_again':
+    'もう一度サインインしました。内容をもう一度確認してから、「送信を開始」を押してください。',
   'connect_node.error.title': '車両を接続できませんでした',
-  'connect_node.error.nothing': '何も送信されておらず、何も公開されていません。',
-  'connect_node.error.unchanged':
-    '車両のデータは、これまでと同じ送信先に送信され続けます。',
   'connect_node.error.bad_link':
     'リンクが変更されました。リンクを受け取った会社に、新しいリンクを依頼してください。',
   'connect_node.error.not_owner': 'この車両は現在、別のアカウントのものです。',
@@ -433,7 +436,31 @@ const ja: LocaleResources = {
   'connect_node.error.account': 'お使いのアカウントでは、まだご利用いただけません。',
   'connect_node.error.unconfirmed.title': '最後の手順を確認できていません',
   'connect_node.error.unconfirmed.body':
-    'すでに送信が始まり、接続が公開されている可能性があります。再試行して完了するか、「接続済みノード」で停止してください。',
+    '再試行して完了するか、「接続済みノード」で停止してください。',
+  'connect_node.done.soon':
+    '{{vehicle}}を{{host}}に接続しました。DIMOは1分以内に送信を開始します。「接続済みノード」でいつでも停止できます。',
+  'connect_node.now.sending': 'この車両のデータは{{host}}に送信されています。',
+  'connect_node.now.not_sending': '何も送信されていません。',
+  'connect_node.now.public': '車両の公開記録には{{host}}が記載されています。',
+  'connect_node.now.not_public': '車両の公開記録にはノードが記載されていません。',
+  'connect_node.unchecked.sending':
+    '車両のデータが送信されているかどうかを確認できませんでした。もう一度試す前に、「接続済みノード」を確認してください。',
+  'connect_node.unchecked.public': '車両の公開記録を確認できませんでした。',
+  'connect_node.error.too_often':
+    '短時間に変更が多すぎました。1分ほど待ってから、もう一度お試しください。',
+  'connect_node.error.no_grant':
+    'DIMOの送信サービスが、あなたの権限をまだ確認できません。数分後にもう一度お試しください。',
+  'connect_node.error.relay_unavailable':
+    'DIMOの送信サービスは現在確認を行えません。1分ほど待ってから、もう一度お試しください。',
+  'connect_node.error.changed':
+    'このページを開いた後に、車両の接続が変わりました。内容をもう一度確認してから、お試しください。',
+  'connect_node.error.stopped': 'その間に、別のタブまたは別のデバイスで停止されました。',
+  'connect_node.error.other_account':
+    'この車両は、あなたの別のアカウントまたはツールからすでに接続されています。そちらで停止するか、「接続済みノード」で削除してください。',
+  'connect_node.error.busy':
+    '別のタブでこの車両の接続または停止を行っています。そちらを完了するか閉じてから、もう一度お試しください。',
+  'connect_node.error.unsupported':
+    'このブラウザは古いため、車両を安全に接続できません。更新するか、別のブラウザをお使いください。',
   'connected_nodes.title': '接続済みノード',
   'connected_nodes.intro': '車両のデータの送信先を確認し、送信を停止できます。',
   'connected_nodes.empty': 'ノードにデータを送信している車両はありません。',
@@ -442,7 +469,8 @@ const ja: LocaleResources = {
   'connected_nodes.last_sent': '最終送信：{{date}}',
   'connected_nodes.never_sent': 'まだ何も送信されていません',
   'connected_nodes.unfinished': '接続が完了していません。何も送信されていません。',
-  'connected_nodes.elsewhere': '車両の公開記録には別のノードが記載されています。',
+  'connected_nodes.elsewhere':
+    '何も送信されていません。車両の公開記録には、代わりに{{host}}が記載されています。',
   'connected_nodes.owner_changed': '車両の所有者が変わりました。',
   'connected_nodes.no_grant': 'DIMOには、送信するための権限がなくなりました。',
   'connected_nodes.node_gone': 'このノードはなくなりました。',
@@ -450,7 +478,7 @@ const ja: LocaleResources = {
   'connected_nodes.still_public':
     '何も送信されていません。車両の公開記録には、まだ{{host}}が記載されています。',
   'connected_nodes.something_left':
-    '何も送信されていません。接続の一部がまだ残っています。',
+    '何も送信されておらず、車両の公開記録にはノードが記載されていません。DIMOに与えた送信の権限は、まだ残っている可能性があります。',
   'connected_nodes.unknown_node': 'なくなったノード',
   'connected_nodes.stop': '送信を停止',
   'connected_nodes.stop_label': '{{vehicle}}のデータ送信を停止',
@@ -466,11 +494,17 @@ const ja: LocaleResources = {
   'connected_nodes.left.body':
     '{{vehicle}}の次の項目を削除できませんでした。もう一度お試しください。',
   'connected_nodes.left.link': 'DIMOにある接続の記録',
-  'connected_nodes.left.address': '車両の公開記録にあるノード名',
+  'connected_nodes.left.address': '{{host}}が記載されている車両の公開記録',
   'connected_nodes.left.grant': 'DIMOに与えた送信の権限',
   'connected_nodes.failed.title': '送信を停止できませんでした',
   'connected_nodes.failed.body':
     '{{vehicle}}のデータはまだ{{host}}に送信されています。接続を確認して、もう一度お試しください。',
+  'connected_nodes.removing': '残りを削除しています…',
+  'connected_nodes.unchecked.title': '送信が停止したかどうかを確認できませんでした',
+  'connected_nodes.unchecked.body':
+    'DIMOの送信サービスから応答がありませんでした。1分ほど待ってから、もう一度お試しください。',
+  'connected_nodes.unchecked.records':
+    '一部の車両の公開記録を確認できませんでした。後でこのページをもう一度開いてください。',
   // Deleting a car on the org host
   'car_delete.action': '車両を削除',
   'car_delete.title': '{{vehicle}}を削除',
