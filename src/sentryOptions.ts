@@ -9,8 +9,11 @@ export const sentryOptions: BrowserOptions = {
     // An app's loginHint is an email. Every URL Sentry records (the page's on
     // an event, a navigation breadcrumb's from and to, a request's) carries
     // `loginHint=[Filtered]` instead, including the first page's URL and the
-    // breadcrumb of the login taking it out of the address bar.
-    urlQueryParams: { deny: ['loginHint'] },
+    // breadcrumb of the login taking it out of the address bar. `code` is a
+    // node's connect code, which the connect page sends to the relay as a query
+    // parameter (its own address never holds it by then, see takeConnectLink),
+    // and an OAuth return's code.
+    urlQueryParams: { deny: ['loginHint', 'code'] },
   },
   // Set tracesSampleRate to 1.0 to capture 100%
   // of transactions for tracing.

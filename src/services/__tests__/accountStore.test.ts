@@ -356,6 +356,12 @@ describe('apps signed in on this browser', () => {
     expect(listAppsSignedInAs('alice@x.co').sort()).toEqual([CLIENT, OTHER].sort());
   });
 
+  it('leaves out DIMO’s own connect page, which is no app', () => {
+    signInApp(CLIENT, A);
+    signInApp('node-relay' as never, A);
+    expect(listAppsSignedInAs('alice@x.co')).toEqual([CLIENT]);
+  });
+
   it('skips a stored user it can’t read', () => {
     localStorage.setItem(`user_data_${OTHER}`, '{not json');
     signInApp(CLIENT, A);

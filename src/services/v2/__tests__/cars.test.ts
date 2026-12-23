@@ -90,6 +90,7 @@ import {
   CarsUnavailableError,
   exchangeIdentity,
   finishCar,
+  identityFor,
   loadCars,
   revoke,
   ShareCarsError,
@@ -428,6 +429,24 @@ describe('exchange identity', () => {
     delete process.env.REACT_APP_ORG_HOST_URL;
     await expect(exchangeIdentity(USER)).rejects.toMatchObject({ reason: 'not_allowed' });
     expect(signIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('identityFor', () => {
+  it('signs in for each audience and scope once, and never mixes them', async () => {
+    const relay = 'https://node-relay.example';
+    vi.mocked(signIn).mockImplementation(async () => orgHostSession());
+    const write = await identityFor(USER, relay, 'write');
+    expect(await identityFor(USER, relay, 'write')).toBe(write);
+    expect(await identityFor(USER, relay, 'read')).not.toBe(write);
+    expect(await exchangeIdentity(USER)).not.toBe(write);
+    expect(
+      vi.mocked(signIn).mock.calls.map(([, { audience, scope }]) => [audience, scope]),
+    ).toEqual([
+      [[relay], ['write']],
+      [[relay], ['read']],
+      [['https://dauth.dev.dimo.zone/exchange'], ['read']],
+    ]);
   });
 });
 

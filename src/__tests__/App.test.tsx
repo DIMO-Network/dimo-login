@@ -295,6 +295,21 @@ it('checks the session against what the app asked for, until AuthContext says it
   expect(lastCall.loginHint).toBeUndefined();
 });
 
+describe('/connect-node while it’s off', () => {
+  afterEach(() => window.history.pushState({}, '', '/'));
+
+  it('says it isn’t available yet: nobody signs in, whatever the link says', async () => {
+    window.history.pushState({}, '', '/connect-node');
+    mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { name: 'Not available yet' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sign in|continue/i })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Sign in/ })).toBeNull();
+  });
+});
+
 describe('embedded', () => {
   beforeEach(() => {
     mockApp.embedded = true;
@@ -311,7 +326,7 @@ describe('embedded', () => {
   // A transaction or a signature from a link needs the app's page as its
   // referrer (linkRequester), which a window opened from here doesn't have:
   // the app opens those in a popup or by redirect itself.
-  it.each(['ADVANCED_TRANSACTION', 'SIGN_MESSAGE'])(
+  it.each(['ADVANCED_TRANSACTION', 'SIGN_MESSAGE', 'CONNECT_NODE'])(
     'asks the app to open %s in a window of its own, with no link',
     (entryState) => {
       mockApp.entryState = entryState;

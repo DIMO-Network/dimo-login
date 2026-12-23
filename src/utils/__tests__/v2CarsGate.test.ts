@@ -1,6 +1,7 @@
 import {
   appDidSignIn,
   appDidsAllowed,
+  connectNodeAllowed,
   v2CarsAllowed,
   v2ShareRequest,
 } from '../v2CarsGate';
@@ -46,6 +47,23 @@ describe('v2CarsAllowed', () => {
     delete process.env.REACT_APP_DAUTH_URL;
     delete process.env.REACT_APP_DID_DIRECTORY_URL;
     expect(v2CarsAllowed()).toBe(true);
+  });
+});
+
+describe('connectNodeAllowed', () => {
+  const RELAY = 'https://node-relay.example';
+  it('needs the relay and everything cars need: cars alone don’t turn it on', () => {
+    expect(connectNodeAllowed()).toBe(false);
+    process.env.REACT_APP_NODE_RELAY_URL = ' ';
+    expect(connectNodeAllowed()).toBe(false);
+    process.env.REACT_APP_NODE_RELAY_URL = RELAY;
+    expect(connectNodeAllowed()).toBe(true);
+  });
+
+  it.each(Object.keys(ON))('is off without %s', (name) => {
+    process.env.REACT_APP_NODE_RELAY_URL = RELAY;
+    delete process.env[name];
+    expect(connectNodeAllowed()).toBe(false);
   });
 });
 

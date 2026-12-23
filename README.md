@@ -53,6 +53,9 @@ REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 # v2 car details (names); either unset skips them.
 REACT_APP_DIN_URL=https://din-attest.const1.dimo.xyz
 REACT_APP_DQ_URL=https://dq.const1.dimo.xyz
+# DIMO's relay, for sending a car's data to a node at /connect-node. Unset, the page says it
+# isn't available yet. It also needs the dauth, directory and org host URLs above.
+REACT_APP_NODE_RELAY_URL=https://node-relay.dev.dimo.zone
 # Optional: canopy-oracle, which imports the connected insurer's documents into the
 # user's glovebox. Unset, the insurance import on the document consent screen is hidden.
 REACT_APP_CANOPY_ORACLE_URL=

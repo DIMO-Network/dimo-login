@@ -107,6 +107,7 @@ describe('ownWindowUrl', () => {
     // and a window opened from here has none (linkRequester).
     'ADVANCED_TRANSACTION',
     'SIGN_MESSAGE',
+    'CONNECT_NODE',
   ])('is null for %s, which answers only the page that opened it', (state) => {
     rememberEmbedParams({ clientId: CLIENT_ID, redirectUri: REDIRECT_URI });
     expect(ownWindowUrl(state)).toBeNull();

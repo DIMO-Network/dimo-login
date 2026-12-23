@@ -13,6 +13,7 @@ import { setEmailRequest, setForceEmail } from '../stores/AuthStateStore';
 import { normalizeEmailRequest } from '../utils/emailRequest';
 import { normalizeLoginHint, normalizeLoginPrompt } from '../utils/loginPrompt';
 import { parseBooleanParam } from '../utils/parseBooleanParam';
+import { onConnectNodePage } from '../utils/connectNodePage';
 import { normalizeLanguage } from '../i18n/language';
 import { parseExpirationDate, getDefaultExpirationDate } from '../utils/dateUtils';
 import { DOCUMENT_EVENT_TYPES } from '../enums/documentEventTypes';
@@ -86,6 +87,9 @@ export const useParamsHandler = (DEFAULT_CONTEXT: AllParams) => {
       if (typeof value !== 'string' || !(value in UiStates)) return;
       // Dropped like any unknown state: a screen only a sign-in leads to.
       if (SIGN_IN_ONLY_STATES.has(value as UiStates)) return;
+      // DIMO's own page, by its path (where nothing an app sends is read): no
+      // app's request can open it.
+      if (value === UiStates.CONNECT_NODE && !onConnectNodePage()) return;
       setUiState(value as UiStates);
       setEntryState(value as UiStates);
       setDevCredentialsState((prev) => ({

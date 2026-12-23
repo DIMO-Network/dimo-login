@@ -370,6 +370,8 @@ const ja: LocaleResources = {
   'cars.abilities': '読み取れる情報',
   'cars.ability.location_precise': '正確な位置',
   'cars.ability.events': '車両イベント',
+  'cars.ability.summary': '履歴の概要',
+  'cars.ability.relay': 'ノードへのデータ送信',
   'cars.unfinished': '未完了',
   'cars.finish': '完了する',
   'cars.finish_label': '{{vehicle}}を完了する',
@@ -393,6 +395,82 @@ const ja: LocaleResources = {
   'cars.deleted_soft': '削除済み（履歴は保持）',
   'cars.deleted_hard': '削除済み',
   'cars.sold': '売却済み',
+  // Sending a car's data to a node (/connect-node)
+  'connect_node.off.title': 'まだご利用いただけません',
+  'connect_node.off.body':
+    '車両のデータをノードに送信する機能は、まだここでは利用できません。',
+  'connect_node.consent':
+    '車両のデータを<b>{{host}}</b>に送信します。このノードを運営する会社は、今後、あなたの車両の位置情報、走行、各種の測定値を受け取り、保存できます。あなたが停止するまで、DIMOは送信を続けます。「接続済みノード」でいつでも停止できます。',
+  'connect_node.public':
+    '<b>この情報は公開されます。</b>この車両が{{host}}を使用していることがDIMOのディレクトリに表示され、停止した後も履歴に残ります。',
+  'connect_node.choose': '車両を選択',
+  'connect_node.none': 'このアカウントには車両がありません。',
+  'connect_node.sending_here': 'すでにここにデータを送信しています',
+  'connect_node.sends_to': '{{host}}にデータを送信しています',
+  'connect_node.moves': 'この車両は{{host}}へのデータ送信を停止します。',
+  'connect_node.action': '送信を開始',
+  'connect_node.connecting': '接続しています…',
+  'connect_node.keep_open':
+    'このウィンドウを閉じないでください。1分ほどかかることがあります。',
+  'connect_node.done.title': '接続しました',
+  'connect_node.done.body':
+    '今後、{{vehicle}}のデータは{{host}}に送信されます。「接続済みノード」でいつでも停止できます。',
+  'connect_node.another': '別の車両を接続',
+  'connect_node.link.title': 'このリンクは無効です',
+  'connect_node.link.body':
+    'リンクが新しいものに変更された可能性があります。リンクを受け取った会社に、新しいリンクを依頼してください。',
+  'connect_node.load_error': '車両とノードを読み込めませんでした',
+  'connect_node.signed_out': 'サインインの有効期限が切れました',
+  'connect_node.sign_in_again': 'もう一度サインイン',
+  'connect_node.error.title': '車両を接続できませんでした',
+  'connect_node.error.nothing': '何も送信されておらず、何も公開されていません。',
+  'connect_node.error.unchanged':
+    '車両のデータは、これまでと同じ送信先に送信され続けます。',
+  'connect_node.error.bad_link':
+    'リンクが変更されました。リンクを受け取った会社に、新しいリンクを依頼してください。',
+  'connect_node.error.not_owner': 'この車両は現在、別のアカウントのものです。',
+  'connect_node.error.node_full': 'このノードは現在、これ以上車両を受け入れられません。',
+  'connect_node.error.account': 'お使いのアカウントでは、まだご利用いただけません。',
+  'connect_node.error.unconfirmed.title': '最後の手順を確認できていません',
+  'connect_node.error.unconfirmed.body':
+    'すでに送信が始まり、接続が公開されている可能性があります。再試行して完了するか、「接続済みノード」で停止してください。',
+  'connected_nodes.title': '接続済みノード',
+  'connected_nodes.intro': '車両のデータの送信先を確認し、送信を停止できます。',
+  'connected_nodes.empty': 'ノードにデータを送信している車両はありません。',
+  'connected_nodes.sending': '送信中',
+  'connected_nodes.not_sending': '送信していません',
+  'connected_nodes.last_sent': '最終送信：{{date}}',
+  'connected_nodes.never_sent': 'まだ何も送信されていません',
+  'connected_nodes.unfinished': '接続が完了していません。何も送信されていません。',
+  'connected_nodes.elsewhere': '車両の公開記録には別のノードが記載されています。',
+  'connected_nodes.owner_changed': '車両の所有者が変わりました。',
+  'connected_nodes.no_grant': 'DIMOには、送信するための権限がなくなりました。',
+  'connected_nodes.node_gone': 'このノードはなくなりました。',
+  'connected_nodes.vehicle_deleted': '車両は削除されました。',
+  'connected_nodes.still_public':
+    '何も送信されていません。車両の公開記録には、まだ{{host}}が記載されています。',
+  'connected_nodes.something_left':
+    '何も送信されていません。接続の一部がまだ残っています。',
+  'connected_nodes.unknown_node': 'なくなったノード',
+  'connected_nodes.stop': '送信を停止',
+  'connected_nodes.stop_label': '{{vehicle}}のデータ送信を停止',
+  'connected_nodes.remove': '削除',
+  'connected_nodes.remove_label': '{{vehicle}}の残りを削除',
+  'connected_nodes.confirm.title': '{{vehicle}}のデータ送信を停止しますか？',
+  'connected_nodes.confirm.body':
+    '新しいデータの送信は1分以内に停止します。送信済みのデータは{{host}}に残ります。削除を依頼するか、車両を削除してデータを消去してください。',
+  'connected_nodes.confirm.keep': '送信を続ける',
+  'connected_nodes.stopped.title': '送信を停止しました',
+  'connected_nodes.stopped.body': '{{host}}は{{vehicle}}の新しいデータを受け取りません。',
+  'connected_nodes.left.title': '送信は停止しましたが、一部が残っています',
+  'connected_nodes.left.body':
+    '{{vehicle}}の次の項目を削除できませんでした。もう一度お試しください。',
+  'connected_nodes.left.link': 'DIMOにある接続の記録',
+  'connected_nodes.left.address': '車両の公開記録にあるノード名',
+  'connected_nodes.left.grant': 'DIMOに与えた送信の権限',
+  'connected_nodes.failed.title': '送信を停止できませんでした',
+  'connected_nodes.failed.body':
+    '{{vehicle}}のデータはまだ{{host}}に送信されています。接続を確認して、もう一度お試しください。',
   // Deleting a car on the org host
   'car_delete.action': '車両を削除',
   'car_delete.title': '{{vehicle}}を削除',

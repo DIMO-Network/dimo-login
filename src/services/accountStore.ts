@@ -15,6 +15,7 @@ import {
   getUserFromLocalStorage,
   storeUserInLocalStorage,
 } from './storageService';
+import { NODE_RELAY_CLIENT_ID } from '../utils/connectNodePage';
 import { isValidEmail } from '../utils/emailUtils';
 
 export type RememberedAccount = {
@@ -224,7 +225,8 @@ export const forgetAccount = (email: string): void => {
 
 /**
  * The apps signed in as this account on this browser: each one whose stored
- * user (user_data_<clientId>) has the email, compared ignoring case.
+ * user (user_data_<clientId>) has the email, compared ignoring case. DIMO's own
+ * connect page isn't an app.
  */
 export const listAppsSignedInAs = (email: string): `0x${string}`[] => {
   const target = email.trim().toLowerCase();
@@ -234,7 +236,8 @@ export const listAppsSignedInAs = (email: string): `0x${string}`[] => {
       const user = readJson(key) as Partial<UserObject> | null;
       return sameEmail(user?.email, target);
     })
-    .map((key) => appOf(key, USER_DATA_PREFIX));
+    .map((key) => appOf(key, USER_DATA_PREFIX))
+    .filter((app) => (app as string) !== NODE_RELAY_CLIENT_ID);
 };
 
 /**

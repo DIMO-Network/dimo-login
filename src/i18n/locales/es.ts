@@ -408,6 +408,8 @@ const es: PluralLocaleResources = {
   'cars.abilities': 'Qué puede leer',
   'cars.ability.location_precise': 'Ubicación precisa',
   'cars.ability.events': 'Eventos del vehículo',
+  'cars.ability.summary': 'Resumen de su historial',
+  'cars.ability.relay': 'Envío de sus datos a un nodo',
   'cars.unfinished': 'Sin terminar',
   'cars.finish': 'Terminar',
   'cars.finish_label': 'Terminar {{vehicle}}',
@@ -431,6 +433,84 @@ const es: PluralLocaleResources = {
   'cars.deleted_soft': 'Eliminado, historial conservado',
   'cars.deleted_hard': 'Eliminado',
   'cars.sold': 'Vendido',
+  // Sending a car's data to a node (/connect-node)
+  'connect_node.off.title': 'Aún no está disponible',
+  'connect_node.off.body':
+    'Todavía no puedes enviar los datos de tu vehículo a un nodo desde aquí.',
+  'connect_node.consent':
+    'Envía los datos de tu vehículo a <b>{{host}}</b>. La empresa que lo opera recibirá la ubicación, los viajes y las lecturas de tu vehículo a partir de ahora, y puede conservarlos. DIMO los sigue enviando hasta que lo detengas. Puedes detenerlo cuando quieras en Nodos conectados.',
+  'connect_node.public':
+    '<b>Esto es público.</b> El directorio de DIMO mostrará que este vehículo usa {{host}} y lo conservará en su historial después de que lo detengas.',
+  'connect_node.choose': 'Elige un vehículo',
+  'connect_node.none': 'No hay vehículos en esta cuenta.',
+  'connect_node.sending_here': 'Ya envía sus datos aquí',
+  'connect_node.sends_to': 'Envía sus datos a {{host}}',
+  'connect_node.moves': 'Este vehículo deja de enviar sus datos a {{host}}.',
+  'connect_node.action': 'Empezar a enviar',
+  'connect_node.connecting': 'Conectando…',
+  'connect_node.keep_open': 'Mantén esta ventana abierta. Puede tardar un minuto.',
+  'connect_node.done.title': 'Conectado',
+  'connect_node.done.body':
+    '{{vehicle}} envía sus datos a {{host}} a partir de ahora. Puedes detenerlo cuando quieras en Nodos conectados.',
+  'connect_node.another': 'Conectar otro vehículo',
+  'connect_node.link.title': 'Este enlace no es válido',
+  'connect_node.link.body':
+    'Es posible que se haya reemplazado. Pide uno nuevo a la empresa que te lo dio.',
+  'connect_node.load_error': 'No se pudieron cargar tus vehículos y nodos',
+  'connect_node.signed_out': 'Tu sesión terminó',
+  'connect_node.sign_in_again': 'Volver a iniciar sesión',
+  'connect_node.error.title': 'No se pudo conectar el vehículo',
+  'connect_node.error.nothing': 'No se envía nada y nada es público.',
+  'connect_node.error.unchanged':
+    'El vehículo sigue enviando sus datos a donde lo hacía.',
+  'connect_node.error.bad_link':
+    'El enlace se reemplazó. Pide uno nuevo a la empresa que te lo dio.',
+  'connect_node.error.not_owner': 'Este vehículo ahora pertenece a otra cuenta.',
+  'connect_node.error.node_full':
+    'Este nodo no puede recibir más vehículos en este momento.',
+  'connect_node.error.account': 'Esto todavía no funciona con tu cuenta.',
+  'connect_node.error.unconfirmed.title': 'El último paso no está confirmado',
+  'connect_node.error.unconfirmed.body':
+    'Es posible que el vehículo ya esté enviando datos y que la conexión ya sea pública. Inténtalo de nuevo para terminar, o detenlo en Nodos conectados.',
+  'connected_nodes.title': 'Nodos conectados',
+  'connected_nodes.intro':
+    'A dónde envían sus datos tus vehículos, y dónde puedes detenerlo.',
+  'connected_nodes.empty': 'Ninguno de tus vehículos envía sus datos a un nodo.',
+  'connected_nodes.sending': 'Enviando',
+  'connected_nodes.not_sending': 'Sin enviar',
+  'connected_nodes.last_sent': 'Último envío: {{date}}',
+  'connected_nodes.never_sent': 'Aún no se ha enviado nada',
+  'connected_nodes.unfinished': 'La conexión no se terminó. No se envía nada.',
+  'connected_nodes.elsewhere': 'El registro público del vehículo indica otro nodo.',
+  'connected_nodes.owner_changed': 'El vehículo tiene un nuevo propietario.',
+  'connected_nodes.no_grant': 'DIMO ya no tiene tu permiso para enviar.',
+  'connected_nodes.node_gone': 'El nodo ya no existe.',
+  'connected_nodes.vehicle_deleted': 'El vehículo se eliminó.',
+  'connected_nodes.still_public':
+    'No se envía nada. El registro público del vehículo todavía indica {{host}}.',
+  'connected_nodes.something_left':
+    'No se envía nada. Todavía queda algo de la conexión.',
+  'connected_nodes.unknown_node': 'un nodo que ya no existe',
+  'connected_nodes.stop': 'Dejar de enviar',
+  'connected_nodes.stop_label': 'Dejar de enviar los datos de {{vehicle}}',
+  'connected_nodes.remove': 'Quitar',
+  'connected_nodes.remove_label': 'Quitar lo que queda de {{vehicle}}',
+  'connected_nodes.confirm.title': '¿Dejar de enviar los datos de {{vehicle}}?',
+  'connected_nodes.confirm.body':
+    'Los datos nuevos dejan de enviarse en menos de un minuto. Los datos ya enviados se quedan en {{host}}; pídeles que los eliminen, o elimina el vehículo para borrarlos.',
+  'connected_nodes.confirm.keep': 'Seguir enviando',
+  'connected_nodes.stopped.title': 'Envío detenido',
+  'connected_nodes.stopped.body': '{{host}} no recibe datos nuevos de {{vehicle}}.',
+  'connected_nodes.left.title': 'El envío se detuvo, pero queda algo',
+  'connected_nodes.left.body':
+    'No se pudo quitar lo siguiente de {{vehicle}}. Inténtalo de nuevo.',
+  'connected_nodes.left.link': 'El registro de la conexión en DIMO',
+  'connected_nodes.left.address':
+    'El nombre del nodo en el registro público del vehículo',
+  'connected_nodes.left.grant': 'Tu permiso para que DIMO envíe los datos',
+  'connected_nodes.failed.title': 'No se pudo detener el envío',
+  'connected_nodes.failed.body':
+    'Los datos de {{vehicle}} siguen llegando a {{host}}. Revisa tu conexión e inténtalo de nuevo.',
   // Deleting a car on the org host
   'car_delete.action': 'Eliminar vehículo',
   'car_delete.title': 'Eliminar {{vehicle}}',

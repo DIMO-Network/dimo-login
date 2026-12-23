@@ -19,6 +19,17 @@ key lives in `localStorage`.
 | `frame-src` | `'self' https://app.usecanopy.com` | Canopy Connect's insurer login, which its SDK mounts inline as an iframe. |
 | `frame-ancestors` | not set | Apps may embed login.dimo.org in an iframe (`isEmbed`), and which app is only known at runtime. Instead, an embedded login checks the embedding page's origin (`getEmbedderOrigin`: `location.ancestorOrigins`, else `document.referrer`) against the redirect URI's origin and shows an error otherwise, so another site can't frame it and trick clicks onto Share, Approve or Sign. When the browser doesn't say who embeds it, it refuses. Steps that sign or send a transaction (sharing, minting, advanced transactions, message signing, account sharing, provisioning) don't run embedded at all (`frameGuard`): they offer the same step in a window of its own, so only sign-in runs in a frame. |
 
+## The connect page
+
+`/connect-node` (docs/flows.md) is DIMO's own page, where a person agrees to send a car's data to a company. No app embeds or opens it, so it has headers of its own beside the ones above:
+
+- **A second `Content-Security-Policy`**, the same without Canopy and with `frame-ancestors 'none'`. A browser that gets both policies applies both. `X-Frame-Options: DENY` says it again. `frameGuard` stops the page in a frame where neither reached the browser.
+- **`Referrer-Policy: no-referrer`.** A node's connect link carries a secret code in its query. `takeConnectLink` takes it out of the address before Sentry or anything else starts, and no request made earlier (the scripts themselves) names the address.
+- **`Cross-Origin-Opener-Policy: same-origin`.** A page that opened it in a popup keeps no handle on it.
+- **`Cache-Control: no-store`.**
+
+The page reads `node` and `code` from its address and nothing else: no `clientId`, no redirect address, no message from another window. An app's request can't name its screen (`entryState=CONNECT_NODE` is dropped anywhere but at that path). It never goes to another site.
+
 ## Changing it
 
 - Adding a third-party **script** (analytics, a widget): add its exact origin to

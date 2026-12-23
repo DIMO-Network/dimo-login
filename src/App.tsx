@@ -3,9 +3,11 @@ import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { initializeSession } from './services/sessionService';
 import { loadSignInSteps } from './services/walletLoader';
 import { handlePostAuthUIState } from './utils/authUtils';
+import { onConnectNodePage } from './utils/connectNodePage';
 import { isEmbed } from './utils/isEmbed';
 import { ownWindowUrl, signingInFrame } from './utils/frameGuard';
 import { onIdle } from './utils/onIdle';
+import { connectNodeAllowed } from './utils/v2CarsGate';
 import { useAuthContext } from './context/AuthContext';
 import { useDevCredentials } from './context/DevCredentialsContext';
 import { UiStates } from './enums';
@@ -14,6 +16,7 @@ import { getValidationsForState } from './validations';
 
 import { EmailInput } from './components/Auth/EmailInput';
 import { ErrorScreen } from './components/Shared/ErrorScreen';
+import { NotAvailableYet } from './components/Shared/NotAvailableYet';
 import { OwnWindowNotice } from './components/Shared/OwnWindowNotice';
 import { LoadingScreen } from './components/Shared/LoadingScreen';
 import { AppShell } from './components/Shell/AppShell';
@@ -29,6 +32,7 @@ import {
   CompatibilityCheck,
   ConnectDevice,
   ConnectedApps,
+  ConnectNode,
   ConnectTesla,
   EmailConsent,
   Logout,
@@ -170,6 +174,15 @@ const App = () => {
     );
   }
 
+  // DIMO's own page, off here (v2CarsGate): nothing signed in, nothing asked.
+  if (onConnectNodePage() && !connectNodeAllowed()) {
+    return (
+      <AppShell>
+        <NotAvailableYet />
+      </AppShell>
+    );
+  }
+
   if (error && !isLoading) {
     return (
       <AppShell>
@@ -226,6 +239,7 @@ const App = () => {
     [UiStates.PROVISION_DEVELOPER_LICENSE]: <ProvisionDeveloperLicense />,
     [UiStates.CONNECTED_APPS]: <ConnectedApps />,
     [UiStates.APP_SIGN_IN]: <AppSignIn />,
+    [UiStates.CONNECT_NODE]: <ConnectNode />,
   };
 
   return (

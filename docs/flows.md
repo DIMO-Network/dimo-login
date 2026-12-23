@@ -80,6 +80,17 @@ It needs a signed-in account, as every flow does. Embedded, it is refused before
 
 Not offered: apps signed in on other devices, and ending a sign-in. No server keeps a list of sign-ins, and a token an app holds stays valid until its `exp`.
 
+## Sending a car's data to a node (`/connect-node`)
+
+DIMO's own page, not an app's request. A node's owner hands out `/connect-node?code=…&node=…`; without those two the page is Connected nodes. It signs the person in as the dex client `node-relay`, whose sessions DIMO's relay takes and no app can get, with this origin as its one registered address. Google and Apple aren't offered, since their sign-in comes back to another address, and there's no Cancel, since there's nobody to go back to. No other parameter is read, no window is listened to, and nothing is told to anyone. Where the relay, the org host, dauth or the directory isn't configured (`connectNodeAllowed`), it says "Not available yet" and signs in nobody.
+
+| State | Screen | Signs | Tells the app |
+| --- | --- | --- | --- |
+| `CONNECT_NODE`, with a link | The node by its hostname, as the relay knows it, never by a name its owner chose. What the person agrees to, that it is public, then their vehicles (by NFT) to choose one. A link the relay doesn't know, or whose code was replaced, says so. | Nothing until "Start sending". Then, in this order: accounts v2's sign-in and the person's repository if they have none yet; a DID for the vehicle if it has none; the grant to the relay (`telemetry:write` over that car); the relay's link; and last the node's address in the car's DID document, which is the public step. A page closed before the last leaves nothing sent and nothing public, and the same again finishes it. | Nothing |
+| `CONNECT_NODE`, Connected nodes | Each vehicle the wallet connected, its node's hostname, whether it sends and when it last did, or why not; also what this browser remembers of a connection that wasn't finished or wasn't stopped whole. "Finish" goes back to the consent for one whose address isn't published yet. | "Stop sending" asks first ("Remove", for one that sends nothing, doesn't). Then the relay's link goes, with the session alone; then the address and the grant. One that fails doesn't stop the next, and the screen says what is left, with Try again. | Nothing |
+
+Which DID a vehicle got is remembered in this browser (`dimo-login.node-cars:<sub-organization>`) and at the relay once it is linked. The connect code is kept only in this history entry's state, for a reload.
+
 ## Transactions and signatures
 
 | State                         | Screen                                                                                                                                                                                        | Tells the app                                                                                        |

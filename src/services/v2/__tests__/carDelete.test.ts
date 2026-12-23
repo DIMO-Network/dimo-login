@@ -53,6 +53,7 @@ const pendingFor = (
     type: 'plc_tombstone',
   } as unknown as PendingCarDeletion['signedTombstone'],
   priorErasRetained,
+  priorErasErased: [],
 });
 const deletion = (car: string, mode: 'soft' | 'hard' = 'hard') => ({
   car,
@@ -60,6 +61,7 @@ const deletion = (car: string, mode: 'soft' | 'hard' = 'hard') => ({
   cid: 'bafytomb',
   deletedAt: new Date('2026-12-09T12:00:00Z'),
   priorErasRetained: [],
+  priorErasErased: [],
 });
 const incomplete = (
   car: string,
@@ -83,11 +85,13 @@ describe('previewDelete', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [2],
+      priorErasErased: [],
     });
 
     expect(await previewDelete(USER, car, 'hard')).toEqual({
       state: 'active',
       priorErasRetained: [2],
+      priorErasErased: [],
     });
     expect(openContext).toHaveBeenCalledWith(USER);
     expect(previewCarDelete).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
@@ -257,6 +261,8 @@ describe('previewFailure', () => {
     ['sold', { kind: 'not_controlled' }],
     ['unfinished', { kind: 'failed' }],
   ] as const)('reads a %s car', (state, failure) => {
-    expect(previewFailure({ state, priorErasRetained: [] })).toEqual(failure);
+    expect(previewFailure({ state, priorErasRetained: [], priorErasErased: [] })).toEqual(
+      failure,
+    );
   });
 });

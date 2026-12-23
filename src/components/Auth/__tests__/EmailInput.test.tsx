@@ -492,6 +492,21 @@ it('offers every account, and an empty field, once the app’s request is spent'
   expect(screen.getByLabelText('Email')).toHaveValue('');
 });
 
+describe('on /connect-node, DIMO’s own page', () => {
+  it('offers the email and nothing that leaves the page', () => {
+    window.history.replaceState(null, '', '/connect-node');
+    try {
+      render(<EmailInput onSubmit={onSubmit} />);
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      for (const name of [/Google/, /Apple/, 'Cancel']) {
+        expect(screen.queryByRole('button', { name })).toBeNull();
+      }
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+});
+
 describe('Sign in with a passkey', () => {
   const SESSION = Promise.resolve({
     key: { privateKey: 'k', publicKey: 'p' },

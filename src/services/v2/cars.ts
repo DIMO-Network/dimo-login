@@ -122,9 +122,12 @@ const opened = new WeakMap<CarsContext, Promise<unknown>>();
 // The latest v2 session's offset from dauth's clock: grants start (and their
 // end is checked) by the server's time, not the device's.
 let clockOffsetMs: number | undefined;
-// Each context's identity sessions for dauth's /exchange (exchangeIdentity),
-// cached as org host sessions are.
-const exchangeSessions = new WeakMap<CarsContext, OrgHostSessions>();
+// Each context's identity sessions for a service other than the org host
+// (identityFor), by audience, cached as org host sessions are.
+const audienceSessions = new WeakMap<
+  CarsContext,
+  (audience: string) => OrgHostSessions
+>();
 
 const buildContext = async (
   user: V2User & { walletAddress: `0x${string}` },
@@ -166,7 +169,12 @@ const buildContext = async (
     custody: new TurnkeyCarCustody({ client, organizationId }),
     now: () => new Date(Date.now() + (clockOffsetMs ?? 0)),
   };
-  exchangeSessions.set(ctx, sessionsFor(`${normalizeUrl(cfg.dauthUrl)}/exchange`));
+  const byAudience = new Map<string, OrgHostSessions>();
+  audienceSessions.set(ctx, (audience) => {
+    const known = byAudience.get(audience) ?? sessionsFor(audience);
+    byAudience.set(audience, known);
+    return known;
+  });
   return ctx;
 };
 
@@ -208,6 +216,22 @@ export const carsContext = async (user: V2User): Promise<CarsContext> => {
 };
 
 /**
+ * The person's identity session for `audience` with one scope, signed in by the
+ * wallet with the v2 session's DPoP key. Reused as org host sessions are;
+ * `fresh` signs in again. Throws as carsContext does.
+ */
+export const identityFor = async (
+  user: V2User,
+  audience: string,
+  scope: Scope,
+  opts?: { fresh?: boolean },
+): Promise<Session> => {
+  const sessions = audienceSessions.get(await carsContext(user));
+  if (!sessions) throw new CarsUnavailableError('config_missing');
+  return sessions(audience)(scope, opts);
+};
+
+/**
  * The person's identity session for dauth's /exchange (car details,
  * carDetails.ts): /exchange takes only an identity token addressed to it
  * (`<dauth>/exchange`) with the read scope, so the wallet signs in for that,
@@ -219,10 +243,8 @@ export const exchangeIdentity = async (
   user: V2User,
   opts?: { fresh?: boolean },
 ): Promise<Session> => {
-  const ctx = await carsContext(user);
-  const sessions = exchangeSessions.get(ctx);
-  if (!sessions) throw new CarsUnavailableError('config_missing');
-  return sessions('read', opts);
+  if (!v2CarsAllowed()) throw new CarsUnavailableError('not_allowed');
+  return identityFor(user, `${normalizeUrl(v2Config().dauthUrl)}/exchange`, 'read', opts);
 };
 
 /**

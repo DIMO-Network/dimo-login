@@ -17,6 +17,7 @@ export const ACCOUNT_BAR_STATES: ReadonlySet<UiStates> = new Set([
   UiStates.ADVANCED_TRANSACTION,
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.CONNECT_NODE,
 ]);
 
 /**

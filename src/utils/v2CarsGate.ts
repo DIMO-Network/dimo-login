@@ -33,6 +33,16 @@ export const appDidsAllowed = () =>
   set(process.env.REACT_APP_DAUTH_URL) &&
   set(process.env.REACT_APP_DID_DIRECTORY_URL);
 
+/**
+ * Whether a person may send a car's data to a node here (/connect-node): cars,
+ * the dauth and directory they need, and DIMO's relay, REACT_APP_NODE_RELAY_URL.
+ * A setting of its own, so turning cars on doesn't turn this on. Failing
+ * closed: without all four the page says it isn't available yet, and nothing
+ * signs in or is sent.
+ */
+export const connectNodeAllowed = () =>
+  appDidsAllowed() && set(process.env.REACT_APP_NODE_RELAY_URL);
+
 // UiStates.VEHICLE_MANAGER and EMAIL_INPUT, checked against the enum as a type:
 // importing the enum's value here would cost the first screen about 0.1 KiB gzipped.
 const SHARE_ENTRY_STATE: `${UiStates.VEHICLE_MANAGER}` = 'VEHICLE_MANAGER';
