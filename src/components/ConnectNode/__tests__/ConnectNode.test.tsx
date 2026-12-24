@@ -416,6 +416,16 @@ describe('connecting', () => {
     });
   });
 
+  it('a car that was only just minted, which nothing describes yet, connects as any other', async () => {
+    world.vehicles.push({ tokenId: 9, definition: null } as never);
+    open();
+    await connect('ID 9');
+    await screen.findByRole('heading', { name: 'Connected' });
+    fireEvent.click(button('Connected nodes'));
+    expect(await screen.findByText('Sending')).toBeInTheDocument();
+    expect(screen.getByText('ID 9')).toBeInTheDocument();
+  });
+
   it('a car that sends here already can’t be chosen; two cars never share a DID', async () => {
     await connected();
     fireEvent.click(button('Connect another car'));
