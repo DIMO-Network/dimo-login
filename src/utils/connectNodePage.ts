@@ -5,9 +5,12 @@
  * (docs/flows.md). It's DIMO's own page, not an app's request: it signs in as
  * the dex client node-relay, whose sessions the relay takes and no app can get,
  * and nothing on it comes from an app. A node's owner hands out the link
- * `/connect-node?code=…&node=…`, so its two values are anyone's input, and the
- * code is a secret between that owner and the people they send it to.
+ * `/connect-node#code=…&node=…`, so its two values are anyone's input, and the
+ * code is a secret between that owner and the people they send it to. It stands
+ * after the `#` because a browser sends no server that part of an address; what
+ * is in the query is in the web host's logs.
  */
+import { reloadPage } from './chunkReload';
 
 export const CONNECT_NODE_PATH = '/connect-node';
 
@@ -40,7 +43,9 @@ let link: ConnectLink | 'invalid' | null = null;
  * (which records page addresses), the referrer of every request the page makes,
  * and the language and OAuth code that read the address. The address is just
  * `/connect-node` from then on. This history entry's state keeps the values for
- * a reload; nothing else does. Called once, by index.tsx, before Sentry starts.
+ * a reload; nothing else does. A link that isn't whole, or has its code in the
+ * query, is 'invalid', and the page says to ask for a new one. Called by
+ * index.tsx, before Sentry starts.
  */
 export const takeConnectLink = (): void => {
   link = null;
@@ -48,9 +53,13 @@ export const takeConnectLink = (): void => {
   const { search, hash } = window.location;
   const state: unknown = window.history.state;
   if (search || hash) {
-    const params = new URLSearchParams(search);
-    const [node, code] = [params.getAll('node'), params.getAll('code')];
-    if (node.length || code.length) {
+    const query = new URLSearchParams(search);
+    if (query.has('code') || query.has('node')) {
+      // No link of ours. If the code is one, it's no secret any more.
+      link = 'invalid';
+    } else if (hash) {
+      const params = new URLSearchParams(hash.slice(1));
+      const [node, code] = [params.getAll('node'), params.getAll('code')];
       link =
         node.length === 1 && code.length === 1 ? readLink(node[0], code[0]) : 'invalid';
     }
@@ -59,6 +68,21 @@ export const takeConnectLink = (): void => {
     const kept = state.connectLink as Partial<ConnectLink> | 'invalid' | null;
     if (kept) link = kept === 'invalid' ? kept : readLink(kept.node, kept.code);
   }
+};
+
+/**
+ * Opens a link that is followed or pasted while this page is open. The browser
+ * loads nothing then, as only the fragment changes, so the page starts over, as
+ * it would for any other address. Returns how to stop.
+ */
+export const watchConnectLink = (): (() => void) => {
+  const onChange = () => {
+    if (!onConnectNodePage() || !window.location.hash) return;
+    takeConnectLink();
+    reloadPage();
+  };
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
 };
 
 /** The link this page was opened with; null without one, 'invalid' for one that can't be right. */

@@ -73,7 +73,7 @@ beforeAll(async () => {
   );
   vi.stubGlobal('fetch', nativeFetch);
   // As index.tsx starts: the link leaves the address first.
-  window.history.replaceState(null, '', `/connect-node?code=${CODE}&node=acme`);
+  window.history.replaceState(null, '', `/connect-node#code=${CODE}&node=acme`);
   takeConnectLink();
   Sentry.init({
     ...sentryOptions,
@@ -150,4 +150,17 @@ it('replay isn’t loaded, so its rates send nothing', () => {
   const client = Sentry.getClient()!;
   expect(client.getIntegrationByName('Replay')).toBeUndefined();
   expect(client.getIntegrationByName('BrowserTracing')).toBeUndefined();
+});
+
+it('a link opened on top of the page: Sentry notes that navigation before the page can clear it', async () => {
+  const moved = new Promise((resolve) =>
+    window.addEventListener('hashchange', resolve, { once: true }),
+  );
+  window.history.replaceState(null, '', '/connect-node');
+  window.location.hash = `code=${CODE}&node=acme`;
+  await moved;
+  Sentry.captureException(new Error('after'));
+  const sent = await reported();
+  expect(sent).toContain('connect-node#code=[hidden]');
+  expect(sent).not.toContain(CODE);
 });

@@ -94,9 +94,9 @@ afterEach(async () => {
   takeConnectLink();
 });
 
-const LINK = `?code=${CODE}&node=acme`;
-const open = (search = LINK) => {
-  window.history.replaceState(null, '', `/connect-node${search}`);
+const LINK = `#code=${CODE}&node=acme`;
+const open = (link = LINK) => {
+  window.history.replaceState(null, '', `/connect-node${link}`);
   takeConnectLink();
   return render(<ConnectNode />);
 };
@@ -166,17 +166,22 @@ describe('before the person confirms', () => {
     expect(await screen.findByText(/None of your cars sends/)).toBeInTheDocument();
   });
 
-  it.each(['?node=%3Cimg%3E&code=x', '?node=acme', `?node=../v1&code=${CODE}`])(
-    'asks the relay nothing for %s',
-    async (search) => {
-      open(search);
-      expect(
-        await screen.findByRole('heading', { name: 'This link isn’t valid' }),
-      ).toBeInTheDocument();
-      await waitFor(() => expect(world.reads).toHaveLength(2));
-      expect(world.reads.sort()).toEqual(['identity POST', 'relay GET']);
-    },
-  );
+  it.each([
+    '#node=%3Cimg%3E&code=x',
+    '#node=acme',
+    `#node=../v1&code=${CODE}`,
+    `?node=acme&code=${CODE}`,
+  ])('asks the relay nothing for %s', async (link) => {
+    open(link);
+    expect(
+      await screen.findByRole('heading', { name: 'This link isn’t valid' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Ask the company that gave it to you for a new one/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(world.reads).toHaveLength(2));
+    expect(world.reads.sort()).toEqual(['identity POST', 'relay GET']);
+  });
 });
 
 describe('connecting', () => {
@@ -344,7 +349,7 @@ describe('connecting', () => {
 
   it('a car that sends elsewhere says so before, and moves', async () => {
     await connected().then(({ unmount }) => unmount());
-    open('?node=other&code=other-code-123');
+    open('#node=other&code=other-code-123');
     await choose();
     expect(
       screen.getByText('This car stops sending its data to nodes.acme.com.'),
@@ -775,7 +780,7 @@ describe('Connected nodes right after connecting, before the relay saw the addre
     [
       'a move',
       `https://${HOST}`,
-      '?node=other&code=other-code-123',
+      '#node=other&code=other-code-123',
       'nodes.other.example',
     ],
   ])('%s: says that it starts, and then that it sends', async (_, before, link, host) => {
@@ -958,7 +963,7 @@ describe('the relay’s yes comes right before the address, on every path', () =
     await connected().then(({ unmount }) => unmount());
     const links = new Map(world.links);
     world.links.clear();
-    open('?node=other&code=other-code-123');
+    open('#node=other&code=other-code-123');
     await choose();
     links.forEach((link, id) => world.links.set(id, link));
     fireEvent.click(button('Start sending'));
@@ -1039,7 +1044,7 @@ describe('after a failure the page says what the relay and the directory say', (
       if (to === 'relay PUT') throw new TypeError('lost');
       return answered;
     });
-    open('?node=other&code=other-code-123');
+    open('#node=other&code=other-code-123');
     await connect();
     const alert = await screen.findByRole('alert');
     expect(world.links.get(7)!.nodeId).toBe('other');
@@ -1223,7 +1228,7 @@ describe('two tabs', () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
     try {
       world.writes.length = 0;
-      const view = open('?node=other&code=other-code-123');
+      const view = open('#node=other&code=other-code-123');
       await connect();
       expect(await screen.findByText(/browser is too old/)).toBeInTheDocument();
       expect(world.writes).toEqual([]);

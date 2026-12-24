@@ -9,10 +9,11 @@ import { DevCredentialsProvider } from './context/DevCredentialsContext';
 import { UIManagerProvider } from './context/UIManagerContext';
 import { GlobalOraclesProvider } from './context/OraclesContext';
 import { sentryOptions } from './sentryOptions';
-import { takeConnectLink } from './utils/connectNodePage';
+import { takeConnectLink, watchConnectLink } from './utils/connectNodePage';
 
 // First of all: a connect link's code leaves the address before Sentry reads it.
 takeConnectLink();
+watchConnectLink();
 
 // Initialize Sentry
 Sentry.init(sentryOptions);

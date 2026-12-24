@@ -6,7 +6,7 @@
  * beside a person's, or beside the car's token id, is a link the login promises
  * to keep private, and the relay's, the org host's and the directory's paths are
  * made of them. So those services go by their origin alone, and DIDs and token
- * ids are taken out wherever they stand.
+ * ids are taken out wherever they stand, and so is the code of a connect link.
  */
 
 const HIDDEN = '[hidden]';
@@ -18,6 +18,10 @@ const GRANT_KEY = /\brelay-[a-z2-7]{24}-[a-z2-7]{24}\b/g;
 const VEHICLE_PATH = /(\/vehicles?\/)\d+/g;
 // As the JSON of a request or an answer has it, quoted once more or not.
 const TOKEN_ID = /((?:\\?["'])?\btoken_?id(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)\d+/gi;
+// The code of a node's connect link, `/connect-node#code=…`, in any address that
+// is noted or quoted: once it's in the page's own, Sentry notes that navigation
+// before the page can take it out. Also percent-encoded.
+const ADDRESS_CODE = /((?:[?#&;]|%(?:25)*(?:3F|23|26))code(?:=|%(?:25)*3D))[\w.~%-]+/gi;
 const TOKEN_KEY = /token_?ids?$/i;
 const ORIGIN = /^https?:\/\/[^/?#]+/;
 
@@ -42,7 +46,8 @@ const scrubText = (text: string, origins: string[]): string => {
     .replace(DID, HIDDEN)
     .replace(GRANT_KEY, HIDDEN)
     .replace(VEHICLE_PATH, `$1${HIDDEN}`)
-    .replace(TOKEN_ID, `$1${HIDDEN}`);
+    .replace(TOKEN_ID, `$1${HIDDEN}`)
+    .replace(ADDRESS_CODE, `$1${HIDDEN}`);
 };
 
 // Deeper than anything Sentry sends (it cuts at 3 levels itself).

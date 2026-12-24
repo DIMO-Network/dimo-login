@@ -1,11 +1,16 @@
+/* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+vi.mock('../chunkReload', () => ({ reloadPage: vi.fn() }));
+
+import { reloadPage } from '../chunkReload';
 import {
   connectLink,
   dropConnectLink,
   onConnectNodePage,
   takeConnectLink,
+  watchConnectLink,
 } from '../connectNodePage';
 
 const CODE = 'Zk3-xP_0aB9dEfGhIjKlMn';
@@ -19,7 +24,7 @@ const address = () =>
 afterEach(() => open('/'));
 
 it('takes the link out of the address, and keeps it for a reload', () => {
-  open(`/connect-node?code=${CODE}&node=acme`);
+  open(`/connect-node#code=${CODE}&node=acme`);
   expect(connectLink()).toEqual({ node: 'acme', code: CODE });
   expect(address()).toBe('/connect-node');
 
@@ -32,27 +37,62 @@ it('takes the link out of the address, and keeps it for a reload', () => {
   expect(connectLink()).toBeNull();
 });
 
+it('starts over with a link opened on top of the page, which loads nothing by itself', async () => {
+  const stop = watchConnectLink();
+  try {
+    open('/connect-node');
+    const changed = () =>
+      new Promise((resolve) =>
+        window.addEventListener('hashchange', resolve, { once: true }),
+      );
+    let change = changed();
+    window.location.hash = `code=${CODE}&node=acme`;
+    await change;
+    expect(address()).toBe('/connect-node');
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    // What the reloaded page reads.
+    takeConnectLink();
+    expect(connectLink()).toEqual({ node: 'acme', code: CODE });
+
+    // Any other page's fragment is its own.
+    open('/');
+    change = changed();
+    window.location.hash = 'x';
+    await change;
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
+});
+
 it('takes everything else out too: no other parameter means anything here', () => {
   open(
-    `/connect-node/?node=acme&code=${CODE}&redirectUri=https://evil.example&clientId=0x1&state=%7B%7D#x`,
+    `/connect-node/?utm_source=mail#node=acme&code=${CODE}&redirectUri=https://evil.example&clientId=0x1&state=%7B%7D`,
   );
   expect(connectLink()).toEqual({ node: 'acme', code: CODE });
   expect(address()).toBe('/connect-node');
 });
 
 it.each([
-  ['a node id that isn’t one', `?node=ACME&code=${CODE}`],
-  ['a path in the node id', `?node=..%2F..%2Fv1&code=${CODE}`],
-  ['markup', `?node=%3Cb%3E&code=${CODE}`],
-  ['an endless node id', `?node=${'a'.repeat(64)}&code=${CODE}`],
-  ['no code', '?node=acme'],
-  ['no node', `?code=${CODE}`],
-  ['a code of other characters', '?node=acme&code=abc%0d%0adefgh'],
-  ['an endless code', `?node=acme&code=${'a'.repeat(129)}`],
-  ['two nodes', `?node=acme&node=evil&code=${CODE}`],
-  ['two codes', `?node=acme&code=${CODE}&code=${CODE}`],
-])('refuses %s, and still clears the address', (_, search) => {
-  open(`/connect-node${search}`);
+  ['a node id that isn’t one', `#node=ACME&code=${CODE}`],
+  ['a path in the node id', `#node=..%2F..%2Fv1&code=${CODE}`],
+  ['markup', `#node=%3Cb%3E&code=${CODE}`],
+  ['an endless node id', `#node=${'a'.repeat(64)}&code=${CODE}`],
+  ['no code', '#node=acme'],
+  ['no node', `#code=${CODE}`],
+  ['a code of other characters', '#node=acme&code=abc%0d%0adefgh'],
+  ['an endless code', `#node=acme&code=${'a'.repeat(129)}`],
+  ['two nodes', `#node=acme&node=evil&code=${CODE}`],
+  ['two codes', `#node=acme&code=${CODE}&code=${CODE}`],
+  // The browser sent these to the web host with the address, whose logs keep it.
+  ['the code in the query', `?node=acme&code=${CODE}`],
+  ['a code in the query beside a good link', `?code=${CODE}#node=acme&code=${CODE}`],
+  ['a node in the query beside a good link', `?node=acme#node=acme&code=${CODE}`],
+  ['a link whose & was written out', `#code=${CODE}&amp;node=acme`],
+  ['a link encoded as a whole', `#code%3D${CODE}%26node%3Dacme`],
+  ['a link cut to nothing that means anything', '#co'],
+])('refuses %s, and still clears the address', (_, rest) => {
+  open(`/connect-node${rest}`);
   expect(connectLink()).toBe('invalid');
   expect(address()).toBe('/connect-node');
 });
@@ -68,9 +108,9 @@ it('checks what the history entry kept as it checks a link', () => {
 
 it('is about its own path alone', () => {
   for (const path of ['/', '/connect-node/x', '/connect-nodes', '/x/connect-node']) {
-    open(`${path}?code=${CODE}&node=acme`);
+    open(`${path}#code=${CODE}&node=acme`);
     expect([path, onConnectNodePage(), connectLink()]).toEqual([path, false, null]);
-    expect(window.location.search).not.toBe('');
+    expect(window.location.hash).not.toBe('');
   }
   open('/connect-node');
   expect(onConnectNodePage()).toBe(true);

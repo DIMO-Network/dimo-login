@@ -27,6 +27,22 @@ it.each([
     'Failed: https://node-relay.example/v1/nodes/acme?code=x (404)',
     'Failed: https://node-relay.example/[hidden] (404)',
   ],
+  // A connect link, wherever somebody quotes one.
+  [
+    'to /connect-node#code=Zk3-xP_0aB9dEfGh&node=acme.',
+    'to /connect-node#code=[hidden]&node=acme.',
+  ],
+  [
+    'https://login.dimo.org/connect-node#node=acme&code=Zk3-xP_0aB9dEfGh',
+    'https://login.dimo.org/connect-node#node=acme&code=[hidden]',
+  ],
+  [
+    'x?u=https%3A%2F%2Flogin.dimo.org%2Fconnect-node%23code%3DZk3-xP_0aB9dEfGh%26node%3Dacme',
+    'x?u=https%3A%2F%2Flogin.dimo.org%2Fconnect-node%23code%3D[hidden]',
+  ],
+  ['/connect-node?code=Zk3-xP_0aB9dEfGh', '/connect-node?code=[hidden]'],
+  ['/connect-node?code=[Filtered]', '/connect-node?code=[Filtered]'],
+  ['?postcode=12345678', '?postcode=12345678'],
   ['https://did.example', 'https://did.example'],
   ['https://login.dimo.org/connect-node', 'https://login.dimo.org/connect-node'],
 ])('%s', (text, clean) => {
