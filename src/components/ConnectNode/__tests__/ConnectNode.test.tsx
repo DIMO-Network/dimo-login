@@ -704,6 +704,19 @@ describe('Connected nodes', () => {
         expect(screen.queryByText('Not sending')).toBeNull();
       });
 
+      it('the heading takes the focus when the button is gone, and only then', async () => {
+        const find = await forgotten();
+        find.focus();
+        world.fail('org host GET network.dimo.org.vehicleControl');
+        fireEvent.click(find);
+        await screen.findByText('Couldn’t load your cars and nodes');
+        expect(button(FIND)).toHaveFocus();
+        world.mend();
+        fireEvent.click(button(FIND));
+        await screen.findByRole('button', { name: /^Erase the sent data of did:/ });
+        expect(screen.getByRole('heading', { name: 'Connected nodes' })).toHaveFocus();
+      });
+
       it('a passkey prompt that’s closed is no failure', async () => {
         await openNodes();
         mockAuth.validateSession.mockRejectedValue(
@@ -818,6 +831,16 @@ describe('Connected nodes', () => {
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sending stopped, but something is left',
+    );
+  });
+
+  it('the heading takes the focus once the car that was stopped is gone', async () => {
+    await openNodes();
+    button(/^Stop sending the data/).focus();
+    await stop();
+    await screen.findByText('Sending stopped');
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Connected nodes' })).toHaveFocus(),
     );
   });
 

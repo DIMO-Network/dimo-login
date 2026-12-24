@@ -125,6 +125,16 @@ export const ConnectedNodes = ({
   // Back from the erase screen, the page's heading takes the focus again.
   const root = useStepFocus(erasing !== null, { onMount: false });
   const running = useRef(false);
+  /** How many searches and stops are over. */
+  const [settled, setSettled] = useState(0);
+  // So it does when the button that was pressed is gone with what it did: the
+  // answer is above it then.
+  useEffect(() => {
+    if (!settled || document.activeElement !== document.body) return;
+    root.current
+      ?.querySelector<HTMLElement>('[data-screen-heading]')
+      ?.focus({ preventScroll: true });
+  }, [settled, root]);
   const closeDialog = useCallback(() => setAsking(null), []);
 
   const sending: Row[] = [];
@@ -271,6 +281,7 @@ export const ConnectedNodes = ({
       setUnlinked(null);
       setStopping(null);
       setBusy(false);
+      setSettled((times) => times + 1);
     }
   };
 
@@ -296,6 +307,7 @@ export const ConnectedNodes = ({
       setFinding(cancelled ? null : 'failed');
     } finally {
       running.current = false;
+      setSettled((times) => times + 1);
     }
   };
 
