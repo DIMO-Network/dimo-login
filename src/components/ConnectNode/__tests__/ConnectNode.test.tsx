@@ -60,7 +60,16 @@ import { releaseLocks } from '../../../setupTests';
 import { takeConnectLink } from '../../../utils/connectNodePage';
 import { ConnectNode } from '../ConnectNode';
 import { clearDraft } from '../draft';
-import { CODE, HOST, makeWorld, PERSON, RELAY, RELAY_DID, type World } from './world';
+import {
+  CODE,
+  DIRECTORY,
+  HOST,
+  makeWorld,
+  PERSON,
+  RELAY,
+  RELAY_DID,
+  type World,
+} from './world';
 
 const CONSENT =
   'Send your car’s data to nodes.acme.com. The company that runs it will receive your car’s location, trips and readings from now on, and can keep them. DIMO keeps sending until you stop it. Stop any time under Connected nodes.';
@@ -639,6 +648,62 @@ describe('Connected nodes', () => {
         ).toBeInTheDocument();
       });
 
+      /** Another browser's: this one has never heard of it. */
+      const forgotten = async () => {
+        await openNodes();
+        await stop();
+        await screen.findByText('Sending stopped');
+        cleanup();
+        localStorage.clear();
+        open('');
+        return screen.findByRole('button', { name: FIND });
+      };
+      /** Answers for the directory where `answer` gives one. */
+      const directory = (answer: (path: string) => unknown) =>
+        vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+          const { origin, pathname } = new URL(String(input));
+          const body = origin === DIRECTORY ? answer(pathname) : undefined;
+          return body === undefined
+            ? world.fetchImpl(input, init)
+            : new Response(JSON.stringify(body), { status: body ? 200 : 503 });
+        });
+
+      it('doesn’t say there’s none when a car’s public record can’t be read', async () => {
+        const find = await forgotten();
+        directory((path) => (path.endsWith('/control') ? undefined : null));
+        fireEvent.click(find);
+        expect(
+          await screen.findByText('Couldn’t load your cars and nodes'),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/No other car of yours/)).toBeNull();
+      });
+
+      it('leaves out one that was sold: its data is no longer theirs to erase', async () => {
+        const find = await forgotten();
+        const [{ controlCommitment }] = world.logs.get(car())!;
+        const sale = '2026-12-24T00:00:00Z';
+        const eras = [
+          { number: 0, start: null, end: sale, controlCommitment },
+          { number: 1, start: sale, end: null, controlCommitment: 'the buyer’s' },
+        ];
+        directory((path) =>
+          path.endsWith('/control')
+            ? { did: car(), eras, deactivated: false, hardDeleted: false }
+            : undefined,
+        );
+        fireEvent.click(find);
+        await screen.findByText('No other car of yours has sent data to a node.');
+        expect(screen.queryByRole('button', { name: /^Erase/ })).toBeNull();
+      });
+
+      it('doesn’t say that one whose record still names a node sends nothing', async () => {
+        const find = await forgotten();
+        await world.publish(car(), `https://${HOST}`);
+        fireEvent.click(find);
+        await screen.findByText('nodes.acme.com may still have what it received.');
+        expect(screen.queryByText('Not sending')).toBeNull();
+      });
+
       it('a passkey prompt that’s closed is no failure', async () => {
         await openNodes();
         mockAuth.validateSession.mockRejectedValue(
@@ -739,6 +804,21 @@ describe('Connected nodes', () => {
     vi.mocked(openContext).mockRejectedValue(new Error('down'));
     await stop();
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t stop sending');
+  });
+
+  it('a link the relay had stopped already isn’t said to send, whatever else is left', async () => {
+    await openNodes();
+    world.links.get(7)!.over = { state: 'stopped', reason: 'owner-changed' };
+    cleanup();
+    open('');
+    world.fail('relay DELETE');
+    vi.mocked(openContext).mockRejectedValue(new Error('down'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Remove what’s left for/ }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sending stopped, but something is left',
+    );
   });
 
   it('finishes a car whose address was never published, after asking again', async () => {
