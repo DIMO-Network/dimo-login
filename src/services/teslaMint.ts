@@ -9,6 +9,7 @@
  * the oracle what happened instead.
  */
 import { assertMintPayload, type MintPayload } from '../utils/teslaMintPayload';
+import { wait } from '../utils/wait';
 import {
   finalizeCar,
   getCarStatuses,
@@ -36,20 +37,6 @@ export class MintFailedError extends Error {
 export class MintSlowError extends Error {
   name = 'MintSlowError';
 }
-
-const wait = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    signal.throwIfAborted();
-    const stop = () => {
-      clearTimeout(timer);
-      reject(signal.reason as Error);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', stop);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', stop, { once: true });
-  });
 
 /** Errors a later poll may not see: no answer, or a gateway's. */
 const isPassing = (error: unknown) =>
