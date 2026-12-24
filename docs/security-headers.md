@@ -17,7 +17,7 @@ key lives in `localStorage`.
 | `style-src` | `'self' 'unsafe-inline'` | Libraries inject `<style>` at runtime. Styles can't run script. |
 | `font-src` | `'self' data:` | Our fonts are bundled. |
 | `frame-src` | `'self' https://app.usecanopy.com` | Canopy Connect's insurer login, which its SDK mounts inline as an iframe. |
-| `frame-ancestors` | not set | Apps may embed login.dimo.org in an iframe (`isEmbed`), and which app is only known at runtime. Instead, an embedded login checks the embedding page's origin (`getEmbedderOrigin`: `location.ancestorOrigins`, else `document.referrer`) against the redirect URI's origin and shows an error otherwise, so another site can't frame it and trick clicks onto Share, Approve or Sign. When the browser doesn't say who embeds it, it refuses. |
+| `frame-ancestors` | not set | Apps may embed login.dimo.org in an iframe (`isEmbed`), and which app is only known at runtime. Instead, an embedded login checks the embedding page's origin (`getEmbedderOrigin`: `location.ancestorOrigins`, else `document.referrer`) against the redirect URI's origin and shows an error otherwise, so another site can't frame it and trick clicks onto Share, Approve or Sign. When the browser doesn't say who embeds it, it refuses. Steps that sign or send a transaction (sharing, minting, advanced transactions, message signing, account sharing, provisioning) don't run embedded at all (`frameGuard`): they offer the same step in a window of its own, so only sign-in runs in a frame. |
 
 ## Changing it
 

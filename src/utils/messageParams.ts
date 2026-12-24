@@ -16,9 +16,11 @@
  * are deliberately excluded — they are never accepted from the wire.
  *
  * Verified against the login-with-dimo SDK (sdk/src/utils/eventHandler.ts):
- *   AUTH_INIT message → clientId, redirectUri, apiKey, entryState, forceEmail,
+ *   AUTH_INIT message → clientId, redirectUri, entryState, forceEmail,
  *                       emailRequest, brandName, altTitle, tosUrl,
  *                       privacyPolicyUrl, language, prompt, loginHint
+ *                       (older SDKs also send apiKey: never accepted, no
+ *                       secret belongs in this message)
  *   redirect query      → the same, plus dimoState and responseMode
  *   action message    → DimoActionPayload: permissionTemplateId, vehicles,
  *                       vehicleMakes, onboarding, expirationDate, utm,
@@ -31,10 +33,9 @@
  */
 
 export const ALLOWED_MESSAGE_PARAM_KEYS = new Set<string>([
-  // Identity / routing  (SDK AUTH_INIT: clientId, redirectUri, apiKey, entryState)
+  // Identity / routing  (SDK AUTH_INIT: clientId, redirectUri, entryState)
   'clientId',
   'redirectUri',
-  'apiKey',
   'utm',
   'configCID',
   'entryState',
@@ -85,7 +86,6 @@ export const ALLOWED_MESSAGE_PARAM_KEYS = new Set<string>([
 export const CALLER_PARAM_KEYS = new Set<string>([
   'clientId',
   'redirectUri',
-  'apiKey',
   'configCID',
   // The key an app DID's sign-in code is bound to.
   'jkt',

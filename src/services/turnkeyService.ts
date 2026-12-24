@@ -7,6 +7,7 @@
  * Specific Responsibilities include: Signing Messages, Triggering OTP's etc
  */
 
+import { reservedMessageKind } from '../utils/signMessageGuard';
 import {
   accountPermissionsCalls,
   KernelSigner,
@@ -792,6 +793,13 @@ export async function signArbitraryMessage(
       'signMessage',
     );
   } else {
+    // Checked again here, beside the signature: no screen may sign a DIMO
+    // sign-in challenge or agreement for an app (signMessageGuard).
+    if (reservedMessageKind(message)) {
+      throw new Error(
+        'Refusing to sign a DIMO sign-in challenge or agreement for an app.',
+      );
+    }
     signature = await withTimeout(
       kernelSigner.signChallenge(message),
       KERNEL_OP_TIMEOUT_MS,

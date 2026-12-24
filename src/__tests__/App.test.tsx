@@ -23,6 +23,7 @@ const mockApp = vi.hoisted(() => {
     loginHint: undefined as string | undefined,
     accountRequest: {} as { prompt?: string; loginHint?: string },
     incomingEntryState: undefined as string | undefined,
+    embedded: false,
     initializeSession: vi.fn(),
     idleCallbacks: [] as (() => void)[],
     preloadScreens: vi.fn(),
@@ -96,6 +97,10 @@ vi.mock('../utils/onIdle', () => ({
   },
 }));
 vi.mock('@sentry/react', () => ({ captureException: () => {} }));
+vi.mock('../utils/isEmbed', () => ({
+  isEmbed: () => mockApp.embedded,
+  getEmbedderOrigin: () => null,
+}));
 
 // The first screen (SUCCESS) is already loaded; the next one (OTP_INPUT) loads
 // when the test says so; MANAGE_VEHICLE breaks.
@@ -136,6 +141,7 @@ beforeEach(async () => {
   mockApp.loginHint = undefined;
   mockApp.accountRequest = {};
   mockApp.incomingEntryState = undefined;
+  mockApp.embedded = false;
   mockApp.initializeSession.mockClear();
   mockApp.idleCallbacks = [];
   mockApp.loadSignInSteps.mockResolvedValue(undefined);
@@ -287,4 +293,82 @@ it('checks the session against what the app asked for, until AuthContext says it
   const lastCall = mockApp.initializeSession.mock.calls[1][0];
   expect(lastCall.prompt).toBeUndefined();
   expect(lastCall.loginHint).toBeUndefined();
+});
+
+describe('embedded', () => {
+  beforeEach(() => {
+    mockApp.embedded = true;
+  });
+
+  it('signs in as before', async () => {
+    mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent(
+      'Continue in a new window',
+    );
+  });
+
+  // A transaction or a signature from a link needs the app's page as its
+  // referrer (linkRequester), which a window opened from here doesn't have:
+  // the app opens those in a popup or by redirect itself.
+  it.each(['ADVANCED_TRANSACTION', 'SIGN_MESSAGE'])(
+    'asks the app to open %s in a window of its own, with no link',
+    (entryState) => {
+      mockApp.entryState = entryState;
+      mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+      window.history.pushState(
+        {},
+        '',
+        `/?clientId=0x2222222222222222222222222222222222222222&redirectUri=https%3A%2F%2Fapp.example&entryState=${entryState}`,
+      );
+      render(<App />);
+      expect(
+        screen.getByRole('heading', { name: 'Continue in a new window' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Open in a new window' })).toBeNull();
+      window.history.pushState({}, '', '/');
+    },
+  );
+
+  it.each(['VEHICLE_MANAGER', 'ACCOUNT_MANAGER'])(
+    'sends %s to a window of its own, before anyone signs in',
+    async (entryState) => {
+      mockApp.entryState = entryState;
+      mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+      window.history.pushState(
+        {},
+        '',
+        `/?clientId=0x2222222222222222222222222222222222222222&redirectUri=https%3A%2F%2Fapp.example&entryState=${entryState}`,
+      );
+      render(<App />);
+      expect(
+        screen.getByRole('heading', { name: 'Continue in a new window' }),
+      ).toBeInTheDocument();
+      const link = screen.getByRole('link', { name: 'Open in a new window' });
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(new URL(link.getAttribute('href')!).searchParams.get('entryState')).toBe(
+        entryState,
+      );
+      window.history.pushState({}, '', '/');
+    },
+  );
+
+  it('stops a signing screen reached from a sign-in', () => {
+    mockApp.uiState = 'MINT_VEHICLE' as UiStates;
+    render(<App />);
+    expect(
+      screen.getByRole('heading', { name: 'Continue in a new window' }),
+    ).toBeInTheDocument();
+  });
+
+  it('runs the same steps in a popup', async () => {
+    mockApp.embedded = false;
+    mockApp.uiState = 'MANAGE_VEHICLE' as UiStates;
+    render(<App />);
+    // The real screen (mocked to fail here), not the notice.
+    expect(
+      await screen.findByRole('heading', { name: 'This screen didn’t load' }),
+    ).toBeInTheDocument();
+  });
 });

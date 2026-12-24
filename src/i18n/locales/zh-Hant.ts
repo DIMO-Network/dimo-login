@@ -75,6 +75,9 @@ const zhHant: LocaleResources = {
   'error.invalid_message.message': '要簽署的訊息必須是非空字串。',
   'error.invalid_hash.title': '無效的雜湊值',
   'error.invalid_hash.message': '十六進位訊息必須是以0x開頭的32位元組雜湊值。',
+  'error.reserved_message.title': '無法在此簽署此訊息',
+  'error.reserved_message.message':
+    '這是DIMO的登入或共享協議，只有DIMO會請你簽署。{{appName}}不能要求簽署。',
   'error.missing_permissions.title': '缺少權限',
   'error.missing_permissions.message': '應用程式未說明需要哪些權限。',
   'error.invalid_permissions_format.title': '權限格式無效',
@@ -648,6 +651,14 @@ const zhHant: LocaleResources = {
   'apps.stop_waiting': '正在停止…可能需要一分鐘。',
   'apps.stop_slow': '所需時間比平常久。請過幾分鐘再查看。',
   'apps.check_again': '再次查看',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': '在新視窗中繼續',
+  'frame.own_window.message':
+    '為了您的安全，此步驟無法在其他網站內進行。請在新視窗中開啟以繼續。',
+  'frame.own_window.message_app':
+    '為了您的安全，此步驟無法在其他網站內進行。請返回應用程式並在新視窗中開啟。',
+  'frame.own_window.open': '在新視窗中開啟',
 };
 
 export default zhHant;

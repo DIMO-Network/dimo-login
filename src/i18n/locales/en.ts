@@ -84,6 +84,9 @@ const en = {
   'error.invalid_message.message': 'The message to sign must be a non-empty string.',
   'error.invalid_hash.title': 'Invalid hash',
   'error.invalid_hash.message': 'A hex message must be a 0x-prefixed 32-byte hash.',
+  'error.reserved_message.title': 'This message can’t be signed here',
+  'error.reserved_message.message':
+    'It’s a DIMO sign-in or sharing agreement, which only DIMO asks you to sign. {{appName}} can’t ask for it.',
   'error.missing_permissions.title': 'Missing permissions',
   'error.missing_permissions.message': 'The app didn’t say which permissions it needs.',
   'error.invalid_permissions_format.title': 'Invalid permissions format',
@@ -743,6 +746,14 @@ const en = {
   'apps.stop_waiting': 'Stopping… this can take a minute.',
   'apps.stop_slow': 'This is taking longer than usual. Check again in a few minutes.',
   'apps.check_again': 'Check again',
+
+  // A step that signs, embedded (frameGuard)
+  'frame.own_window.title': 'Continue in a new window',
+  'frame.own_window.message':
+    'For your security, this step doesn’t run inside another site. Open it in a new window to go on.',
+  'frame.own_window.message_app':
+    'For your security, this step doesn’t run inside another site. Go back to the app and open it in a new window.',
+  'frame.own_window.open': 'Open in a new window',
 } as const;
 
 export default en;

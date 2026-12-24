@@ -3,6 +3,7 @@ import {
   fetchVehicles,
   fetchPowertrainTypes,
   getDeveloperLicense,
+  isValidDeveloperLicense,
 } from '../identityService';
 import { queryIdentity } from '../identityGraphql';
 
@@ -177,5 +178,50 @@ describe('getDeveloperLicense', () => {
       errors: [{ message: 'database timeout', path: ['developerLicense'] }],
     });
     await expect(getDeveloperLicense(CLIENT_ID)).rejects.toThrow('database timeout');
+  });
+});
+
+describe('isValidDeveloperLicense', () => {
+  const license = (...uris: string[]) => ({
+    redirectURIs: { nodes: uris.map((uri) => ({ uri })) },
+  });
+  let consoleError: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => consoleError.mockRestore());
+
+  it.each([
+    'https://app.example.com/callback',
+    'http://localhost:3000',
+    'com.dimo.driver://',
+    'exp://192.168.1.10:8081',
+    'Https://Example.com',
+    // Not a URL: no answer is ever sent to it, and links like this one are
+    // how some apps' users share their cars.
+    'www.example.com',
+  ])('accepts %s when the license names it', async (uri) => {
+    await expect(isValidDeveloperLicense(license(uri), uri)).resolves.toBe(true);
+  });
+
+  it('refuses a URI the license doesn’t name', async () => {
+    await expect(
+      isValidDeveloperLicense(license('https://a.example.com'), 'https://b.example.com'),
+    ).resolves.toBe(false);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    ' javascript:alert(1)',
+    'java\tscript:alert(1)',
+    'data:text/html,hi',
+    'vbscript:msgbox(1)',
+    'file:///etc/passwd',
+    'blob:https://example.com/0b1c',
+    'about:blank',
+  ])('refuses %s even when the license names it', async (uri) => {
+    await expect(isValidDeveloperLicense(license(uri), uri)).resolves.toBe(false);
   });
 });

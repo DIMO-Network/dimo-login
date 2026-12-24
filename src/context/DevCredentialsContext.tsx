@@ -2,7 +2,7 @@
  * DevCredentialsContext.tsx
  *
  * This file provides the DevCredentialsContext and DevCredentialsProvider, which manage global
- * state for developer credentials (clientId, apiKey, redirectUri) in the application. These credentials
+ * state for developer credentials (clientId, redirectUri) in the application. These credentials
  * are typically provided by the developer when using the SDK
  *
  */
@@ -37,6 +37,8 @@ import { getDefaultExpirationDate } from '../utils/dateUtils';
 import { sendMessageToReferrer } from '../utils/messageHandler';
 import { isStandalone } from '../utils/isStandalone';
 import { getEmbedderOrigin, isEmbed } from '../utils/isEmbed';
+import { rememberEmbedParams } from '../utils/frameGuard';
+import { linkCarriesAction, linkRequesterOrigin } from '../utils/linkRequester';
 import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelpers';
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
@@ -51,7 +53,6 @@ const DEFAULT_CONTEXT: AllParams = {
   waitingForParams: true,
   waitingForDevLicense: true,
   utm: '',
-  apiKey: 'api key',
   invalidCredentials: true,
   devLicenseAlias: '',
   oemBrand: null,
@@ -199,6 +200,11 @@ export const DevCredentialsProvider = ({
     if (!urlParams.has('loginHint')) {
       parsedUrlParams.loginHint = normalizeLoginHint(readHistoryState('loginHint'));
     }
+    // A transaction or a signature asked for in a link: the page that sent
+    // the person here has to be the app's (linkRequester).
+    if (linkCarriesAction(parsedUrlParams)) {
+      linkRequesterRef.current = linkRequesterOrigin();
+    }
     applyDevCredentialsConfig({
       ...filterMessageParams(parsedUrlParams),
       waitingForParams: false,
@@ -258,6 +264,13 @@ export const DevCredentialsProvider = ({
       CALLER_PARAM_KEYS.forEach((key) => delete params[key]);
     }
 
+    // As sent, for the same step in a window of its own (frameGuard).
+    rememberEmbedParams(
+      eventType === Event.AUTH_INIT && typeof entryState === 'string'
+        ? { ...params, entryState }
+        : params,
+    );
+
     // Allowlist the inbound payload: only keys the app legitimately acts on are
     // written to state. Internal control flags (waitingForDevLicense,
     // invalidCredentials, oemBrand, …) and unknown keys are dropped.
@@ -281,6 +294,11 @@ export const DevCredentialsProvider = ({
 
     try {
       const config = await fetchConfigFromIPFS(cid);
+      // Anyone can pin a config naming any app: a transaction or a signature
+      // in one needs the app's own page as the referrer, as a link does.
+      if (linkCarriesAction(config)) {
+        linkRequesterRef.current = linkRequesterOrigin();
+      }
 
       applyDevCredentialsConfig({
         ...filterMessageParams(config),
@@ -369,10 +387,13 @@ export const DevCredentialsProvider = ({
       });
     }
 
-    // PROVISION_DEVELOPER_LICENSE: the calling app may not be a registered
-    // developer and its redirectUri won't be registered on-chain yet — that's
-    // what this flow sets up. Skip all license validation so KernelSigner is
-    // always initialized and the user can proceed to provisioning.
+    // PROVISION_DEVELOPER_LICENSE writes to the user's developer license: a
+    // new signer whose key goes to the redirect URI's origin, and that URI as
+    // a redirect address. The app asking for it is checked like any login (a
+    // license whose redirect URIs include this one, so who asked is on-chain),
+    // and it must be the page that opened or embeds this one: opened from a
+    // link, there's nobody to take the key, and Continue would only add
+    // someone's redirect address to the user's license.
     const isProvisionFlow = entryState === UiStates.PROVISION_DEVELOPER_LICENSE;
     // An app DID (v2CarsGate: where the config is set) has no developer
     // license: its DID document is its registration instead. It may ask to
@@ -406,26 +427,18 @@ export const DevCredentialsProvider = ({
       if (appCheck && !appCheck.ok) appDidRefusal = appCheck.reason;
       isRegistered = appCheck
         ? appCheck.ok
-        : isProvisionFlow || (await isValidDeveloperLicense(licenseData, redirectUri));
+        : await isValidDeveloperLicense(licenseData, redirectUri);
     } catch (error) {
       if (isStale()) return;
       console.error('Could not check the app’s developer license', error);
       captureException(error);
-      if (isProvisionFlow && !appDid) {
-        // Provisioning skips license validation and only wanted the alias.
-        alias = clientId;
-        isRegistered = true;
-        awaitedBrand = cachedBrand ? null : await brandRequest;
-        if (isStale()) return;
-      } else {
-        // identity-api failed or timed out: say so rather than wait forever.
-        applyDevCredentialsConfig({
-          credentialsUnavailable: true,
-          invalidCredentials: true,
-          waitingForDevLicense: false,
-        });
-        return;
-      }
+      // identity-api failed or timed out: say so rather than wait forever.
+      applyDevCredentialsConfig({
+        credentialsUnavailable: true,
+        invalidCredentials: true,
+        waitingForDevLicense: false,
+      });
+      return;
     }
     if (isStale()) return;
 
@@ -437,8 +450,10 @@ export const DevCredentialsProvider = ({
     const callers = [
       callerOriginRef.current,
       isEmbed() ? (getEmbedderOrigin() ?? 'unknown') : null,
+      linkRequesterRef.current,
     ].filter((origin): origin is string => origin !== null);
-    const fromApp = callers.every((origin) => origin === appOrigin);
+    const unopenedProvision = isProvisionFlow && isStandalone();
+    const fromApp = callers.every((origin) => origin === appOrigin) && !unopenedProvision;
     const isValid = isRegistered && fromApp;
 
     applyDevCredentialsConfig({
@@ -457,13 +472,21 @@ export const DevCredentialsProvider = ({
           clientId,
           appOrigin,
           callers: callers.join(', '),
-          mode: isEmbed() ? 'embed' : 'popup',
+          mode: unopenedProvision
+            ? 'standalone'
+            : isEmbed()
+              ? 'embed'
+              : linkRequesterRef.current
+                ? 'link'
+                : 'popup',
         });
       }
       console.error(
         fromApp
           ? 'Invalid client ID or redirect URI.'
-          : `This page (${callers.join(', ')}) isn't the redirect URI's origin (${appOrigin}).`,
+          : unopenedProvision
+            ? 'Developer license setup must be opened by the app, in a popup or an embed.'
+            : `This page (${callers.join(', ')}) isn't the redirect URI's origin (${appOrigin}).`,
       );
       return;
     }
@@ -510,6 +533,9 @@ export const DevCredentialsProvider = ({
   // only the first is taken. A ref, not state: two messages in one tick both
   // see it.
   const awaitingActionDataRef = useRef(false);
+  // The referrer's origin ('unknown' without one) when a link or configCID
+  // asks for a transaction or a signature: it must be the app's (linkRequester).
+  const linkRequesterRef = useRef<string | null>(null);
 
   const initAuthProcess = async () => {
     const isProcessedByConfigId = await processConfigByConfigId();

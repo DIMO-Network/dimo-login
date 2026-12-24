@@ -15,6 +15,7 @@ import { initKernelSigner } from '../../services/walletLoader';
 import { checkAppDid } from '../../services/v2/appProfile';
 import { initializeSession } from '../../services/sessionService';
 import { UiStates } from '../../enums';
+import { ownWindowUrl, resetEmbedParams } from '../../utils/frameGuard';
 import {
   getDeveloperLicense,
   getLicenseAlias,
@@ -44,7 +45,8 @@ vi.mock('../../utils/messageHandler', () => ({
   sendMessageToReferrer: vi.fn(),
   setAppState: vi.fn(),
 }));
-vi.mock('../../utils/isStandalone', () => ({ isStandalone: () => false }));
+let mockStandalone = false;
+vi.mock('../../utils/isStandalone', () => ({ isStandalone: () => mockStandalone }));
 vi.mock('../../utils/reportRefusal', () => ({ reportRefusal: vi.fn() }));
 let mockEmbedded = false;
 let mockEmbedderOrigin: string | null = null;
@@ -112,6 +114,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/');
   mockEmbedded = false;
   mockEmbedderOrigin = null;
+  mockStandalone = false;
 });
 
 describe('DevCredentialsContext brand forwarding', () => {
@@ -585,6 +588,127 @@ describe('DevCredentialsContext: who may configure the login', () => {
   });
 });
 
+describe('DevCredentialsContext: a transaction or signature in a link', () => {
+  const TX = encodeURIComponent(
+    JSON.stringify({ address: '0x1', abi: [], functionName: 'transferFrom', args: [] }),
+  );
+  const MSG = encodeURIComponent(JSON.stringify({ message: 'hi', isHex: false }));
+  const link = (action: string) =>
+    `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}&${action}`;
+  const setReferrer = (value: string) =>
+    Object.defineProperty(document, 'referrer', { value, configurable: true });
+
+  afterEach(() => setReferrer(''));
+
+  it('refuses a transaction link opened from another site', async () => {
+    setReferrer('https://attacker.example/phish');
+    window.history.pushState(
+      {},
+      '',
+      link(`entryState=ADVANCED_TRANSACTION&transactionData=${TX}`),
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(reportRefusal).toHaveBeenCalledWith(
+      'untrusted_caller',
+      expect.objectContaining({ callers: 'https://attacker.example', mode: 'link' }),
+    );
+  });
+
+  it('refuses a transaction link with no referrer (email, chat)', async () => {
+    window.history.pushState(
+      {},
+      '',
+      link(`entryState=ADVANCED_TRANSACTION&transactionData=${TX}`),
+    );
+    renderProvider('invalidCredentials');
+
+    await waitFor(() => expect(fetchOemBrandMock).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(reportRefusal).toHaveBeenCalledWith(
+        'untrusted_caller',
+        expect.objectContaining({ callers: 'unknown', mode: 'link' }),
+      ),
+    );
+    expect(probe()).toBe('true');
+  });
+
+  it('refuses a sign-message link opened from another site', async () => {
+    setReferrer('https://attacker.example/');
+    window.history.pushState({}, '', link(`entryState=SIGN_MESSAGE&messageData=${MSG}`));
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+  });
+
+  it("accepts the SDK's redirect from the app's own site", async () => {
+    setReferrer(`${APP_ORIGIN}/checkout`);
+    window.history.pushState(
+      {},
+      '',
+      link(`entryState=ADVANCED_TRANSACTION&transactionData=${TX}`),
+    );
+    renderProvider('invalidCredentials');
+
+    await waitFor(() => expect(probe()).toBe('false'));
+  });
+
+  it('leaves a plain sign-in link alone, whatever the referrer', async () => {
+    setReferrer('https://news.example/');
+    window.history.pushState({}, '', link('entryState=EMAIL_INPUT'));
+    renderProvider('invalidCredentials');
+
+    await waitFor(() => expect(probe()).toBe('false'));
+  });
+
+  it("refuses a pinned config's transaction for an app from another site", async () => {
+    setReferrer('https://attacker.example/');
+    (fetchConfigFromIPFS as Mock).mockResolvedValue({
+      clientId: CLIENT_ID,
+      redirectUri: REDIRECT_URI,
+      entryState: 'ADVANCED_TRANSACTION',
+      transactionData: { address: '0x1', abi: [], functionName: 'f', args: [] },
+    });
+    window.history.pushState(
+      {},
+      '',
+      '/?configCID=bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy',
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+  });
+});
+
+describe('DevCredentialsContext: a step that signs, embedded', () => {
+  beforeEach(() => resetEmbedParams());
+
+  it('keeps what the app sent, for the same step in a window of its own', async () => {
+    mockEmbedded = true;
+    mockEmbedderOrigin = APP_ORIGIN;
+    renderProvider('vehicleTokenIds');
+    await dispatchAuthInit({ clientId: CLIENT_ID, entryState: 'VEHICLE_MANAGER' });
+    await dispatchMessage({
+      eventType: 'SHARE_VEHICLES_DATA',
+      permissionTemplateId: '1',
+      vehicles: ['7'],
+      // An action message can't repoint the flow, here either.
+      redirectUri: 'https://elsewhere.example',
+      isAdmin: true,
+    });
+
+    await waitFor(() => expect(probe()).toBe('["7"]'));
+    const query = new URL(ownWindowUrl('VEHICLE_MANAGER')!).searchParams;
+    expect(query.get('clientId')).toBe(CLIENT_ID);
+    expect(query.get('redirectUri')).toBe(REDIRECT_URI);
+    expect(query.get('entryState')).toBe('VEHICLE_MANAGER');
+    expect(query.get('permissionTemplateId')).toBe('1');
+    expect(query.getAll('vehicles')).toEqual(['7']);
+    expect(query.has('isAdmin')).toBe(false);
+  });
+});
+
 describe('DevCredentialsContext: an app DID', () => {
   const APP_DID = 'did:dimo:appappappappappappappapp';
   const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
@@ -1041,14 +1165,15 @@ describe('when the license lookup fails', () => {
     await waitFor(() => expect(probe()).toBe('false'));
   });
 
-  it('lets provisioning go on, since it doesn’t need the license', async () => {
-    renderProvider('invalidCredentials');
+  it('doesn’t let provisioning go on unchecked', async () => {
+    renderProvider('credentialsUnavailable');
     await dispatchAuthInit({
       clientId: CLIENT_ID,
       entryState: 'PROVISION_DEVELOPER_LICENSE',
     });
 
-    await waitFor(() => expect(probe()).toBe('false'));
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(initKernelSigner).not.toHaveBeenCalled();
   });
 
   it('never counts a check that failed as passed', async () => {
@@ -1129,5 +1254,70 @@ describe('DevCredentialsContext loginHint', () => {
       await Promise.resolve();
     });
     expect(window.location.search).toBe('?code=abc&state=xyz');
+  });
+});
+
+// Provisioning writes a signer and a redirect address to the user's license,
+// so the app asking is checked like a login, and must have opened this page.
+describe('DevCredentialsContext: developer license provisioning', () => {
+  const provision = { clientId: CLIENT_ID, entryState: 'PROVISION_DEVELOPER_LICENSE' };
+
+  it('lets a registered app that opened the page go on', async () => {
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit(provision);
+
+    await waitFor(() => expect(probe()).toBe('false'));
+    expect(isValidDeveloperLicense).toHaveBeenCalledWith({}, REDIRECT_URI);
+    expect(initKernelSigner).toHaveBeenCalled();
+  });
+
+  it('refuses a redirect URI the app’s license doesn’t list', async () => {
+    (isValidDeveloperLicense as Mock).mockResolvedValue(false);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderProvider('invalidCredentials');
+    await dispatchAuthInit(
+      { ...provision, redirectUri: 'https://attacker.example/cb' },
+      {
+        origin: 'https://attacker.example',
+      },
+    );
+
+    await waitFor(() => expect(isValidDeveloperLicense).toHaveBeenCalled());
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(initKernelSigner).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('refuses a page opened from a link, with nobody to take the key', async () => {
+    mockStandalone = true;
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}` +
+        '&entryState=PROVISION_DEVELOPER_LICENSE',
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(probe()).toBe('true'));
+    expect(reportRefusal).toHaveBeenCalledWith(
+      'untrusted_caller',
+      expect.objectContaining({ mode: 'standalone' }),
+    );
+    expect(initKernelSigner).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('still lets a login opened from a link go on', async () => {
+    mockStandalone = true;
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}`,
+    );
+    renderProvider('untrustedCaller');
+
+    await waitFor(() => expect(isValidDeveloperLicense).toHaveBeenCalled());
+    await waitFor(() => expect(probe()).toBe('false'));
   });
 });
