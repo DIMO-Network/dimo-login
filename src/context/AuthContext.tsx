@@ -53,16 +53,22 @@ import { sendSignInNotice } from '../services/signInNotice';
 export type ExpectedAccount = { subOrganizationId?: string; email?: string };
 
 interface AuthContextProps {
-  /** Signs in the account being signed in (`user`) with its passkey: one prompt. */
-  completePasskeyLogin: () => Promise<void>;
+  /**
+   * Signs in the account being signed in (`user`) with its passkey: one prompt,
+   * which `left` ends (see signInWithPasskeySession).
+   */
+  completePasskeyLogin: (left?: AbortSignal) => Promise<void>;
   /**
    * Finishes a passkey sign-in whose prompt has opened (startPasskeySession):
    * reads the account, refusing one that isn't `expected`, deploys it if need
-   * be and signs in. Resolves with the account.
+   * be and signs in. Resolves with the account. `left`: aborted once the person
+   * leaves the form it was asked on; it then signs nobody in, and rejects with
+   * an AbortError.
    */
   signInWithPasskeySession: (
     session: Promise<KeySession>,
     expected?: ExpectedAccount,
+    left?: AbortSignal,
   ) => Promise<UserObject>;
   user: UserObject;
   setUser: React.Dispatch<React.SetStateAction<UserObject>>;
@@ -153,6 +159,11 @@ interface OTPAuthArgs {
   /** Turnkey's target for the code, which is sealed to it on this device. */
   encryptionTarget?: string;
 }
+
+/** Ends a passkey sign-in the person has left, before it changes anything. */
+const stopIfLeft = (left?: AbortSignal) => {
+  if (left?.aborted) throw new DOMException('The sign-in was left', 'AbortError');
+};
 
 // AuthProvider component to provide the context
 export const AuthProvider = ({
@@ -337,8 +348,10 @@ export const AuthProvider = ({
       hasPhone?: boolean;
     },
     { key, session }: KeySession,
+    left?: AbortSignal,
   ): Promise<UserObject> => {
     await steps.ensureDeployed(session, account);
+    stopIfLeft(left);
     const signedIn: UserObject = {
       email: account.email,
       subOrganizationId: account.subOrganizationId,
@@ -357,6 +370,7 @@ export const AuthProvider = ({
       steps.getKeyPairStamper(key),
       signedIn.subOrganizationId,
     );
+    stopIfLeft(left);
     completeLogin(
       signedIn,
       result,
@@ -369,23 +383,28 @@ export const AuthProvider = ({
   const signInWithPasskeySession = async (
     started: Promise<KeySession>,
     expected: ExpectedAccount = {},
+    left?: AbortSignal,
   ): Promise<UserObject> => {
+    // Before forgetPhone: the number may be of the sign-in that came after.
+    stopIfLeft(left);
     forgetPhone();
     const keySession = await started;
     const steps = await signInStepsWithSigner();
     const account = await steps.passkeyAccount(keySession.session, expected);
-    return signInWithKey(steps, account, keySession);
+    return signInWithKey(steps, account, keySession, left);
   };
 
-  const completePasskeyLogin = async () => {
+  const completePasskeyLogin = async (left?: AbortSignal) => {
     const steps = await signInStepsWithSigner();
+    stopIfLeft(left);
     const { subOrganizationId, email, credentialIds } = user;
     // Pinned to the account's passkeys when they're known; otherwise the
     // browser offers them all and the account is checked after.
     const { session } = steps.startPasskeySession({
       allowCredentials: credentialIds ?? [],
+      signal: left,
     });
-    await signInWithPasskeySession(session, { subOrganizationId, email });
+    await signInWithPasskeySession(session, { subOrganizationId, email }, left);
   };
 
   /** A new account's first session (signUp.finish): deployed, then signed in. */
@@ -463,7 +482,8 @@ export const AuthProvider = ({
     if (!login) {
       const { phoneCodeSession } = await import('../services/v2/phoneCode');
       const opened = await phoneCodeSession(args, steps);
-      // Another sign-in started meanwhile: only that one goes on.
+      // Another sign-in started meanwhile: only that one goes on. No screen offers
+      // one beside a code being verified, and a passkey ends with its form.
       if (!phoneProof.isCurrent(flow)) return;
       if ('proof' in opened) {
         phoneProof.hold(flow, opened.proof);

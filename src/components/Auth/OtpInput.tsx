@@ -287,6 +287,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         variant="ghost"
         size="sm"
         className="self-start"
+        // A code being verified signs in, or says why not, before another account starts.
+        disabled={verifying}
         onClick={() => {
           resetUser();
           setUiState(UiStates.EMAIL_INPUT);

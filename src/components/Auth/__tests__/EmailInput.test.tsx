@@ -761,7 +761,13 @@ describe('Sign in with a passkey', () => {
     await renderReady();
     fireEvent.click(passkeyButton()!);
 
-    await waitFor(() => expect(mockPasskeySignIn).toHaveBeenCalledWith(SESSION, {}));
+    await waitFor(() =>
+      expect(mockPasskeySignIn).toHaveBeenCalledWith(
+        SESSION,
+        {},
+        expect.any(AbortSignal),
+      ),
+    );
     expect(mockSteps.startPasskeySession).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith('jun@example.com');
     expect(mockGo).not.toHaveBeenCalled();
@@ -824,6 +830,39 @@ describe('Sign in with a passkey', () => {
         expect.objectContaining({ key: 'signin.error.passkey' }),
       ),
     );
+  });
+
+  it('a prompt that waited for its steps says nothing when the person goes back to the accounts', async () => {
+    seed('alice@x.co');
+    let ready = (_steps: typeof mockSteps) => {};
+    mockLoadSteps.mockReturnValue(
+      new Promise((resolve) => {
+        ready = resolve;
+      }),
+    );
+    mockSteps.startPasskeySession.mockImplementation(
+      ({ signal }: { signal: AbortSignal }) => {
+        const picked = new Promise<void>((_, reject) => {
+          signal.addEventListener('abort', () =>
+            reject(new DOMException('ended', 'AbortError')),
+          );
+        });
+        return { picked, session: picked };
+      },
+    );
+    render(<EmailInput onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
+    fireEvent.click(passkeyButton()!);
+    await act(async () => ready(mockSteps));
+    expect(mockSteps.startPasskeySession).toHaveBeenCalledTimes(1);
+
+    mockUi.setError.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to accounts' }));
+    });
+    expect(mockUi.setError.mock.calls.filter(([error]) => error)).toEqual([]);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(mockPasskeySignIn).not.toHaveBeenCalled();
   });
 
   it('says the passkey couldn’t be used when anything else fails, and reports it', async () => {

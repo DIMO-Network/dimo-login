@@ -68,11 +68,12 @@ export default defineConfig(({ command, mode }) => {
       // English copy; the profile check and the sign-in screen load on
       // demand): 174.6 KiB. Car delete adds 0.8 KiB, its English copy and the
       // car states' labels (the delete screen and its SDK calls load when it's
-      // opened): 175.4 KiB. Signing in with a phone number adds 1.5 KiB to the
+      // opened): 175.4 KiB. Signing in with a phone number adds 1.6 KiB to the
       // 171.7 measured before it with Vite 8.4 (its English copy is 0.3; the
-      // rest is the link, whether to show it, and the sign-in's last steps; the
+      // rest is the link, whether to show it, ending a passkey sign-in with its
+      // form, and the sign-in's last steps; the
       // number's field, the code screen and the SDK load once the phone is
-      // chosen): 173.2 KiB, so the budget stays.
+      // chosen): 173.3 KiB, so the budget stays.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),

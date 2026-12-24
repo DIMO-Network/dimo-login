@@ -11,7 +11,8 @@ import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 // The passkey chain (WebAuthn prompt → Turnkey → KernelSigner → bundler/RPC →
 // challenge → JWT) has no internal timeout, and this component renders only a
 // spinner. If the passkey sheet is dismissed without a clean reject, or the
-// bundler/RPC stalls, the loader would otherwise spin forever. Cap it.
+// bundler/RPC stalls, the loader would otherwise spin forever. Cap it, and end
+// it: a prompt approved later would sign in over whatever came after.
 const PASSKEY_TIMEOUT_MS = 60_000;
 
 // The account session module's errors, told by name: it loads lazily.
@@ -28,11 +29,12 @@ export const PasskeyLogin: FC<{ email?: string }> = ({ email }) => {
   const { completePasskeyLogin, user } = useAuthContext();
   const { setError, setUiState } = useUIManager();
 
-  const handleLoginWithPasskey = async () => {
+  /** `leaving`: aborted once this screen is gone. */
+  const handleLoginWithPasskey = async (leaving: AbortController) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        completePasskeyLogin(),
+        completePasskeyLogin(leaving.signal),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new DOMException('Passkey login timed out', 'TimeoutError')),
@@ -41,12 +43,16 @@ export const PasskeyLogin: FC<{ email?: string }> = ({ email }) => {
         }),
       ]);
     } catch (err) {
+      if (leaving.signal.aborted) return;
+      // Timed out: the prompt may still be open.
+      leaving.abort();
       // Every failure lands on the retry screen, which offers the passkey
       // again, an email code, or another account. A cancel or timeout needs
       // no explanation there; anything else says it failed.
-      const cancelled =
-        err instanceof Error &&
-        ['NotAllowedError', 'AbortError', 'TimeoutError'].includes(err.name);
+      // By name: a DOMException isn't an Error everywhere.
+      const cancelled = ['NotAllowedError', 'AbortError', 'TimeoutError'].includes(
+        String((err as { name?: unknown } | null)?.name),
+      );
       const accountEmail = user?.email || email || '';
       if (cancelled) setError(null);
       else if (named(err, 'PasskeyOtherAccountError') && accountEmail) {
@@ -67,12 +73,14 @@ export const PasskeyLogin: FC<{ email?: string }> = ({ email }) => {
     // We need to debounce this call because for some reason this component gets un-mounted
     // Which then leads to a double passkey prompt.
     // The debounced function will be canceled when the component gets un-mounted the first time.
+    const leaving = new AbortController();
     const callback = debounce(() => {
-      void handleLoginWithPasskey();
+      void handleLoginWithPasskey(leaving);
     }, 1000);
     callback();
     return () => {
       callback.cancel();
+      leaving.abort();
     };
     // eslint-disable-next-line
   }, []);

@@ -1121,6 +1121,71 @@ describe('AuthContext passkey sign-in', () => {
     expect(auth.jwt).toBe('');
   });
 
+  it('gives the prompt the signal that ends it', async () => {
+    const steps = stepsWith();
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(steps);
+    const { signal } = new AbortController();
+    await act(() => auth.completePasskeyLogin(signal));
+    expect(steps.startPasskeySession).toHaveBeenCalledWith({
+      allowCredentials: [],
+      signal,
+    });
+  });
+
+  it.each([
+    ['before its steps load', 'signInStepsWithSigner'],
+    ['while the account is read', 'passkeyAccount'],
+    ['while the account is deployed', 'ensureDeployed'],
+    ['while the wallet signs in', 'authenticateUser'],
+  ] as const)('left %s, signs nobody in', async (_, step) => {
+    const left = new AbortController();
+    const steps = stepsWith();
+    if (step === 'signInStepsWithSigner') left.abort();
+    else {
+      const real = vi.mocked(steps[step]).getMockImplementation() as (
+        ...args: unknown[]
+      ) => unknown;
+      vi.mocked(steps[step] as Mock).mockImplementation(async (...args: unknown[]) => {
+        left.abort();
+        return real(...args);
+      });
+    }
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(steps);
+    await act(async () => {
+      await expect(auth.completePasskeyLogin(left.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+    });
+    if (step === 'signInStepsWithSigner') {
+      expect(steps.startPasskeySession).not.toHaveBeenCalled();
+    }
+    // Nor is the account it read the one signing in now.
+    if (step !== 'authenticateUser') expect(auth.user).toEqual(ALICE);
+    expect(auth.jwt).toBe('');
+    expect(setUiState).not.toHaveBeenCalled();
+    expect(localStorage.getItem('dimo_accounts')).toBeNull();
+  });
+
+  it('one already left doesn’t drop the number of the sign-in after it', async () => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    const flow = phoneProof().start();
+    await act(async () => {
+      await expect(
+        auth.signInWithPasskeySession(
+          Promise.resolve(PASSKEY_SESSION),
+          {},
+          AbortSignal.abort(),
+        ),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    });
+    expect(phoneProof().isCurrent(flow)).toBe(true);
+  });
+
   it('finishes a sign-in whose prompt opened elsewhere (the button, the autofill), for the account it found', async () => {
     const steps = stepsWith();
     vi.mocked(steps.passkeyAccount).mockResolvedValue(meFor('sub-z'));

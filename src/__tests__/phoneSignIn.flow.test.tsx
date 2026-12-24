@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import {
+  act,
   configure,
   fireEvent,
   render,
@@ -31,8 +32,8 @@ const mocks = vi.hoisted(() => {
     sentry: [] as unknown[][],
     /** What the app is told. */
     messages: [] as unknown[][],
-    /** Passkey prompts opened; each waits for approve(). */
-    prompts: [] as { approve: () => void }[],
+    /** Passkey prompts opened; each waits for approve(). `ended`: by the page. */
+    prompts: [] as { approve: () => void; ended: boolean }[],
   };
 });
 
@@ -109,14 +110,24 @@ vi.mock('../services/signInSteps', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('../services/signInSteps')>()),
     conditionalMediationAvailable: async () => false,
-    startPasskeySession: () => {
+    startPasskeySession: ({ signal }: { signal?: AbortSignal } = {}) => {
       const key = generateP256KeyPair();
       let approve!: () => void;
-      const picked = new Promise<void>((resolve) => {
+      let refuse!: (reason: DOMException) => void;
+      const picked = new Promise<void>((resolve, reject) => {
         approve = resolve;
+        refuse = reject;
       });
-      mocks.prompts.push({ approve });
-      return { picked, session: picked.then(() => ({ key, session: 'passkey-jwt' })) };
+      const prompt = { approve, ended: false };
+      // As a browser does.
+      signal?.addEventListener('abort', () => {
+        prompt.ended = true;
+        refuse(new DOMException('The prompt was ended', 'AbortError'));
+      });
+      mocks.prompts.push(prompt);
+      const session = picked.then(() => ({ key, session: 'passkey-jwt' }));
+      session.catch(() => {});
+      return { picked, session };
     },
   };
 });
@@ -155,6 +166,8 @@ let deployed: boolean;
 let hasPasskey: boolean;
 /** While set, texts are slow: POST /phone-codes waits for it. */
 let texting: Promise<void> | undefined;
+/** While set, reading the passkey's account is slow: its GET /me waits for it. */
+let reading: Promise<void> | undefined;
 
 const passkeys = () => ({ hasPasskey, credentialIds: hasPasskey ? ['cred-1'] : [] });
 const me = () =>
@@ -172,6 +185,7 @@ const refuse = (status: number, code: string) =>
 const answers: Record<string, (body: Body) => Response> = {
   'GET /phone-codes': () => json(200, { signIn: 'on', offers: false, country: 'US' }),
   'POST /phone-codes': () => json(202, { codeId: 'code-1', encryptionTarget: 'target' }),
+  'POST /email-codes': () => json(202, { codeId: 'email-1', encryptionTarget: 'target' }),
   // A passkey's sign-in tells accounts itself; a texted code's never does.
   'POST /me/sign-ins': () => json(202, {}),
   'POST /phone-codes/verify': ({ encryptedOtpBundle }) =>
@@ -215,6 +229,7 @@ beforeEach(() => {
   deployed = true;
   hasPasskey = true;
   texting = undefined;
+  reading = undefined;
   // Passkey sign-in is set up.
   vi.stubEnv('REACT_APP_TURNKEY_PARENT_ORG_ID', 'parent-org');
   setEmailRequest('none');
@@ -225,6 +240,8 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body ?? '{}'));
       requests.push({ line, body });
       if (line === 'POST /phone-codes') await texting;
+      const session = new Headers(init.headers).get('authorization');
+      if (line === 'GET /me' && session === 'Bearer passkey-jwt') await reading;
       return answers[line]?.(body) ?? json(599, { error: `unexpected ${line}` });
     }),
   );
@@ -402,6 +419,191 @@ describe('a passkey and a text never sign in at once', () => {
     await signedIn();
     expect(codeScreen()).toBeNull();
     expect(phoneProof().held()).toBeNull();
+  });
+});
+
+describe('a passkey never outlives the form it was asked on', () => {
+  /** The app was told of a sign-in this many times. */
+  const signIns = () =>
+    mocks.messages.filter(
+      ([, message]) => (message as { eventType?: string }).eventType === 'authResponse',
+    ).length;
+  const gate = () => {
+    let open = () => {};
+    const promise = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { promise, open };
+  };
+  /** Everything already under way has settled. */
+  const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  const openPrompt = async (name = 'Sign in with a passkey') => {
+    fireEvent.click(await button(name));
+    await waitFor(() => expect(mocks.prompts).toHaveLength(1));
+    return mocks.prompts[0];
+  };
+  /** Text, code, signed in, from the number's form. */
+  const signInByText = async () => {
+    fireEvent.change(await screen.findByLabelText('Phone number'), {
+      target: { value: '2125550123' },
+    });
+    const send = await button('Text me a code');
+    expect(send).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(send);
+    await screen.findByRole('heading', { name: 'Enter the code we texted you' });
+    await enterCode();
+    await signedIn();
+  };
+  /** Nothing of the abandoned passkey shows or is reported. */
+  const expectNoTrace = () => {
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/passkey couldn|use your passkey/)).toBeNull();
+    expect(mocks.sentry).toEqual([]);
+  };
+  const atEmailStep = async () => {
+    await enterNumber('212 555 0199');
+    await enterCode();
+    await screen.findByLabelText('Email');
+  };
+  const typeEmail = async () => {
+    fireEvent.change(await screen.findByLabelText('Email'), {
+      target: { value: 'kim@x.co' },
+    });
+    fireEvent.click(await button('Continue'));
+    await screen.findByRole('heading', { name: 'Enter the code we emailed you' });
+  };
+  const open = () =>
+    render(
+      <UIManagerProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </UIManagerProvider>,
+    );
+
+  it('asked at the email step, then Back: the prompt ends, and the text signs in alone', async () => {
+    await atEmailStep();
+    const prompt = await openPrompt();
+    fireEvent.click(await button('Back'));
+    await screen.findByLabelText('Phone number');
+    expect(prompt.ended).toBe(true);
+    expectNoTrace();
+    await signInByText();
+    prompt.approve();
+    await settled();
+    expect(signIns()).toBe(1);
+  });
+
+  it('asked on the email form, then an email typed: the prompt ends, and a text after it signs in alone', async () => {
+    open();
+    const prompt = await openPrompt();
+    await typeEmail();
+    expect(prompt.ended).toBe(true);
+    expectNoTrace();
+    fireEvent.click(await button('Use another account'));
+    fireEvent.click(await button('Use phone number'));
+    await signInByText();
+    prompt.approve();
+    await settled();
+    expect(signIns()).toBe(1);
+  });
+
+  it('approved just as the person leaves, it signs nobody in', async () => {
+    await atEmailStep();
+    const prompt = await openPrompt();
+    const back = await button('Back');
+    prompt.approve();
+    fireEvent.click(back);
+    await screen.findByLabelText('Phone number');
+    await settled();
+    // Nor does its loader cover the form the person is on now.
+    expect(screen.getByLabelText('Phone number')).toBeInTheDocument();
+    expect(lines()).not.toContain('GET /me');
+    expect(signIns()).toBe(0);
+    expectNoTrace();
+  });
+
+  it('approved, and left while its account is read: the form is back at once, and only the text signs in', async () => {
+    const me = gate();
+    reading = me.promise;
+    await atEmailStep();
+    const prompt = await openPrompt();
+    prompt.approve();
+    await waitFor(() => expect(lines()).toContain('GET /me'));
+    fireEvent.click(await button('Back'));
+    await signInByText();
+    me.open();
+    await settled();
+    expect(signIns()).toBe(1);
+    expectNoTrace();
+  });
+
+  it('asked on the code screen, then “Use another account”: the prompt ends', async () => {
+    open();
+    await typeEmail();
+    const prompt = await openPrompt('Use a passkey instead');
+    fireEvent.click(await button('Use another account'));
+    fireEvent.click(await button('Use phone number'));
+    expect(prompt.ended).toBe(true);
+    expectNoTrace();
+    await signInByText();
+    prompt.approve();
+    await settled();
+    expect(signIns()).toBe(1);
+  });
+
+  it('approved on the code screen, and left while its account is read: only the text signs in', async () => {
+    const me = gate();
+    reading = me.promise;
+    open();
+    await typeEmail();
+    const prompt = await openPrompt('Use a passkey instead');
+    prompt.approve();
+    await waitFor(() => expect(lines()).toContain('GET /me'));
+    fireEvent.click(await button('Use another account'));
+    fireEvent.click(await button('Use phone number'));
+    await signInByText();
+    me.open();
+    await settled();
+    expect(signIns()).toBe(1);
+    expectNoTrace();
+  });
+
+  it('“Back to accounts” ends it too, though the screen stays', async () => {
+    localStorage.setItem(
+      'dimo_accounts',
+      JSON.stringify([
+        { email: 'kim@x.co', subOrganizationId: 'sub-kim', lastUsedAt: 1 },
+      ]),
+    );
+    open();
+    fireEvent.click(await button('Use another account'));
+    const prompt = await openPrompt();
+    fireEvent.click(await button('Back to accounts'));
+    await screen.findByRole('heading', { name: 'Choose an account' });
+    expect(prompt.ended).toBe(true);
+    prompt.approve();
+    await settled();
+    expect(signIns()).toBe(0);
+    expectNoTrace();
+    // The form can ask again.
+    fireEvent.click(await button('Use another account'));
+    fireEvent.click(await button('Sign in with a passkey'));
+    await waitFor(() => expect(mocks.prompts).toHaveLength(2));
+  });
+
+  it('its own loader, which hides the form, doesn’t end it', async () => {
+    const me = gate();
+    reading = me.promise;
+    open();
+    const prompt = await openPrompt();
+    prompt.approve();
+    await waitFor(() => expect(lines()).toContain('GET /me'));
+    expect(screen.queryByLabelText('Email')).toBeNull();
+    expect(prompt.ended).toBe(false);
+    me.open();
+    await signedIn();
+    expect(signIns()).toBe(1);
   });
 });
 

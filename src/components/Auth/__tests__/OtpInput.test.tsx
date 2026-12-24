@@ -689,9 +689,11 @@ describe('"Use a passkey instead"', () => {
     });
     expect(mockStartPasskey).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(mockPasskeySignIn).toHaveBeenCalledWith(SESSION, {
-        email: 'jun@example.com',
-      }),
+      expect(mockPasskeySignIn).toHaveBeenCalledWith(
+        SESSION,
+        { email: 'jun@example.com' },
+        expect.any(AbortSignal),
+      ),
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -797,6 +799,26 @@ describe('"Use a passkey instead"', () => {
     fireEvent.click(passkeyLink()!);
     await act(async () => {});
     expect(mockStartPasskey).not.toHaveBeenCalled();
+  });
+
+  it('while a code is being verified, no other account can start signing in', async () => {
+    let fail!: (error: unknown) => void;
+    mockComplete.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await renderTyped();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    const other = () => screen.getByRole('button', { name: 'Use another account' });
+    expect(other()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(other());
+    expect(mockResetUser).not.toHaveBeenCalled();
+    await act(async () => fail(new V2CodeError('invalid', 'x')));
+    expect(other()).not.toHaveAttribute('aria-disabled');
   });
 
   // The person is on the code screen already: the copy points at the code,
