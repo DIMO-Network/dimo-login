@@ -24,12 +24,16 @@ import {
 
 /**
  * Screens a sign-in leads to and goes on from, never a flow of their own: the
- * passkey offer (after an email-code sign-in) and the relay notice (during a
- * sign-up). As an app's entry state they'd lead nowhere after sign-in.
+ * passkey offer (after an email-code sign-in), the relay notice (during a
+ * sign-up) and a phone sign-in's own screens. As an app's entry state they'd
+ * lead nowhere after sign-in.
  */
 const SIGN_IN_ONLY_STATES: ReadonlySet<UiStates> = new Set([
   UiStates.PASSKEY_OFFER,
   UiStates.PHONE_ADD,
+  UiStates.PHONE_INPUT,
+  UiStates.PHONE_CODE,
+  UiStates.PHONE_EMAIL,
   UiStates.SIGNUP_RELAY_NOTICE,
   UiStates.APP_SIGN_IN,
 ]);

@@ -41,9 +41,11 @@ import { clearSessionData } from '../services/storageService';
 import { signInStepsWithSigner, type SignInSteps } from '../services/walletLoader';
 // Types only: both modules load later, with the code screen and the wallet.
 import type { KeySession, SignedUp } from '../services/v2/accountSession';
-import type { v2CodeSession } from '../services/v2/codeSignIn';
+import type { CodeSession } from '../services/v2/codeSignIn';
+import type { PhoneCodeArgs } from '../services/v2/phoneCode';
 import { useSignUpFlow, type SignUp, type SignUpDraft } from '../hooks/useSignUpFlow';
 import { usePasskeyOfferGate } from '../hooks/usePasskeyOfferGate';
+import { usePhoneProof } from '../hooks/usePhoneProof';
 import type { AccountRequest } from '../utils/loginPrompt';
 import { sendSignInNotice } from '../services/signInNotice';
 
@@ -67,6 +69,12 @@ interface AuthContextProps {
   jwt: string;
   setJwt: React.Dispatch<React.SetStateAction<string>>;
   completeOTPLogin: (args: OTPAuthArgs) => Promise<void>;
+  /**
+   * Signs in with a code texted to a number (PHONE_CODE): the account that has
+   * it, or, when none does, on to the person's email with the number proven
+   * (usePhoneProof). Rejects as phoneCode does, or as a deploy.
+   */
+  completePhoneLogin: (args: PhoneCodeArgs) => Promise<void>;
   /**
    * Opens the wallet session. Without one it goes to the sign-in screen itself and
    * answers null; `beforeSignIn` runs right before that, while this screen is still up.
@@ -174,10 +182,8 @@ export const AuthProvider = ({
   const passkeyRecovery = useRef(false);
   // A code's session, kept until its sign-in is done: trying again after a
   // failure past the code (the deploy, the wallet) needs no new code.
-  const codeLogin = useRef<{
-    codeId: string;
-    login: Awaited<ReturnType<typeof v2CodeSession>>;
-  } | null>(null);
+  const codeLogin = useRef<{ codeId: string; login: CodeSession } | null>(null);
+  const phoneProof = usePhoneProof();
   const markPasskeyRecovery = () => {
     passkeyRecovery.current = true;
   };
@@ -188,6 +194,8 @@ export const AuthProvider = ({
     passkeyOffer.drop();
     passkeyRecovery.current = false;
     codeLogin.current = null;
+    // Another person may come next: this number is never theirs.
+    phoneProof.drop();
   };
 
   const [emailFormIntent, setEmailFormIntent] = useState(false);
@@ -394,22 +402,61 @@ export const AuthProvider = ({
       }
       codeLogin.current = { codeId: args.otpId, login };
     }
-    const { account, stamper, session } = login;
+    await signInWithCode(steps, login);
+  };
+
+  /**
+   * From the session a code opened to signed in. `texted`: the code went to a
+   * number, so there is none to offer, and accounts has told the account of
+   * the sign-in already (/v2/login/phone).
+   */
+  const signInWithCode = async (
+    steps: SignInSteps,
+    { account, stamper, session }: CodeSession,
+    { texted = false }: { texted?: boolean } = {},
+  ) => {
     setUser(account);
     await steps.ensureDeployed(session.session, await steps.readAccount(session.session));
     const result = await authenticate(account, steps, stamper);
     // Only here: never after a passkey sign-in or a silent resume. The passkey
-    // offer first; the phone's waits for another code sign-in.
-    const offerPasskey = await passkeyOffer.decide(account, {
-      ignoreSnooze: passkeyRecovery.current,
-    });
-    const offerPhone = !offerPasskey && (await passkeyOffer.decidePhone(account));
+    // offer first; the phone's waits for another code sign-in. After a texted
+    // code, only an account with no passkey at all is offered one.
+    const offerPasskey =
+      !(texted && account.hasPasskey) &&
+      (await passkeyOffer.decide(account, { ignoreSnooze: passkeyRecovery.current }));
+    const offerPhone =
+      !offerPasskey && !texted && (await passkeyOffer.decidePhone(account));
     codeLogin.current = null;
     completeLogin(account, result, session, {
       offerPasskey,
       offerPhone,
-      noticeSession: session.session,
+      noticeSession: texted ? undefined : session.session,
     });
+  };
+
+  /**
+   * As completeOTPLogin, for a code texted to a number. A number on no account
+   * keeps its proof, in memory only, and asks for the email.
+   */
+  const completePhoneLogin = async (args: PhoneCodeArgs) => {
+    // A number proven before this one is no part of this sign-in.
+    phoneProof.drop();
+    const steps = await signInStepsWithSigner();
+    let login =
+      codeLogin.current?.codeId === args.codeId ? codeLogin.current.login : null;
+    if (!login) {
+      const { phoneCodeSession } = await import('../services/v2/phoneCode');
+      const opened = await phoneCodeSession(args, steps);
+      if ('proof' in opened) {
+        phoneProof.hold(opened.proof);
+        // Back from the email leads to the number: this code is done with.
+        setUiState(UiStates.PHONE_EMAIL, { setBack: true, removeCurrent: true });
+        return;
+      }
+      login = opened;
+      codeLogin.current = { codeId: args.codeId, login };
+    }
+    await signInWithCode(steps, login, { texted: true });
   };
 
   const checkSession = async (toSignIn: (screen: UiStates) => void) => {
@@ -551,6 +598,7 @@ export const AuthProvider = ({
         jwt,
         setJwt,
         completeOTPLogin,
+        completePhoneLogin,
         validateSession,
         resetUser,
         resumeAccount,

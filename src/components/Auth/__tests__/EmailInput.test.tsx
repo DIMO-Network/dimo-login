@@ -34,7 +34,7 @@ const mockResume = vi.fn();
 // What the app asked for, as AuthContext holds it until someone signs in here.
 const mockRequest: { prompt?: string; loginHint?: string } = {};
 // "Use my email instead" (the relay notice) asks for the email form once.
-const mockEmailForm = { intent: false, clear: vi.fn() };
+const mockEmailForm = { intent: false, clear: vi.fn(), open: vi.fn() };
 // AuthContext's end of a passkey sign-in: reads, deploys and signs in the account.
 const mockPasskeySignIn = vi.fn();
 vi.mock('../../../context/AuthContext', () => ({
@@ -43,8 +43,15 @@ vi.mock('../../../context/AuthContext', () => ({
     accountRequest: mockRequest,
     emailFormIntent: mockEmailForm.intent,
     clearEmailFormIntent: mockEmailForm.clear,
+    openEmailForm: mockEmailForm.open,
     signInWithPasskeySession: mockPasskeySignIn,
   }),
+}));
+// Whether accounts lets this visitor sign in with a phone number.
+const mockPhoneStatus = vi.fn();
+vi.mock('../../../services/v2/phoneStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/v2/phoneStatus')>()),
+  phoneStatus: () => mockPhoneStatus(),
 }));
 let mockEmbedded = false;
 vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockEmbedded }));
@@ -58,6 +65,8 @@ vi.mock('../../../services/walletLoader', () => ({
   loadSignInSteps: () => mockLoadSteps(),
 }));
 const mockUi = {
+  uiState: 'EMAIL_INPUT',
+  componentData: null,
   error: null,
   setError: vi.fn(),
   altTitle: false,
@@ -88,6 +97,10 @@ import {
 } from '../../../hooks/usePasskeyAutofill';
 import { setForceEmail } from '../../../stores/AuthStateStore';
 import { getEmailChoice } from '../../../services/storageService';
+import { rememberSignInWith, signInWith } from '../../../services/accountStore';
+import { OPEN_ON_PHONE_WAIT_MS } from '../../../hooks/usePhoneLink';
+import { UiStates } from '../../../enums';
+import { PhoneInput } from '../../../screens';
 
 const onSubmit = vi.fn();
 
@@ -117,6 +130,8 @@ beforeEach(() => {
   delete mockRequest.loginHint;
   mockExchanging = false;
   mockEmailForm.intent = false;
+  mockUi.uiState = UiStates.EMAIL_INPUT;
+  mockPhoneStatus.mockResolvedValue({ signIn: 'off', offers: false, country: null });
   setForceEmail(false);
   mockGo.mockResolvedValue(undefined);
   mockOAuthUrl = 'https://accounts.example/oauth';
@@ -490,6 +505,186 @@ it('offers every account, and an empty field, once the app’s request is spent'
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
   expect(screen.getByLabelText('Email')).toHaveValue('');
+});
+
+describe('signing in with a phone number', () => {
+  const ON = { signIn: 'on', offers: false, country: 'US' };
+  const phoneLink = () => screen.queryByRole('button', { name: 'Use phone number' });
+  const show = async () => {
+    const view = render(<EmailInput onSubmit={onSubmit} />);
+    await act(async () => {});
+    return view;
+  };
+
+  it('shows the link on the email form where it is offered, and nowhere else', async () => {
+    const off = await show();
+    expect(phoneLink()).toBeNull();
+    off.unmount();
+
+    mockPhoneStatus.mockResolvedValue(ON);
+    await show();
+    expect(phoneLink()).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(mockUi.setUiState).not.toHaveBeenCalled();
+  });
+
+  it('isn’t on the chooser', async () => {
+    mockPhoneStatus.mockResolvedValue(ON);
+    seed('alice@x.co');
+    await show();
+    expect(phoneLink()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
+    expect(phoneLink()).toBeInTheDocument();
+  });
+
+  it('swaps the email field for the number, and nothing else; the other way back too', async () => {
+    mockPhoneStatus.mockResolvedValue(ON);
+    const { rerender } = await show();
+    const others = () =>
+      screen
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+        .slice(-3);
+    const before = others();
+    expect(before).toEqual(['Continue with Google', 'Continue with Apple', 'Cancel']);
+
+    fireEvent.click(phoneLink()!);
+    expect(mockUi.setUiState.mock.calls).toEqual([[UiStates.PHONE_INPUT]]);
+    expect(signInWith()).toBe('phone');
+
+    mockUi.uiState = UiStates.PHONE_INPUT;
+    rerender(<EmailInput onSubmit={onSubmit} />);
+    const number = await screen.findByLabelText('Phone number');
+    // The person goes on where they clicked.
+    expect(number).toHaveFocus();
+    expect(screen.queryByLabelText('Email')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(others()).toEqual(before);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use email' }));
+    expect(mockEmailForm.open).toHaveBeenCalledTimes(1);
+    expect(signInWith()).toBe('email');
+    mockUi.uiState = UiStates.EMAIL_INPUT;
+    rerender(<EmailInput onSubmit={onSubmit} />);
+    expect(screen.getByLabelText('Email')).toHaveFocus();
+  });
+
+  it('with accounts to choose from, “Use email” leads to the email form, not the chooser', async () => {
+    seed('alice@x.co');
+    mockUi.uiState = UiStates.PHONE_INPUT;
+    const { rerender } = await show();
+    expect(await screen.findByLabelText('Phone number')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use email' }));
+    mockUi.uiState = UiStates.EMAIL_INPUT;
+    rerender(<EmailInput onSubmit={onSubmit} />);
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+  });
+
+  it('“Back to accounts” leads from the number to the chooser', async () => {
+    seed('alice@x.co');
+    mockUi.uiState = UiStates.PHONE_INPUT;
+    const { rerender } = await show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to accounts' }));
+    expect(mockUi.setUiState.mock.calls).toEqual([[UiStates.EMAIL_INPUT]]);
+    mockUi.uiState = UiStates.EMAIL_INPUT;
+    rerender(<EmailInput onSubmit={onSubmit} />);
+    expect(
+      screen.getByRole('heading', { name: 'Choose an account' }),
+    ).toBeInTheDocument();
+  });
+
+  describe('opening on it', () => {
+    let preload: Mock;
+    beforeEach(() => {
+      preload = vi.spyOn(PhoneInput, 'preload').mockResolvedValue({} as never) as Mock;
+      mockPhoneStatus.mockResolvedValue(ON);
+      rememberSignInWith('phone');
+    });
+    const openedOnPhone = () =>
+      mockUi.setUiState.mock.calls.some(([state]) => state === UiStates.PHONE_INPUT);
+
+    it('opens on the phone when that was the last choice', async () => {
+      render(<EmailInput onSubmit={onSubmit} />);
+      // Nothing to type in and lose while accounts answers.
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await waitFor(() => expect(openedOnPhone()).toBe(true));
+    });
+
+    it('opens on the email with a hint, with remembered accounts to choose from, and while Google or Apple returns', async () => {
+      const opensOnEmail = async () => {
+        const { unmount } = await show();
+        expect(openedOnPhone()).toBe(false);
+        unmount();
+      };
+      mockRequest.loginHint = 'jun@example.com';
+      await opensOnEmail();
+      delete mockRequest.loginHint;
+
+      seed('alice@x.co');
+      await opensOnEmail();
+      localStorage.removeItem('dimo_accounts');
+
+      mockExchanging = true;
+      await opensOnEmail();
+      mockExchanging = false;
+
+      // “Use my email instead”.
+      mockEmailForm.intent = true;
+      await opensOnEmail();
+      mockEmailForm.intent = false;
+
+      // A number on no account: its email comes next.
+      mockUi.uiState = UiStates.PHONE_EMAIL;
+      await opensOnEmail();
+      mockUi.uiState = UiStates.EMAIL_INPUT;
+
+      // The same page with none of these.
+      await show();
+      expect(openedOnPhone()).toBe(true);
+    });
+
+    it('opens on the email when Google’s return failed: its error shows there', async () => {
+      mockExchanging = true;
+      const { rerender } = await show();
+      mockExchanging = false;
+      rerender(<EmailInput onSubmit={onSubmit} />);
+      await act(async () => {});
+      expect(screen.getByLabelText('Email')).toBeInTheDocument();
+      expect(openedOnPhone()).toBe(false);
+    });
+
+    it.each([
+      ['the last choice was the email', () => rememberSignInWith('email')],
+      [
+        'it isn’t offered any more',
+        () => mockPhoneStatus.mockResolvedValue({ ...ON, signIn: 'off' }),
+      ],
+      ['its form can’t load', () => preload.mockRejectedValue(new Error('chunk'))],
+    ])('opens on the email when %s', async (_, given) => {
+      given();
+      await show();
+      expect(screen.getByLabelText('Email')).toBeInTheDocument();
+      expect(openedOnPhone()).toBe(false);
+    });
+
+    it('waits for accounts only so long, and never swaps the field under someone typing', async () => {
+      let answer = (_status: unknown) => {};
+      mockPhoneStatus.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await show();
+      expect(screen.queryByLabelText('Email')).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(OPEN_ON_PHONE_WAIT_MS);
+      });
+      expect(screen.getByLabelText('Email')).toBeInTheDocument();
+      await act(async () => answer(ON));
+      expect(phoneLink()).toBeInTheDocument();
+      expect(openedOnPhone()).toBe(false);
+    });
+  });
 });
 
 describe('Sign in with a passkey', () => {

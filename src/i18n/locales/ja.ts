@@ -147,6 +147,8 @@ const ja: LocaleResources = {
   'signin.google': 'Googleで続行',
   'signin.apple': 'Appleで続行',
   'signin.passkey': 'パスキーでサインイン',
+  'signin.use_phone': '電話番号を使う',
+  'signin.use_email': 'メールアドレスを使う',
   'signin.signing_in': 'サインインしています…',
   'signin.error.details':
     'アカウント情報を取得できませんでした。もう一度お試しください。',
@@ -199,6 +201,19 @@ const ja: LocaleResources = {
   'phone.error_code': 'コードが正しくありません。確認してもう一度お試しください。',
   'phone.error_number':
     'この番号にSMSを送信できませんでした。確認してもう一度お試しください。',
+  'phone.us_ca_hint':
+    '現在ご利用いただけるのは米国とカナダの番号のみです。SMSの受信料やデータ通信料がかかる場合があります。',
+  'phone.error_incomplete': '米国またはカナダの10桁の電話番号を入力してください。',
+  'phone.error_country':
+    'この国の番号にはまだSMSを送信できません。代わりにメールアドレスを使ってください。',
+  'phone.error_locked': 'この番号へのコードの送信回数が多すぎます。',
+  'phone.error_locked_next':
+    '{{time}}後にもう一度お試しいただくか、メールアドレスを使ってください。',
+  'phone.error_off': '現在、SMSでコードを送信できません。',
+  'phone.error_off_next': '代わりにメールアドレスを使ってください。',
+  'phone.error_refused': 'この番号にSMSを送信できませんでした。',
+  'phone.error_refused_next':
+    '固定電話や一部のインターネット電話の番号はSMSを受信できません。代わりにメールアドレスを使ってください。',
   'otp.in_seconds': '{{seconds}}秒後',
   'otp.label': '確認コード',
   'otp.digit_label': '6桁中{{index}}桁目',
@@ -214,6 +229,15 @@ const ja: LocaleResources = {
     'そのパスキーは登録されていません。送信したコードを使ってください。',
   'otp.error.passkey':
     'パスキーを使用できませんでした。もう一度お試しいただくか、送信したコードを使ってください。',
+  'otp.body_phone': '{{phone}}に6桁のコードを送信しました。有効期限は5分です。',
+  'otp.use_email': '代わりにメールアドレスを使う',
+  'otp.contact_support': 'サポートに問い合わせる',
+  'otp.error.used': 'コードの確認に3回失敗しました。',
+  'otp.error.used_next': '続けるには、コードを再送信してください。',
+  'otp.error.locked': '試行回数が多すぎます。{{time}}後にもう一度お試しください。',
+  'otp.error.locked_next': 'または、メールアドレスでサインインしてください。',
+  'otp.error.support': 'この番号ではサインインできません。',
+  'otp.error.support_next': '問題を解決しますので、DIMOサポートにお問い合わせください。',
   'signup.relay.title': 'Appleがメールアドレスを非公開にしています',
   'signup.relay.body':
     '{{email}} でサインインしようとしています。これはAppleがあなたのアドレスを隠すために作成したアドレスです。ご自身のメールアドレスのアカウントとは別の、新しいDIMOアカウントが作成されます。車両や共有の設定は元のアカウントに残ります。',

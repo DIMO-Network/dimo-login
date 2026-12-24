@@ -163,6 +163,8 @@ const en = {
   'signin.google': 'Continue with Google',
   'signin.apple': 'Continue with Apple',
   'signin.passkey': 'Sign in with a passkey',
+  'signin.use_phone': 'Use phone number',
+  'signin.use_email': 'Use email',
   'signin.signing_in': 'Signing you in…',
   'signin.error.details': 'Couldn’t get your account details. Try again.',
   'signin.error.oauth': 'Couldn’t finish signing in with Google or Apple. Try again.',
@@ -210,6 +212,18 @@ const en = {
   'phone.error': 'Couldn’t add your phone number. Try again.',
   'phone.error_code': 'That code didn’t work. Check it and try again.',
   'phone.error_number': 'We couldn’t text this number. Check it and try again.',
+  'phone.us_ca_hint':
+    'US and Canada numbers only for now. Message and data rates may apply.',
+  'phone.error_incomplete': 'Enter a 10-digit US or Canada number.',
+  'phone.error_country':
+    'We can’t text numbers in this country yet. Use your email instead.',
+  'phone.error_locked': 'Too many codes for this number.',
+  'phone.error_locked_next': 'Try again in {{time}}, or use your email.',
+  'phone.error_off': 'We can’t text codes right now.',
+  'phone.error_off_next': 'Use your email instead.',
+  'phone.error_refused': 'We couldn’t text this number.',
+  'phone.error_refused_next':
+    'Landlines and some internet numbers don’t get texts. Use your email instead.',
   'otp.in_seconds': 'in {{seconds}} s',
   'otp.label': 'Verification code',
   'otp.digit_label': 'Digit {{index}} of 6',
@@ -223,6 +237,15 @@ const en = {
   'otp.error.passkey_unknown':
     'That passkey isn’t one we know. Use the code we sent instead.',
   'otp.error.passkey': 'Couldn’t use your passkey. Try again, or use the code we sent.',
+  'otp.body_phone': 'We sent a 6-digit code to {{phone}}. It expires in 5 minutes.',
+  'otp.use_email': 'Use email instead',
+  'otp.contact_support': 'Contact support',
+  'otp.error.used': 'That code didn’t work three times.',
+  'otp.error.used_next': 'Send a new code to keep going.',
+  'otp.error.locked': 'Too many tries. Try again in {{time}}.',
+  'otp.error.locked_next': 'Or sign in with your email.',
+  'otp.error.support': 'We can’t sign you in with this number.',
+  'otp.error.support_next': 'Contact DIMO support so we can fix it.',
   'signup.relay.title': 'Apple is hiding your email',
   'signup.relay.body':
     'You’re signing in with {{email}}, an address Apple made to hide yours. This creates a new DIMO account, separate from any account you have under your own email. Vehicles and shares stay with the account they’re in.',

@@ -3,7 +3,7 @@ import es from '../locales/es';
 import ja from '../locales/ja';
 import zhHans from '../locales/zh-Hans';
 import zhHant from '../locales/zh-Hant';
-import { formatDate, formatList } from '../format';
+import { formatDate, formatList, formatWait } from '../format';
 import { normalizeLanguage, resolveLanguage, storeLanguage } from '../language';
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
@@ -54,6 +54,15 @@ describe('locales', () => {
     const date = BigInt(Math.floor(Date.UTC(2027, 9, 27) / 1000));
     expect(formatDate(date, 'es')).toBe('27 oct 2027');
     expect(formatList(['eléctricos', 'híbridos'], 'es')).toBe('eléctricos y híbridos');
+  });
+
+  it('says how long to wait in whole minutes or hours, rounded up', () => {
+    expect(formatWait(700, 'en')).toBe('12 minutes');
+    expect(formatWait(20, 'en')).toBe('1 minute');
+    expect(formatWait(3_600, 'en')).toBe('1 hour');
+    expect(formatWait(3_700, 'en')).toBe('2 hours');
+    expect(formatWait(700, 'es')).toBe('12 minutos');
+    expect(formatWait(700, 'zh-Hans')).toBe('12分钟');
   });
 });
 

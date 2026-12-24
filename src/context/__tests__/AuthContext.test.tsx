@@ -14,6 +14,9 @@ import {
 import { NoAccountForEmailError, v2CodeSession } from '../../services/v2/codeSignIn';
 import { PasskeyOffer } from '../../screens';
 import { shouldOfferPasskey } from '../../services/passkeyOffer';
+import { phoneCodeSession } from '../../services/v2/phoneCode';
+import type { PhoneCodeProof } from '@dimo-network/transactions/accounts';
+import { usePhoneProof } from '../../hooks/usePhoneProof';
 import { sendSignInNotice } from '../../services/signInNotice';
 import { UiStates } from '../../enums';
 
@@ -34,6 +37,19 @@ vi.mock('../../services/v2/codeSignIn', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/v2/codeSignIn')>()),
   v2CodeSession: vi.fn(),
 }));
+vi.mock('../../services/v2/phoneCode', () => ({ phoneCodeSession: vi.fn() }));
+// AuthContext.signer.test decides on the phone offer for real.
+const mockDecidePhone = vi.hoisted(() => vi.fn());
+vi.mock('../../hooks/usePasskeyOfferGate', async (importOriginal) => {
+  const { usePasskeyOfferGate } =
+    await importOriginal<typeof import('../../hooks/usePasskeyOfferGate')>();
+  return {
+    usePasskeyOfferGate: (setUiState: Parameters<typeof usePasskeyOfferGate>[0]) => {
+      const gate = usePasskeyOfferGate(setUiState);
+      return { ...gate, decidePhone: (account: never) => mockDecidePhone(account) };
+    },
+  };
+});
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -85,6 +101,7 @@ const meFor = (subOrganizationId: string, extra: Record<string, unknown> = {}) =
   hasPasskey: true,
   credentialIds: ['cred-1'],
   hasPhone: false,
+  phone: null,
   ...extra,
 });
 /** A passkey session STAMP_LOGIN opened: its key, which only this page holds, and its JWT. */
@@ -1107,6 +1124,65 @@ describe('AuthContext passkey sign-in', () => {
     expect(steps.passkeyAccount).toHaveBeenCalledWith('passkey-jwt', {});
     expect(account).toMatchObject({ email: 'sub-z@x.co', subOrganizationId: 'sub-z' });
     expect(auth.user.subOrganizationId).toBe('sub-z');
+  });
+});
+
+describe('AuthContext phone sign-in', () => {
+  const TEXTED = {
+    phone: '+12125550123',
+    codeId: 'phone-code-1',
+    code: '481234',
+    encryptionTarget: 'target',
+  };
+  const PROOF = { phone: '+12125550199', codeId: 'phone-code-0' } as PhoneCodeProof;
+  const opened = (hasPasskey: boolean) => ({
+    account: {
+      email: 'alice@x.co',
+      subOrganizationId: 'sub-a',
+      hasPasskey,
+      credentialIds: hasPasskey ? ['cred-1'] : [],
+      hasPhone: true,
+      walletAddress: null,
+      smartContractAddress: null,
+      emailVerified: true,
+    },
+    stamper: { stamp: 'v2-key' } as never,
+    session: CODE_SESSION as never,
+  });
+  const signInByText = async () => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    await act(() => auth.completePhoneLogin(TEXTED));
+  };
+
+  beforeEach(() => {
+    vi.mocked(shouldOfferPasskey).mockResolvedValue(true);
+    vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
+    // The account would be offered a phone after an emailed code.
+    mockDecidePhone.mockResolvedValue(true);
+  });
+  afterEach(() => usePhoneProof().drop());
+
+  it('offers a passkey to an account with none', async () => {
+    vi.mocked(phoneCodeSession).mockResolvedValue(opened(false));
+    await signInByText();
+    expect(setUiState).toHaveBeenLastCalledWith(UiStates.PASSKEY_OFFER);
+  });
+
+  it('never offers a phone number, nor tells accounts of the sign-in again', async () => {
+    vi.mocked(phoneCodeSession).mockResolvedValue(opened(true));
+    await signInByText();
+    expect(auth.jwt).toBe(JWT);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_OFFER);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PHONE_ADD);
+    expect(sendSignInNotice).not.toHaveBeenCalled();
+  });
+
+  it('forgets a number proven before this one, which another account may have', async () => {
+    usePhoneProof().hold(PROOF);
+    vi.mocked(phoneCodeSession).mockResolvedValue(opened(true));
+    await signInByText();
+    expect(usePhoneProof().held()).toBeNull();
   });
 });
 

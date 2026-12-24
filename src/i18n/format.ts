@@ -58,6 +58,18 @@ export const formatDateTimeUTC = (
 export const formatPrice = (value: number, currency: string, lng?: string) =>
   new Intl.NumberFormat(locale(lng), { style: 'currency', currency }).format(value);
 
+/** "12 minutes" / "12 分" / "2 hours": how long until a lock ends, rounded up. */
+export const formatWait = (seconds: number, lng?: string) => {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  const [value, unit] =
+    minutes < 60 ? [minutes, 'minute'] : [Math.ceil(minutes / 60), 'hour'];
+  return new Intl.NumberFormat(locale(lng), {
+    style: 'unit',
+    unit,
+    unitDisplay: 'long',
+  }).format(value);
+};
+
 /** "A, B and C" / "A、B、C" / "A, B y C". */
 export const formatList = (items: string[], lng?: string) => {
   const ListFormat = (

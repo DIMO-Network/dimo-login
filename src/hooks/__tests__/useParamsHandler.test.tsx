@@ -96,16 +96,20 @@ describe('entryState=CONNECTED_APPS', () => {
 });
 
 describe('screens only a sign-in leads to', () => {
-  it.each(['PASSKEY_OFFER', 'SIGNUP_RELAY_NOTICE', 'APP_SIGN_IN'])(
-    'drops entryState=%s, as an unknown state',
-    (entryState) => {
-      const { apply, state } = setup();
-      apply({ entryState });
-      expect(state().entryState).toBeUndefined();
-      expect(mockUi.setUiState).not.toHaveBeenCalled();
-      expect(mockUi.setEntryState).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    'PASSKEY_OFFER',
+    'SIGNUP_RELAY_NOTICE',
+    'APP_SIGN_IN',
+    'PHONE_INPUT',
+    'PHONE_CODE',
+    'PHONE_EMAIL',
+  ])('drops entryState=%s, as an unknown state', (entryState) => {
+    const { apply, state } = setup();
+    apply({ entryState });
+    expect(state().entryState).toBeUndefined();
+    expect(mockUi.setUiState).not.toHaveBeenCalled();
+    expect(mockUi.setEntryState).not.toHaveBeenCalled();
+  });
 });
 
 describe('a v2 share request (grantee, abilities)', () => {

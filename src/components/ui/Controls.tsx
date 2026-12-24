@@ -89,10 +89,26 @@ export const TextField = React.forwardRef<
     onChange?: React.ChangeEventHandler<HTMLInputElement>;
     /** Accessible name of the clear button; the button shows only with a value. */
     clearLabel?: string;
+    /** A link beside the label, such as one that swaps the field for another. */
+    action?: { label: React.ReactNode; onClick: () => void };
+    /** Shown before what is typed, such as a fixed country code. */
+    lead?: React.ReactNode;
   }
 >(
   (
-    { label, hint, error, onValueChange, onChange, clearLabel, className, id, ...input },
+    {
+      label,
+      hint,
+      error,
+      onValueChange,
+      onChange,
+      clearLabel,
+      action,
+      lead,
+      className,
+      id,
+      ...input
+    },
     ref,
   ) => {
     const autoId = useId();
@@ -101,8 +117,26 @@ export const TextField = React.forwardRef<
     const errorId = error ? `${inputId}-error` : undefined;
     return (
       <div className={cn('flex flex-col gap-2', className)}>
-        {label && <FieldLabel htmlFor={inputId}>{label}</FieldLabel>}
+        {label && (
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
+            {action && (
+              <button
+                type="button"
+                className="text-[13px] font-semibold leading-[18px] text-ink underline underline-offset-2"
+                onClick={action.onClick}
+              >
+                {action.label}
+              </button>
+            )}
+          </div>
+        )}
         <div className={fieldShell}>
+          {lead && (
+            <span className="mr-2 border-r border-outline pr-2 text-[14px] leading-5 text-muted">
+              {lead}
+            </span>
+          )}
           <input
             ref={ref}
             id={inputId}

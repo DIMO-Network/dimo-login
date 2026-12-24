@@ -14,6 +14,7 @@ import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
+import { statusOf } from '../../utils/errorStatus';
 import { canSignInWithPasskey } from '../../utils/passkeySignIn';
 import { reportOnce } from '../../utils/reportOnce';
 
@@ -34,12 +35,6 @@ interface OtpInputProps {
 // codeRejected: the code itself was wrong, so the boxes show as invalid; a
 // code that couldn't be sent leaves them alone.
 type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
-
-/** The HTTP status a failure carries (V2CodeError, the SDK's errors), if any. */
-const statusOf = (err: unknown): number | undefined => {
-  const { status } = (err ?? {}) as { status?: unknown };
-  return typeof status === 'number' ? status : undefined;
-};
 
 /** accounts' lock after too many codes or tries (429). */
 const isLock = (err: unknown) => err instanceof V2CodeError && err.kind === 'locked';

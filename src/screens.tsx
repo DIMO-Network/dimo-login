@@ -121,6 +121,13 @@ const screens = {
       default: m.PhoneAdd,
     })),
   ),
+  // The number's part of the sign-in screen, which EmailInput shows around it.
+  [UiStates.PHONE_INPUT]: lazyScreen(() =>
+    import('./components/Auth/PhoneInput').then((m) => ({ default: m.PhoneInput })),
+  ),
+  [UiStates.PHONE_CODE]: lazyScreen(() =>
+    import('./components/Auth/PhoneCode').then((m) => ({ default: m.PhoneCode })),
+  ),
   [UiStates.VEHICLE_MANAGER]: lazyScreen(() =>
     import('./components/Vehicles/VehicleManager').then((m) => ({
       default: m.VehicleManager,
@@ -215,6 +222,8 @@ export const PasskeyGeneration = screens[UiStates.PASSKEY_GENERATOR];
 export const RelayEmailNotice = screens[UiStates.SIGNUP_RELAY_NOTICE];
 export const PasskeyOffer = screens[UiStates.PASSKEY_OFFER];
 export const PhoneAdd = screens[UiStates.PHONE_ADD];
+export const PhoneInput = screens[UiStates.PHONE_INPUT];
+export const PhoneCode = screens[UiStates.PHONE_CODE];
 export const VehicleManager = screens[UiStates.VEHICLE_MANAGER];
 export const ManageVehicle = screens[UiStates.MANAGE_VEHICLE];
 export const AdvancedTransaction = screens[UiStates.ADVANCED_TRANSACTION];
@@ -235,7 +244,10 @@ export const ProvisionDeveloperLicense = screens[UiStates.PROVISION_DEVELOPER_LI
 export const ConnectedApps = screens[UiStates.CONNECTED_APPS];
 export const AppSignIn = screens[UiStates.APP_SIGN_IN];
 
-/** The screens a sign-in can pass through after the email screen. */
+/**
+ * The screens a sign-in can pass through after the email screen. The phone's
+ * aren't here: they load once someone chooses it.
+ */
 export const SIGN_IN_STATES: UiStates[] = [
   UiStates.PASSKEY_LOGIN,
   UiStates.OTP_INPUT,

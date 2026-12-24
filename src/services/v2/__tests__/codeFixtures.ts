@@ -69,6 +69,7 @@ export const meAnswer = (overrides: Record<string, unknown> = {}) => ({
   hasPasskey: false,
   credentialIds: [],
   hasPhone: false,
+  phone: null,
   ...overrides,
 });
 

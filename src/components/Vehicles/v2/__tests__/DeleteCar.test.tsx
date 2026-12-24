@@ -64,6 +64,7 @@ const deletion = (
   cid: 'bafytomb',
   deletedAt: new Date('2026-12-09T12:00:00Z'),
   priorErasRetained,
+  priorErasErased: [],
 });
 const incomplete = (
   car: string,
@@ -78,6 +79,7 @@ const incomplete = (
       prevCid: 'bafyprev',
       signedTombstone: {} as PendingCarDeletion['signedTombstone'],
       priorErasRetained,
+      priorErasErased: [],
     },
     new Error('directory down'),
     code,
@@ -91,6 +93,7 @@ beforeEach(() => {
   vi.mocked(previewCarDelete).mockResolvedValue({
     state: 'active',
     priorErasRetained: [],
+    priorErasErased: [],
   });
 });
 
@@ -264,6 +267,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [1, 3],
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -278,6 +282,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -297,6 +302,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(SOFT);
@@ -309,7 +315,11 @@ describe('the preview', () => {
   it('offers to try again when the car could not be checked', async () => {
     vi.mocked(previewCarDelete)
       .mockRejectedValueOnce(new Error('org host down'))
-      .mockResolvedValueOnce({ state: 'active', priorErasRetained: [] });
+      .mockResolvedValueOnce({
+        state: 'active',
+        priorErasRetained: [],
+        priorErasErased: [],
+      });
     renderFlow();
 
     fireEvent.click(screen.getByRole('radio', { name: SOFT }));
@@ -328,7 +338,11 @@ describe('the preview', () => {
     ['deleted-soft', 'It was deleted with its history kept for apps you shared it with.'],
     ['deleted-hard', 'Everything from your ownership was deleted.'],
   ] as const)('says a %s car was already deleted, and how', async (state, how) => {
-    vi.mocked(previewCarDelete).mockResolvedValue({ state, priorErasRetained: [] });
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state,
+      priorErasRetained: [],
+      priorErasErased: [],
+    });
     const { onDone } = renderFlow();
 
     fireEvent.click(screen.getByRole('radio', { name: HARD }));
@@ -346,6 +360,7 @@ describe('the preview', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'sold',
       priorErasRetained: [],
+      priorErasErased: [],
     });
     renderFlow();
 
@@ -628,6 +643,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [1],
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -643,6 +659,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -707,6 +724,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockImplementation(async (_, { mode }) => ({
       state: 'active',
       priorErasRetained: mode === 'hard' ? [1] : [],
+      priorErasErased: [],
     }));
     vi.mocked(sdkDeleteCar).mockResolvedValue(deletion('x', 'soft'));
     const { car } = renderFlow();
@@ -813,7 +831,11 @@ describe('setup errors', () => {
     renderFlow();
     vi.mocked(previewCarDelete)
       .mockRejectedValueOnce(new ClockSkewError(90_000_000))
-      .mockResolvedValueOnce({ state: 'active', priorErasRetained: [] });
+      .mockResolvedValueOnce({
+        state: 'active',
+        priorErasRetained: [],
+        priorErasErased: [],
+      });
 
     fireEvent.click(screen.getByRole('radio', { name: SOFT }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));

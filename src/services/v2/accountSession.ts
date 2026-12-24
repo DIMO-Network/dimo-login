@@ -2,7 +2,7 @@
  * accountSession.ts
  *
  * The accounts v2 calls that need no DID, through the transactions SDK
- * (@dimo-network/transactions/accounts 0.8.x). Each is authenticated by the
+ * (@dimo-network/transactions/accounts). Each is authenticated by the
  * Turnkey session JWT a sign-in opened (Authorization: Bearer): the account
  * (GET /v2/me), its deploy, a sign-up from a proven email code, adding a
  * passkey, and the new-sign-in notice. Passkey sign-in is Turnkey's own way:
@@ -21,7 +21,6 @@ import {
   type MeResponse,
   type MeSignInRequest,
   recordSignInWithSession,
-  type SdkConfig,
   type SessionAccountView,
   signUpWithEmail,
   type StampedRequest,
@@ -33,8 +32,6 @@ import { generateP256KeyPair } from '@turnkey/crypto';
 import type { PasskeyCreationResult } from '../../models/resultTypes';
 import { normalizeEmail } from '../../utils/emailUtils';
 import { reportOnce } from '../../utils/reportOnce';
-import { fetchWithTimeout } from '../../utils/withTimeout';
-import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
 import {
   AccountNeedsSupportError,
   forgetProvenCode,
@@ -44,6 +41,7 @@ import {
   V2CodeError,
 } from './codeSignIn';
 import { PasskeyPromptStamper, type PasskeyPromptOptions } from './passkeyPrompt';
+import { sdkConfig } from './sdkConfig';
 
 export { conditionalMediationAvailable } from './passkeyPrompt';
 
@@ -141,21 +139,6 @@ export class PasskeyOtherAccountError extends Error {
     this.name = 'PasskeyOtherAccountError';
   }
 }
-
-/**
- * The SDK's settings for these calls, read on each call: accounts' origin
- * (the v1 setting ends in /api; the SDK adds /api/v2), DIMO's Turnkey parent
- * organization, and each request bounded by `timeoutMs`. dauth, the directory
- * and the chain aren't used here.
- */
-const sdkConfig = (timeoutMs: number, extra: RequestInit = {}): SdkConfig => ({
-  accountsUrl: new URL(DIMO_ACCOUNTS_BASE_URL).origin,
-  dauthUrl: '',
-  directoryUrl: '',
-  rpcUrls: {},
-  turnkeyParentOrgId: process.env.REACT_APP_TURNKEY_PARENT_ORG_ID ?? '',
-  fetchImpl: (input, init) => fetchWithTimeout(input, { ...init, ...extra }, timeoutMs),
-});
 
 const errorName = (error: unknown) =>
   error instanceof Error ? error.name : typeof error;

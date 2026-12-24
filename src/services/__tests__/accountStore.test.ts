@@ -9,7 +9,9 @@ import {
   listAppsSignedInAs,
   markHasPasskey,
   rememberAccount,
+  rememberSignInWith,
   setWalletSession,
+  signInWith,
   signOutAppHere,
   snoozePasskeyOffer,
   walletSessionEnd,
@@ -391,6 +393,21 @@ describe('the passkey offer', () => {
   it('is not snoozed by a value it can’t read', () => {
     localStorage.setItem('dimo_passkey_offer_sub-a', '"soon"');
     expect(isPasskeyOfferSnoozed('sub-a')).toBe(false);
+  });
+});
+
+describe('how this browser signs in', () => {
+  it('is by email until a phone was chosen, and follows the last choice', () => {
+    expect(signInWith()).toBe('email');
+    rememberSignInWith('phone');
+    expect(signInWith()).toBe('phone');
+    rememberSignInWith('email');
+    expect(signInWith()).toBe('email');
+  });
+
+  it('is by email when the stored choice can’t be read', () => {
+    localStorage.setItem('dimo_sign_in_with', '{');
+    expect(signInWith()).toBe('email');
   });
 });
 

@@ -192,6 +192,22 @@ it('shows the next screen after one that failed', async () => {
   expect(await screen.findByRole('heading', { name: 'All done' })).toBeInTheDocument();
 });
 
+it('keeps the sign-in screen mounted between the email and the phone number', () => {
+  // It finishes a Google or Apple return, which a remount would start again.
+  mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+  const { rerender } = render(<App />);
+  const heading = screen.getByRole('heading', { name: 'Sign in with DIMO' });
+  mockApp.uiState = 'PHONE_INPUT' as UiStates;
+  rerender(<App />);
+  expect(screen.getByRole('heading')).toBe(heading);
+});
+
+it('asks for the email after a number on no account, never showing a blank page', () => {
+  mockApp.uiState = 'PHONE_EMAIL' as UiStates;
+  render(<App />);
+  expect(screen.getByRole('heading', { name: 'Sign in with DIMO' })).toBeInTheDocument();
+});
+
 it('preloads the sign-in screens, the app’s entry screen and the wallet once credentials check out', async () => {
   mockApp.entryState = 'VEHICLE_MANAGER';
   mockApp.waitingForDevLicense = true;

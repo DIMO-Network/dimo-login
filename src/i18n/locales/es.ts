@@ -166,6 +166,8 @@ const es: PluralLocaleResources = {
   'signin.google': 'Continuar con Google',
   'signin.apple': 'Continuar con Apple',
   'signin.passkey': 'Iniciar sesión con una clave de acceso',
+  'signin.use_phone': 'Usar número de teléfono',
+  'signin.use_email': 'Usar correo',
   'signin.signing_in': 'Iniciando sesión…',
   'signin.error.details':
     'No se pudieron obtener los datos de tu cuenta. Inténtalo de nuevo.',
@@ -220,6 +222,18 @@ const es: PluralLocaleResources = {
   'phone.error_code': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
   'phone.error_number':
     'No pudimos enviar un SMS a este número. Revísalo e inténtalo de nuevo.',
+  'phone.us_ca_hint':
+    'Por ahora, solo números de EE. UU. y Canadá. Pueden aplicarse tarifas de mensajes y datos.',
+  'phone.error_incomplete': 'Ingresa un número de 10 dígitos de EE. UU. o Canadá.',
+  'phone.error_country':
+    'Aún no podemos enviar SMS a números de este país. Usa tu correo.',
+  'phone.error_locked': 'Demasiados códigos para este número.',
+  'phone.error_locked_next': 'Inténtalo de nuevo en {{time}} o usa tu correo.',
+  'phone.error_off': 'No podemos enviar códigos por SMS en este momento.',
+  'phone.error_off_next': 'Usa tu correo.',
+  'phone.error_refused': 'No pudimos enviar un SMS a este número.',
+  'phone.error_refused_next':
+    'Los teléfonos fijos y algunos números de internet no reciben SMS. Usa tu correo.',
   'otp.in_seconds': 'en {{seconds}} s',
   'otp.label': 'Código de verificación',
   'otp.digit_label': 'Dígito {{index}} de 6',
@@ -234,6 +248,16 @@ const es: PluralLocaleResources = {
     'No reconocemos esa clave de acceso. Usa el código que te enviamos.',
   'otp.error.passkey':
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o usa el código que te enviamos.',
+  'otp.body_phone': 'Enviamos un código de 6 dígitos al {{phone}}. Vence en 5 minutos.',
+  'otp.use_email': 'Usar el correo',
+  'otp.contact_support': 'Contactar al soporte',
+  'otp.error.used': 'El código falló tres veces.',
+  'otp.error.used_next': 'Envía un código nuevo para continuar.',
+  'otp.error.locked': 'Demasiados intentos. Inténtalo de nuevo en {{time}}.',
+  'otp.error.locked_next': 'O inicia sesión con tu correo.',
+  'otp.error.support': 'No podemos iniciar tu sesión con este número.',
+  'otp.error.support_next':
+    'Comunícate con el soporte de DIMO para que podamos resolverlo.',
   'signup.relay.title': 'Apple está ocultando tu correo',
   'signup.relay.body':
     'Estás iniciando sesión con {{email}}, una dirección que Apple creó para ocultar la tuya. Esto crea una cuenta de DIMO nueva, separada de cualquier cuenta que tengas con tu propio correo. Los vehículos y lo que compartes se quedan en la cuenta donde están.',

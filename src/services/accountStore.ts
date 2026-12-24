@@ -323,6 +323,15 @@ export const isPhoneOfferSnoozed = (
   return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
 };
 
+// How this browser's sign-in opens when no account is remembered: the last way chosen.
+const SIGN_IN_WITH_KEY = 'dimo_sign_in_with';
+
+export const rememberSignInWith = (way: 'email' | 'phone'): void =>
+  writeJson(SIGN_IN_WITH_KEY, way);
+
+export const signInWith = (): 'email' | 'phone' =>
+  readJson(SIGN_IN_WITH_KEY) === 'phone' ? 'phone' : 'email';
+
 export const getWalletSession = (
   subOrganizationId: string,
 ): TurnkeySessionDataWithExpiry | null => {

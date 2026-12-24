@@ -2,7 +2,7 @@
 /**
  * Signing in and up end to end, on accounts v2 only. The real screens,
  * UIManager and AuthProvider, the real code sign-in, account session module
- * and transactions SDK (0.9.0) run against a fake network (accounts and
+ * and transactions SDK (0.11.0) run against a fake network (accounts and
  * Turnkey) that this file answers and records line by line. Faked: Turnkey's
  * enclave sealing (the code is "sealed" by naming the key it's for), the
  * passkey prompts (navigator.credentials and passkey creation), the wallet
@@ -96,6 +96,11 @@ vi.mock('../hooks/useOAuthCodeExchange', () => ({
 vi.mock('../screens', () => ({
   PasskeyOffer: { preload: async () => {} },
   PhoneAdd: { preload: async () => {} },
+}));
+// Phone sign-in is off, and asking accounts so is no part of these flows.
+vi.mock('../services/v2/phoneStatus', () => ({
+  phoneStatus: async () => null,
+  phoneOffered: () => false,
 }));
 // The account has a phone already: no phone offer.
 vi.mock('../services/v2/phone', () => ({ accountPhone: async () => '+15551234567' }));
