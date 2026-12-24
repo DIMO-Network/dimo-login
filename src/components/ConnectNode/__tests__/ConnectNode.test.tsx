@@ -24,6 +24,7 @@ vi.mock('../../../services/v2/cars', async (importOriginal) => ({
 }));
 vi.mock('../../../services/v2/accountsV2', () => ({
   v2Config: () => ({ directoryUrl: 'https://did.example' }),
+  forgetV2Session: vi.fn(),
 }));
 vi.mock('../../../services/walletLoader', () => ({ signInStepsWithSigner: vi.fn() }));
 vi.hoisted(() => {
@@ -66,7 +67,7 @@ const CONSENT =
 const PUBLIC =
   'This is public. DIMO’s directory will show that this car uses nodes.acme.com, and keeps that in its history after you stop.';
 const STOP =
-  'New data stops within a minute. Data already sent stays with nodes.acme.com; ask them to delete it. Deleting your car in the DIMO app doesn’t delete it there.';
+  'New data stops within a minute. Data already sent stays with nodes.acme.com. To erase it there, delete the vehicle on this page and choose “Delete everything”. Deleting it in the DIMO app doesn’t.';
 
 let world: World;
 beforeEach(async () => {
@@ -472,6 +473,90 @@ describe('Connected nodes', () => {
     expect(
       screen.getByText('None of your cars sends its data to a node.'),
     ).toBeInTheDocument();
+  });
+
+  describe('deleting a vehicle', () => {
+    const openDelete = async () => {
+      fireEvent.click(button('Delete 2021 Ford Bronco'));
+      await screen.findByRole('heading', { name: 'Delete 2021 Ford Bronco' });
+    };
+    const confirm = async (choice: string) => {
+      fireEvent.click(screen.getByRole('radio', { name: choice }));
+      fireEvent.click(button('Continue'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+      expect(world.writes).toEqual([]);
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent(choice);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete vehicle' }));
+      await screen.findByRole('heading', { name: 'Vehicle deleted' });
+    };
+    const last = () => world.logs.get(car())!.at(-1)!;
+
+    it.each([
+      ['Delete everything', 'hard'],
+      ['Keep history for apps I shared with', 'soft'],
+    ])('%s: deletes the DID, then takes the connection away', async (choice, mode) => {
+      await openNodes();
+      await openDelete();
+      expect(screen.getByRole('radio', { name: choice })).toHaveAccessibleDescription();
+      await confirm(choice);
+      expect(last()).toMatchObject({
+        type: 'plc_tombstone',
+        services: { dimo_delete: { endpoint: mode } },
+      });
+      fireEvent.click(button('Done'));
+      expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
+      expect(world.links.size).toBe(0);
+      expect(world.grants()).toBe(0);
+      expect(
+        screen.getByText('None of your cars sends its data to a node.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+    });
+
+    it('cancelled, it changes nothing', async () => {
+      await openNodes();
+      await openDelete();
+      fireEvent.click(button('Cancel'));
+      expect(await screen.findByText('Sending')).toBeInTheDocument();
+      expect(world.writes).toEqual([]);
+    });
+
+    it('one that isn’t confirmed leaves the connection as it is', async () => {
+      await openNodes();
+      await openDelete();
+      fireEvent.click(screen.getByRole('radio', { name: 'Delete everything' }));
+      fireEvent.click(button('Continue'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+      world.fail('directory POST');
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Delete vehicle',
+        }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+      expect(await screen.findByText('Sending')).toBeInTheDocument();
+      expect(world.links.size).toBe(1);
+    });
+
+    it('is still offered once the sending was stopped, for what was sent before', async () => {
+      await openNodes();
+      await stop();
+      await screen.findByText('Sending stopped');
+      world.writes.length = 0;
+      await openDelete();
+      await confirm('Delete everything');
+      expect(last().type).toBe('plc_tombstone');
+    });
+
+    it('isn’t offered for one that is deleted', async () => {
+      await openNodes();
+      world.links.get(7)!.over = { state: 'stopped', reason: 'vehicle-deleted' };
+      cleanup();
+      open('');
+      await screen.findByText('2021 Ford Bronco');
+      expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+    });
   });
 
   it.each([

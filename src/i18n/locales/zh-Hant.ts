@@ -451,7 +451,7 @@ const zhHant: LocaleResources = {
   'connected_nodes.remove_label': '移除{{vehicle}}的剩餘內容',
   'connected_nodes.confirm.title': '要停止傳送{{vehicle}}的資料嗎？',
   'connected_nodes.confirm.body':
-    '新資料會在一分鐘內停止傳送。已傳送的資料仍由{{host}}保留；你可以要求對方刪除。在 DIMO 應用程式中刪除車輛不會清除這些資料。',
+    '新資料會在一分鐘內停止傳送。已傳送的資料仍由{{host}}保留。要將其清除，請在此頁面刪除車輛，並選擇「{{choice}}」。在 DIMO 應用程式中刪除車輛不會清除這些資料。',
   'connected_nodes.confirm.keep': '繼續傳送',
   'connected_nodes.stopped.title': '已停止傳送',
   'connected_nodes.stopped.body': '{{host}}不會再收到{{vehicle}}的新資料。',

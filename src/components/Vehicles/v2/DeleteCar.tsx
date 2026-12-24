@@ -148,8 +148,11 @@ export const DeleteCar = ({
   details?: CarDetails;
   /** Nothing was deleted: back to the car. */
   onCancel: () => void;
-  /** The car was deleted, here or before, may have been, or isn't the person's: back to the list. */
-  onDone: () => void;
+  /**
+   * The car was deleted, here or before (`deleted`), may have been, or isn't the
+   * person's: back to the list.
+   */
+  onDone: (deleted: boolean) => void;
 }) => {
   const t = useT();
   const legendId = useId();
@@ -250,7 +253,9 @@ export const DeleteCar = ({
 
   const doneBar = (
     <ActionBar>
-      <Button onClick={onDone}>{t('car_delete.done_action')}</Button>
+      <Button onClick={() => onDone(deletion !== null || ended?.kind === 'already')}>
+        {t('car_delete.done_action')}
+      </Button>
     </ActionBar>
   );
   const cancelled = failure?.kind === 'cancelled' && (
@@ -359,7 +364,11 @@ export const DeleteCar = ({
           <ActionBar>
             {/* Unconfirmed: finish it, or leave it kept; never sign another from here. */}
             {failure?.kind === 'incomplete' ? (
-              <Button variant="secondary" onClick={onDone} disabled={deleting}>
+              <Button
+                variant="secondary"
+                onClick={() => onDone(false)}
+                disabled={deleting}
+              >
                 {t('car_delete.not_now')}
               </Button>
             ) : (

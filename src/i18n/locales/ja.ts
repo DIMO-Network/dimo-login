@@ -488,7 +488,7 @@ const ja: LocaleResources = {
   'connected_nodes.remove_label': '{{vehicle}}の残りを削除',
   'connected_nodes.confirm.title': '{{vehicle}}のデータ送信を停止しますか？',
   'connected_nodes.confirm.body':
-    '新しいデータの送信は1分以内に停止します。送信済みのデータは{{host}}に残ります。削除はその運営会社に依頼してください。DIMOアプリで車両を削除しても、このデータは消去されません。',
+    '新しいデータの送信は1分以内に停止します。送信済みのデータは{{host}}に残ります。そこから消去するには、このページで車両を削除し、「{{choice}}」を選択してください。DIMOアプリで車両を削除しても消去されません。',
   'connected_nodes.confirm.keep': '送信を続ける',
   'connected_nodes.stopped.title': '送信を停止しました',
   'connected_nodes.stopped.body': '{{host}}は{{vehicle}}の新しいデータを受け取りません。',

@@ -530,7 +530,7 @@ const es: PluralLocaleResources = {
   'connected_nodes.remove_label': 'Quitar lo que queda de {{vehicle}}',
   'connected_nodes.confirm.title': '¿Dejar de enviar los datos de {{vehicle}}?',
   'connected_nodes.confirm.body':
-    'Los datos nuevos dejan de enviarse en menos de un minuto. Los datos ya enviados se quedan en {{host}}; pídeles que los eliminen. Eliminar tu vehículo en la app DIMO no los borra de ahí.',
+    'Los datos nuevos dejan de enviarse en menos de un minuto. Los datos ya enviados se quedan en {{host}}. Para borrarlos de ahí, elimina el vehículo en esta página y elige «{{choice}}». Eliminarlo en la app DIMO no los borra.',
   'connected_nodes.confirm.keep': 'Seguir enviando',
   'connected_nodes.stopped.title': 'Envío detenido',
   'connected_nodes.stopped.body': '{{host}} no recibe datos nuevos de {{vehicle}}.',

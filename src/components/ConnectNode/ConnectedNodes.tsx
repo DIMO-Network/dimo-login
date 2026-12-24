@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useUIManager } from '../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../i18n';
 import { formatDate } from '../../i18n/format';
+import { lazyScreen } from '../../screens';
 import { readBook, type Remembered } from '../../services/v2/nodeBook';
 import { publishedAddress, stopCar, type StopResult } from '../../services/v2/nodeCars';
 import type { ConnectedVehicle, StoppedReason } from '../../services/v2/nodeRelay';
@@ -19,9 +20,15 @@ import {
 import { VehicleSkeleton } from '../Vehicles/VehicleList';
 import { shortDid } from '../Vehicles/v2/CarList';
 import { useCarSession } from '../Vehicles/v2/useCarSession';
+import { useStepFocus } from '../Vehicles/v2/useStepFocus';
 import { LoadProblem } from './LoadProblem';
 import { reportNodeFailure } from './reportNodeFailure';
 import type { useNodeVehicles } from './useNodeVehicles';
+
+// As ManageCar has it: the delete flow loads when it's opened.
+const DeleteCar = lazyScreen(() =>
+  import('../Vehicles/v2/DeleteCar').then((m) => ({ default: m.DeleteCar })),
+);
 
 const REASON: Record<StoppedReason, TranslationKey> = {
   'owner-changed': 'connected_nodes.owner_changed',
@@ -70,6 +77,9 @@ const Named = ({ short, full }: { short: string; full: string }) => (
  * nothing is shown once its document was read, with the node that names, since
  * that is what Remove takes away. A node is named by its hostname. After a stop
  * the page says what the relay and the directory answered then (nodeCars.ts).
+ * What a node got before is erased only with the car's DID, so each car can be
+ * deleted from here too (DeleteCar), also right after a stop; its connection is
+ * then taken away as by Stop.
  */
 export const ConnectedNodes = ({
   vehicles,
@@ -96,6 +106,11 @@ export const ConnectedNodes = ({
   const [unlinked, setUnlinked] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [askedAgain, setAskedAgain] = useState(0);
+  const [deleting, setDeleting] = useState<Row | null>(null);
+  /** The DIDs that were found deleted here; the relay takes a moment to see it. */
+  const [gone, setGone] = useState<string[]>([]);
+  // Back from the delete screen, the page's heading takes the focus again.
+  const root = useStepFocus(deleting !== null, { onMount: false });
   const running = useRef(false);
   const closeDialog = useCallback(() => setAsking(null), []);
 
@@ -247,6 +262,22 @@ export const ConnectedNodes = ({
     return [why, record].filter(Boolean).join(' ');
   };
 
+  const deleteButton = (row: Row) =>
+    row.link?.reason !== 'vehicle-deleted' &&
+    !gone.includes(row.did) && (
+      <Button
+        variant="destructive-ghost"
+        size="sm"
+        onClick={() => setDeleting(row)}
+        disabled={stopping !== null}
+      >
+        <Named
+          short={t('car_delete.action')}
+          full={t('car_delete.title', { vehicle: vehicleOf(row) })}
+        />
+      </Button>
+    );
+
   const card = (row: Row) => {
     const { link, tokenId, did } = row;
     const vehicle = vehicleOf(row);
@@ -318,6 +349,7 @@ export const ConnectedNodes = ({
                 )}
               />
             </Button>
+            {deleteButton(row)}
           </span>
         )}
       </li>
@@ -389,11 +421,42 @@ export const ConnectedNodes = ({
         <span className="wrap-anywhere">
           {t('connected_nodes.stopped.body', { vehicle, host })}
         </span>
+        {deleteButton(row)}
       </Notice>
     );
   };
 
-  return (
+  if (deleting) {
+    return (
+      <div ref={root} className="contents">
+        <Suspense
+          fallback={
+            <Screen>
+              <VehicleSkeleton rows={2} />
+            </Screen>
+          }
+        >
+          <DeleteCar
+            user={user}
+            car={deleting.did}
+            details={{ name: vehicleOf(deleting) }}
+            onCancel={() => setDeleting(null)}
+            onDone={(deleted) => {
+              setDeleting(null);
+              if (!deleted) {
+                void reload();
+                return;
+              }
+              setGone((before) => [...before, deleting.did]);
+              void stop(deleting);
+            }}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  const list = (
     <Screen
       actions={
         onBack && (
@@ -441,7 +504,10 @@ export const ConnectedNodes = ({
         }
         description={
           asking &&
-          t('connected_nodes.confirm.body', { host: hostName(addressOf(asking)) })
+          t('connected_nodes.confirm.body', {
+            host: hostName(addressOf(asking)),
+            choice: t('car_delete.hard.title'),
+          })
         }
       >
         <div className="flex flex-col gap-2">
@@ -458,5 +524,11 @@ export const ConnectedNodes = ({
         </div>
       </Dialog>
     </Screen>
+  );
+
+  return (
+    <div ref={root} className="contents">
+      {list}
+    </div>
   );
 };

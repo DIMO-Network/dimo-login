@@ -504,7 +504,7 @@ const en = {
   'connected_nodes.remove_label': 'Remove what’s left for {{vehicle}}',
   'connected_nodes.confirm.title': 'Stop sending the data of {{vehicle}}?',
   'connected_nodes.confirm.body':
-    'New data stops within a minute. Data already sent stays with {{host}}; ask them to delete it. Deleting your car in the DIMO app doesn’t delete it there.',
+    'New data stops within a minute. Data already sent stays with {{host}}. To erase it there, delete the vehicle on this page and choose “{{choice}}”. Deleting it in the DIMO app doesn’t.',
   'connected_nodes.confirm.keep': 'Keep sending',
   'connected_nodes.stopped.title': 'Sending stopped',
   'connected_nodes.stopped.body': '{{host}} gets no new data from {{vehicle}}.',
