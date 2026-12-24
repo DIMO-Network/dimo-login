@@ -45,7 +45,7 @@ vi.mock('../../../context/AuthContext', () => ({ useAuthContext: () => mockAuth 
 const mockUi = vi.hoisted(() => ({ setUiState: vi.fn(), setBusy: vi.fn() }));
 vi.mock('../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
-import { addCar } from '@dimo-network/transactions/accounts';
+import { addCar, deleteCar } from '@dimo-network/transactions/accounts';
 
 import {
   CarsUnavailableError,
@@ -734,6 +734,30 @@ describe('Connected nodes', () => {
     await waitFor(() => expect(world.addressOf(car())).toBeNull());
   });
 
+  it('a car that is about to send isn’t said to be stopped when nothing could be undone', async () => {
+    await connected();
+    // The relay hasn't seen the address yet, and takes no change right now.
+    world.late.set(car(), null);
+    fireEvent.click(button('Connected nodes'));
+    await screen.findByText('Starting');
+    world.fail('relay DELETE');
+    mockAuth.validateSession.mockRejectedValue(
+      Object.assign(new Error('x'), { name: 'NotAllowedError' }),
+    );
+    await stop();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t stop sending');
+    expect(document.body).not.toHaveTextContent('Sending stopped');
+
+    // Without the permission it won't, whatever else is left.
+    mockAuth.validateSession.mockResolvedValue(true);
+    world.fail('directory POST');
+    fireEvent.click(button('Try again'));
+    expect(
+      await screen.findByText('Sending stopped, but something is left'),
+    ).toBeInTheDocument();
+    expect([world.links.size, world.grants()]).toEqual([1, 0]);
+  });
+
   it('a relay that can’t be asked: never says that it stopped', async () => {
     await openNodes();
     world.fail('relay DELETE');
@@ -1338,6 +1362,51 @@ describe('one car, one DID, in another browser too', () => {
     localStorage.clear();
     await connected();
     expect(world.links.get(7)!.vehicleDid).not.toBe(old);
+  });
+
+  it('Finish makes no DID for a car whose own was deleted meanwhile', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const did = car();
+    world.late.set(did, null);
+    world.links.get(7)!.over = { state: 'waiting-address' };
+    // The address isn't out, by the car's own record.
+    world.logs.set(did, world.logs.get(did)!.slice(0, 1));
+    open('');
+    fireEvent.click(await screen.findByRole('button', { name: /^Finish/ }));
+    await choose();
+    await deleteCar(world.ctx, { car: did, mode: 'hard' });
+    world.writes.length = 0;
+    fireEvent.click(button('Start sending'));
+    expect(await screen.findByText(/connection has changed/)).toBeInTheDocument();
+    expect(world.logs.size).toBe(1);
+    expect(world.writes).toEqual([]);
+  });
+
+  it('a DID this browser remembered for the car isn’t lost when another one is stopped', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const old = car();
+    // Connected again elsewhere, under another DID.
+    const { did } = await addCar(world.ctx);
+    world.links.get(7)!.vehicleDid = did;
+    await world.publish(did, `https://${HOST}`);
+    open('');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Stop sending the data/ }),
+    );
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Stop sending',
+      }),
+    );
+    await screen.findByText('Sending stopped');
+    expect(world.addressOf(old)).toBe(`https://${HOST}`);
+    // Its own address is still public: it's shown, and once removed, forgotten.
+    const remove = { name: /^Remove what’s left for did:/ };
+    fireEvent.click(await screen.findByRole('button', remove));
+    await waitFor(() => expect(world.addressOf(old)).toBeNull());
+    await screen.findByText('Sending stopped');
+    expect(localStorage.getItem(`dimo-login.node-cars:sub-jun:${old}`)).toBeNull();
+    expect(screen.queryByRole('button', remove)).toBeNull();
   });
 
   it('one that names a node, with no link, is never taken: it’s shown, and can be removed', async () => {

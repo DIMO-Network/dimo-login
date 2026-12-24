@@ -591,8 +591,15 @@ export const stopCar = async (request: StopRequest): Promise<StopResult> => {
     const link = list?.find((v) => v.tokenId === tokenId);
     // Not asked, the relay's answer to the deletion is its last word.
     const linked = list ? !!link : !unlinked;
+    // With all three still there it sends, also when the relay has yet to see the
+    // address of a car that was just connected.
+    const whole =
+      !!link &&
+      link.state !== 'stopped' &&
+      grantLeft &&
+      named === `https://${link.hostname}`;
     let sending: StopResult['sending'] = 'no';
-    if (list) sending = link?.state === 'sending' ? 'yes' : 'no';
+    if (list) sending = link?.state === 'sending' || whole ? 'yes' : 'no';
     else if (!unlinked) sending = 'unknown';
     return {
       sending,
