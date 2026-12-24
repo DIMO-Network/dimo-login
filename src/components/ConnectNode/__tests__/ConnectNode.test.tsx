@@ -66,7 +66,7 @@ const CONSENT =
 const PUBLIC =
   'This is public. DIMO’s directory will show that this car uses nodes.acme.com, and keeps that in its history after you stop.';
 const STOP =
-  'New data stops within a minute. Data already sent stays with nodes.acme.com; ask them to delete it, or delete the car to erase it.';
+  'New data stops within a minute. Data already sent stays with nodes.acme.com; ask them to delete it. Deleting your car in the DIMO app doesn’t delete it there.';
 
 let world: World;
 beforeEach(async () => {

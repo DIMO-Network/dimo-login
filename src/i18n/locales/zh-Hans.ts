@@ -446,7 +446,7 @@ const zhHans: LocaleResources = {
   'connected_nodes.remove_label': '移除{{vehicle}}的剩余内容',
   'connected_nodes.confirm.title': '要停止发送{{vehicle}}的数据吗？',
   'connected_nodes.confirm.body':
-    '新数据会在一分钟内停止发送。已发送的数据仍由{{host}}保留；你可以要求对方删除，或删除此车辆以清除数据。',
+    '新数据会在一分钟内停止发送。已发送的数据仍由{{host}}保留；你可以要求对方删除。在 DIMO 应用中删除车辆不会清除这些数据。',
   'connected_nodes.confirm.keep': '继续发送',
   'connected_nodes.stopped.title': '已停止发送',
   'connected_nodes.stopped.body': '{{host}}不会再收到{{vehicle}}的新数据。',
