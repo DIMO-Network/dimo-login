@@ -191,7 +191,8 @@ export const createKernelSigner = (
   const kernelSignerConfig = newKernelConfig({
     rpcUrl: process.env.REACT_APP_POLYGON_RPC_URL!,
     bundlerUrl: process.env.REACT_APP_ZERODEV_BUNDLER_URL!,
-    paymasterUrl: process.env.REACT_APP_ZERODEV_PAYMASTER_URL!,
+    // ZeroDev serves the bundler and the paymaster at one URL.
+    paymasterUrl: process.env.REACT_APP_ZERODEV_BUNDLER_URL!,
     environment: process.env.REACT_APP_ENVIRONMENT,
     useWalletSession: true,
     clientId,
