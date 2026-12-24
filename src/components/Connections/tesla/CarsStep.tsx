@@ -34,10 +34,10 @@ const CarOption: React.FC<{
         <span className="text-body-sm font-medium text-ink wrap-anywhere">
           {name(car)}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label font-normal text-muted">
-          <span>{t('tesla.cars.vin', { end: car.vin.slice(-4) })}</span>
-          <span aria-hidden="true">·</span>
-          <span>{t(`tesla.cars.${car.status}`)}</span>
+        <span className="text-label font-normal text-muted">
+          {t('tesla.cars.vin', { end: car.vin.slice(-4) })}
+          <span aria-hidden="true"> · </span>
+          {t(`tesla.cars.${car.status}`)}
         </span>
       </span>
     </label>
