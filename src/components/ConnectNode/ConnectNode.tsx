@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 
 import { useT } from '../../i18n';
+import '../../i18n/cars';
 import {
   type ConnectedVehicle,
   fetchNode,

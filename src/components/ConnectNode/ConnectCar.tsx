@@ -3,6 +3,7 @@ import React, { useId, useRef, useState } from 'react';
 import { useAuthContext } from '../../context/AuthContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { Trans, useT, type TranslationKey } from '../../i18n';
+import '../../i18n/cars';
 import {
   type CarNow,
   checkCar,

@@ -2,6 +2,7 @@ import React from 'react';
 
 import { useAuthContext } from '../../context/AuthContext';
 import { useT } from '../../i18n';
+import '../../i18n/cars';
 import { Button, Notice } from '../ui';
 
 /** The lists couldn't be read: try again, or sign in again when that's why. */

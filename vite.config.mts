@@ -68,7 +68,8 @@ export default defineConfig(({ command, mode }) => {
       // English copy; the profile check and the sign-in screen load on
       // demand): 174.6 KiB. Car delete adds 0.8 KiB, its English copy and the
       // car states' labels (the delete screen and its SDK calls load when it's
-      // opened): 175.4 KiB.
+      // opened): 175.4 KiB. The English copy of the car and node screens loads
+      // with those screens (src/i18n/cars.ts): 170.9 KiB, from 173.8 before.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),

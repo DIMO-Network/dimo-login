@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 
 import { useUIManager } from '../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../i18n';
+import '../../i18n/cars';
 import { formatDate } from '../../i18n/format';
 import { lazyScreen } from '../../screens';
 import { readBook, type Remembered } from '../../services/v2/nodeBook';

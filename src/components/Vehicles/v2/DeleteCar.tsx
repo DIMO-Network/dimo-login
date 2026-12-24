@@ -4,6 +4,7 @@ import { InformationCircleIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../../i18n';
+import '../../../i18n/cars';
 import type { CarDetails } from '../../../services/v2/carDetails';
 import {
   deleteCar,
