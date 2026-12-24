@@ -717,6 +717,54 @@ describe('Connected nodes right after connecting, before the relay saw the addre
     expect(again).toEqual([]);
   });
 
+  // Everything is back right after the one that fails.
+  const failOnce = (origin: string) => {
+    const answers = world.fetchImpl;
+    let left = 1;
+    vi.stubGlobal('fetch', (async (input, init) =>
+      String(input).startsWith(origin) && left-- > 0
+        ? new Response('{"error":"unavailable"}', { status: 503 })
+        : answers(input, init)) as typeof fetch);
+  };
+
+  it.each([
+    ['relay', RELAY],
+    ['identity-api', 'https://identity.example'],
+    ['directory', 'https://did.example'],
+  ])(
+    'one failed request to the %s takes nothing back, and it asks on',
+    async (_, origin) => {
+      await connected();
+      world.late.set(car(), null);
+      fireEvent.click(button('Connected nodes'));
+      await screen.findByText(SOON);
+      failOnce(origin);
+      await askAgain();
+      await world.idle();
+      expect(screen.getByText(SOON)).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn’t load|Not sending|couldn’t check/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Finish|Remove/ })).toBeNull();
+      world.late.clear();
+      await waitFor(() => expect(again).toHaveLength(1));
+      await askAgain();
+      expect(await screen.findByText('Sending')).toBeInTheDocument();
+    },
+  );
+
+  it('a session that ended while it asks again: sign in again', async () => {
+    await connected();
+    world.late.set(car(), null);
+    fireEvent.click(button('Connected nodes'));
+    await screen.findByText(SOON);
+    const answers = world.fetchImpl;
+    vi.stubGlobal('fetch', (async (input, init) =>
+      String(input).startsWith(RELAY)
+        ? new Response('{"error":"unauthorized"}', { status: 401 })
+        : answers(input, init)) as typeof fetch);
+    await askAgain();
+    expect(await screen.findByText('Your sign-in has ended')).toBeInTheDocument();
+  });
+
   it('a relay that never sees it: after a minute the page says that nothing is sent', async () => {
     await connected();
     world.late.set(car(), null);

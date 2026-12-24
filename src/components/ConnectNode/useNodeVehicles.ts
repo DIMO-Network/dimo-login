@@ -28,23 +28,27 @@ export const useNodeVehicles = () => {
   const latest = useRef(0);
   const owner = user.smartContractAddress;
 
-  const reload = useCallback(async (): Promise<void> => {
-    const load = ++latest.current;
-    setFailed(null);
-    try {
-      if (!owner) throw new Error('The account has no wallet address yet');
-      const [owned, connected] = await Promise.all([
-        fetchOwned(owner),
-        fetchConnected(jwt),
-      ]);
-      if (load === latest.current) setData({ owned, connected });
-    } catch (error) {
-      if (load !== latest.current) return;
-      reportNodeFailure('load', error);
-      const signedOut = error instanceof RelayError && error.code === 'unauthorized';
-      setFailed(signedOut ? 'signed_out' : 'failed');
-    }
-  }, [owner, jwt]);
+  /** `quiet`: the page asks by itself. If that fails, what it shows stands. */
+  const reload = useCallback(
+    async ({ quiet = false } = {}): Promise<void> => {
+      const load = ++latest.current;
+      if (!quiet) setFailed(null);
+      try {
+        if (!owner) throw new Error('The account has no wallet address yet');
+        const [owned, connected] = await Promise.all([
+          fetchOwned(owner),
+          fetchConnected(jwt),
+        ]);
+        if (load === latest.current) setData({ owned, connected });
+      } catch (error) {
+        if (load !== latest.current) return;
+        reportNodeFailure('load', error);
+        const signedOut = error instanceof RelayError && error.code === 'unauthorized';
+        if (signedOut || !quiet) setFailed(signedOut ? 'signed_out' : 'failed');
+      }
+    },
+    [owner, jwt],
+  );
 
   useEffect(() => {
     void reload();

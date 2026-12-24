@@ -147,8 +147,15 @@ export const ConnectedNodes = ({
       wanted.split(' ').map(async (did) => [did, await publishedAddress(did)] as const),
     ).then((read) => {
       if (current) {
-        setPublished(
-          Object.fromEntries(read) as Record<string, string | null | undefined>,
+        // One that couldn't be read now keeps the address read before: it may
+        // still be there.
+        setPublished((before) =>
+          Object.fromEntries(
+            read.map(([did, address]) => [
+              did,
+              address === undefined && before[did] ? before[did] : address,
+            ]),
+          ),
         );
       }
     });
@@ -166,12 +173,12 @@ export const ConnectedNodes = ({
   const starting = shown.some(isStarting) && stopping === null;
   useEffect(() => {
     if (!starting) return undefined;
+    // Counted once it's answered, also when it failed: that starts the next one.
     const timer = setTimeout(() => {
-      setAskedAgain((times) => times + 1);
-      void reload();
+      void reload({ quiet: true }).then(() => setAskedAgain((times) => times + 1));
     }, ASK_AGAIN_MS);
     return () => clearTimeout(timer);
-  }, [starting, data, reload]);
+  }, [starting, askedAgain, reload]);
 
   /** The address that Stop or Remove takes away: the one the row names. */
   const addressOf = ({ link, open, did }: Row): string | null => {
