@@ -1,9 +1,10 @@
 /**
  * phoneCode.ts
  *
- * Signing in with a code texted to a US or Canada number, through accounts v2
- * and the transactions SDK: ask for the code, prove it, and open the session
- * of the account that has the number. The code is sealed on this device, as an
+ * Codes texted to a US or Canada number, through accounts v2 and the
+ * transactions SDK: ask for the code, prove it, and open the session of the
+ * account that has the number, or keep the proof for the account of whoever is
+ * signed in (accountPhone.ts). The code is sealed on this device, as an
  * emailed one is (codeSignIn.ts), and the session's key is this page's own.
  * Loaded with the phone's screens; the SDK itself loads with the first call, so
  * the screens don't wait for it.
@@ -57,7 +58,7 @@ export class PhoneCodeError extends Error {
  * The SDK's error as this module's. What may stop every number is reported,
  * with the status only; a lock, a wrong code and texting being off aren't news.
  */
-const failed = (error: unknown, doing: 'send' | 'sign-in'): PhoneCodeError => {
+const failed = (error: unknown, doing: 'send' | 'sign-in' | 'check'): PhoneCodeError => {
   if (error instanceof PhoneCodeError) return error;
   const { code, status, retryAfterSeconds } = (error ?? {}) as {
     code?: string;
@@ -70,7 +71,10 @@ const failed = (error: unknown, doing: 'send' | 'sign-in'): PhoneCodeError => {
   if (code === 'phone_refused') return as('refused');
   if (code === 'phone_off') return as('off');
   if (status === 429) return as('locked');
-  if (status === 401 || code === 'phone_code_expired') return as('code');
+  // Sending, a 401 is about the session it was asked with.
+  if (doing !== 'send' && (status === 401 || code === 'phone_code_expired')) {
+    return as('code');
+  }
   // As for an email: final with no Retry-After, temporary with one.
   if (status === 409 && retryAfterSeconds === undefined) {
     reportOnce('Phone sign-in needs support', status);
@@ -93,8 +97,14 @@ export type SentPhoneCode = {
   sentAt: number;
 };
 
-/** Texts a code to a number as typed or pasted. Throws PhoneCodeError. */
-export const sendPhoneCode = async (typed: string): Promise<SentPhoneCode> => {
+/**
+ * Texts a code to a number as typed or pasted. `session`: the Turnkey session of
+ * whoever is signed in, whose own limit then counts too. Throws PhoneCodeError.
+ */
+export const sendPhoneCode = async (
+  typed: string,
+  session?: string,
+): Promise<SentPhoneCode> => {
   try {
     const { requestPhoneCode, toUsPhone } = await sdk();
     // NFKC: a Japanese keyboard's full-width digits, as for the codes.
@@ -103,7 +113,7 @@ export const sendPhoneCode = async (typed: string): Promise<SentPhoneCode> => {
     if (!abroad && !WHOLE_NUMBER.test(phone)) throw new PhoneCodeError('number');
     const { codeId, encryptionTarget } = await requestPhoneCode(
       sdkConfig(REQUEST_TIMEOUT_MS),
-      { phone },
+      { phone, session },
     );
     return { phone, codeId, encryptionTarget, sentAt: Date.now() };
   } catch (error) {
@@ -117,6 +127,20 @@ export type PhoneCodeArgs = {
   /** The code as typed. */
   code: string;
   encryptionTarget: string;
+};
+
+/**
+ * Proves the number with its code, for the account of whoever is signed in:
+ * nobody signs in with it. Its key is a new one, which Turnkey takes beside the
+ * session's. Throws PhoneCodeError.
+ */
+export const provePhone = async (args: PhoneCodeArgs): Promise<PhoneCodeProof> => {
+  try {
+    const { provePhoneCode } = await sdk();
+    return await provePhoneCode(sdkConfig(REQUEST_TIMEOUT_MS), args);
+  } catch (error) {
+    throw failed(error, 'check');
+  }
 };
 
 // The proof of a code whose sign-in opened no session but can be tried again.

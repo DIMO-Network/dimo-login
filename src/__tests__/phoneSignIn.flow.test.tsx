@@ -1,10 +1,11 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 /**
- * Signing in with a phone number end to end. The real App, screens,
- * UIManager, AuthProvider, phone calls and transactions SDK (0.11.0) run
- * against a fake accounts v2 that this file answers and records line by line.
- * Faked: Turnkey's enclave sealing (the code is "sealed" by naming the key
- * it's for), the wallet signer and DIMO's challenge server.
+ * Signing in with a phone number end to end, and adding it to the account the
+ * person's email finds or makes. The real App, screens, UIManager,
+ * AuthProvider, phone calls and transactions SDK (0.11.0) run against a fake
+ * accounts v2, Turnkey and app backend that this file answers and records line
+ * by line. Faked: Turnkey's enclave sealing (the code is "sealed" by naming the
+ * key it's for), the wallet signer and DIMO's challenge server.
  */
 import React from 'react';
 import {
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => {
     signer: {
       subOrganizationId: undefined as string | undefined,
       apiSessionClient: { expires: 0 },
+      config: { turnkeyApiBaseUrl: 'https://turnkey.test' },
       resetClient: () => {},
       hasActiveSession: () => false,
     },
@@ -80,21 +82,51 @@ vi.mock('@turnkey/crypto', async (importOriginal) => ({
   encryptOtpCodeToBundle: async (_code: string, target: string, publicKey: string) =>
     `sealed-to:${target}:for:${publicKey}`,
 }));
-// The wallet stack: the signer is a stand-in; the keys are real.
+vi.mock('@turnkey/http', async (importOriginal) =>
+  (await import('../services/v2/__tests__/codeFixtures')).turnkeyOverFetch(
+    await importOriginal(),
+  ),
+);
+// The wallet stack: the signer is a stand-in; the keys, and where the session
+// is kept, are real.
 vi.mock('../services/turnkeyService', async () => {
-  const { ApiKeyStamper } = await import('@turnkey/api-key-stamper');
+  const { ApiKeyStamper, SignatureFormat } = await import('@turnkey/api-key-stamper');
+  const { setSessionStamper } = await import('../services/sessionStamper');
   const { signer } = mocks;
+  type Key = { privateKey: string; publicKey: string };
+  const overKey = (key: Key) =>
+    new ApiKeyStamper({ apiPublicKey: key.publicKey, apiPrivateKey: key.privateKey });
   return {
     getKernelSigner: () => signer,
     getSmartContractAddress: () => `0x${signer.subOrganizationId}-sca`,
     getWalletAddress: () => `0x${signer.subOrganizationId}-eoa`,
-    openApiKeySession: async (sub: string) => {
+    openApiKeySession: async (
+      sub: string,
+      stamper: InstanceType<typeof ApiKeyStamper>,
+      passkeySub: string | null,
+      jwt: string | null,
+    ) => {
       signer.subOrganizationId = sub;
-      signer.apiSessionClient = { expires: Date.now() + 11 * 60_000 };
+      const expires = Date.now() + 11 * 60_000;
+      signer.apiSessionClient = { expires };
+      setSessionStamper(stamper, expires, passkeySub, jwt);
     },
     signChallenge: async (challenge: string) => `${challenge}|signed`,
-    getKeyPairStamper: (key: { privateKey: string; publicKey: string }) =>
-      new ApiKeyStamper({ apiPublicKey: key.publicKey, apiPrivateKey: key.privateKey }),
+    getKeyPairStamper: overKey,
+    getSessionKeyStamper: overKey,
+    sealOtpCode: async (_code: string, target: string, publicKey: string) =>
+      `sealed-to:${target}:for:${publicKey}`,
+    signRaw: (key: Key, message: string) =>
+      overKey(key).sign(message, SignatureFormat.Raw),
+    createPasskey: async () => [
+      {
+        credentialId: 'bmV3LWNyZWQ',
+        clientDataJson: 'cdj',
+        attestationObject: 'ao',
+        transports: ['AUTHENTICATOR_TRANSPORT_INTERNAL'],
+      },
+      'new-challenge',
+    ],
   };
 });
 
@@ -145,6 +177,8 @@ import {
   tokenFor,
 } from '../services/v2/__tests__/codeFixtures';
 import { setEmailRequest } from '../stores/AuthStateStore';
+import { getSessionJwt } from '../services/sessionStamper';
+import { resetReportOnce } from '../utils/reportOnce';
 
 // As accountsV2Flows: whole sign-ins, on a machine that may be busy.
 vi.setConfig({ testTimeout: 30_000 });
@@ -154,11 +188,25 @@ afterAll(() => configure({ asyncUtilTimeout: 1_000 }));
 /** The number held, as any screen sees it. */
 const phoneProof = () => renderHook(() => usePhoneProof()).result.current;
 const API = 'https://accounts.dev.dimo.org/api/v2';
+const WHOAMI = 'POST https://turnkey.test/public/v1/query/whoami';
+const CONSENT = 'https://api.dev.dimo.co/sms-consent';
 const CODE = '481234';
+/** The account with the number, one without, and one still to be made. */
 const JUN = { email: 'jun@x.co', sub: 'sub-jun', phone: '+12125550123' };
+const KIM = { email: 'kim@x.co', sub: 'sub-kim' };
+const NEW = { email: 'new@x.co', sub: 'sub-new' };
+/** On no account, as it's typed. */
+const UNKNOWN = '212 555 0199';
 
-type Body = Record<string, string>;
-let requests: { line: string; body: Body }[];
+type Body = Record<string, any>;
+type Answer = (body: Body, sub: string) => Response;
+let requests: { line: string; body: Body; session: string | null }[];
+/** The number each account has, by sub-organization. */
+let phones: Record<string, string>;
+/** What PUT /me/phone answers first, in turn, before it adds the number. */
+let phoneRefusals: [status: number, code: string, more?: object][];
+/** What the app backend says of texts; a status alone is a refusal. */
+let consent: { state: string; canAsk: boolean } | number;
 /** Statuses /login/phone and /me/deploy answer first, before they work. */
 let loginFailures: number[];
 let deployFailures: number[];
@@ -170,19 +218,28 @@ let texting: Promise<void> | undefined;
 let reading: Promise<void> | undefined;
 
 const passkeys = () => ({ hasPasskey, credentialIds: hasPasskey ? ['cred-1'] : [] });
-const me = () =>
+const me = (sub: string) =>
   meAnswer({
-    email: JUN.email,
-    subOrganizationId: JUN.sub,
+    email: [JUN, KIM, NEW].find((person) => person.sub === sub)!.email,
+    subOrganizationId: sub,
     smartAccount: deployed ? { address: ADDRESS(2), chain: 'POLYGON' } : null,
     ...passkeys(),
-    hasPhone: true,
-    phone: { number: JUN.phone, verifiedAt: '2026-12-24T12:00:00Z' },
+    hasPhone: sub in phones,
+    phone: phones[sub]
+      ? { number: phones[sub], verifiedAt: '2026-12-24T12:00:00Z' }
+      : null,
   });
-const refuse = (status: number, code: string) =>
-  json(status, { error: { code, message: 'no' } });
+const refuse = (status: number, code: string, more: object = {}) =>
+  json(status, { error: { code, message: 'no', ...more } });
+/** Whose session a request carries: a passkey here is always Jun's. */
+const subOf = (session: string | null) => {
+  const [, claims] = (session ?? '').split('.');
+  return claims
+    ? JSON.parse(Buffer.from(claims, 'base64url').toString()).organization_id
+    : JUN.sub;
+};
 
-const answers: Record<string, (body: Body) => Response> = {
+const answers: Record<string, Answer> = {
   'GET /phone-codes': () => json(200, { signIn: 'on', offers: false, country: 'US' }),
   'POST /phone-codes': () => json(202, { codeId: 'code-1', encryptionTarget: 'target' }),
   'POST /email-codes': () => json(202, { codeId: 'email-1', encryptionTarget: 'target' }),
@@ -205,20 +262,59 @@ const answers: Record<string, (body: Body) => Response> = {
       ...passkeys(),
     });
   },
-  'GET /me': () => json(200, me()),
-  'POST /me/deploy': () => {
+  'POST /email-codes/verify': ({ encryptedOtpBundle }) =>
+    json(200, { verificationToken: tokenFor(sealedFor(encryptedOtpBundle)) }),
+  'POST /login/email': ({ email, sessionPublicKey }) =>
+    email === KIM.email
+      ? json(200, {
+          subOrganizationId: KIM.sub,
+          walletAddress: ADDRESS(1),
+          did: null,
+          session: sessionJwt(KIM.sub, sessionPublicKey),
+          emailVerified: true,
+          otherCredentials: false,
+          ...passkeys(),
+        })
+      : refuse(404, 'not_found'),
+  'POST /accounts': ({ sessionPublicKey }) =>
+    json(201, {
+      account: me(NEW.sub),
+      session: sessionJwt(NEW.sub, sessionPublicKey),
+    }),
+  'GET /me': (_, sub) => json(200, me(sub)),
+  'PUT /me/phone': ({ signedPhoneUpdate }, sub) => {
+    const refusal = phoneRefusals.shift();
+    if (refusal) return refuse(...refusal);
+    phones[sub] = JSON.parse(signedPhoneUpdate.body).parameters.userPhoneNumber;
+    return json(200, me(sub));
+  },
+  [WHOAMI]: ({ organizationId }) =>
+    json(200, { organizationId, userId: `user-of-${organizationId}` }),
+  [`GET ${CONSENT}`]: () =>
+    typeof consent === 'number' ? json(consent, {}) : json(200, consent),
+  [`PUT ${CONSENT}`]: ({ on }) =>
+    typeof consent === 'number'
+      ? json(consent, {})
+      : json(200, { ...consent, state: on ? 'on' : 'off' }),
+  'POST /me/deploy': (_, sub) => {
     const failure = deployFailures.shift();
     if (failure) return refuse(failure, 'unavailable');
     deployed = true;
-    return json(200, me());
+    return json(200, me(sub));
   },
 };
+/** Each request of a kind, with what it carried. */
+const calls = (line: string) => requests.filter((request) => request.line === line);
 
 const consoleCalls: unknown[][] = [];
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   phoneProof().drop();
+  resetReportOnce();
+  phones = { [JUN.sub]: JUN.phone };
+  phoneRefusals = [];
+  consent = { state: 'off', canAsk: true };
   mocks.sentry = [];
   mocks.messages = [];
   mocks.prompts = [];
@@ -238,11 +334,14 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const line = `${init.method ?? 'GET'} ${String(input).replace(API, '')}`;
       const body = JSON.parse(String(init.body ?? '{}'));
-      requests.push({ line, body });
-      if (line === 'POST /phone-codes') await texting;
       const session = new Headers(init.headers).get('authorization');
+      requests.push({ line, body, session });
+      if (line === 'POST /phone-codes') await texting;
       if (line === 'GET /me' && session === 'Bearer passkey-jwt') await reading;
-      return answers[line]?.(body) ?? json(599, { error: `unexpected ${line}` });
+      return (
+        answers[line]?.(body, subOf(session)) ??
+        json(599, { error: `unexpected ${line}` })
+      );
     }),
   );
   // A device that can keep a passkey.
@@ -292,21 +391,43 @@ const enterCode = async () => {
   fireEvent.click(await button('Verify'));
 };
 
+/** Goes on with a number no account has, to the email's form. */
+const proveNumber = async () => {
+  await enterNumber(UNKNOWN);
+  await enterCode();
+  await screen.findByRole('heading', { name: 'What’s your email?' });
+};
+/** Types the email and its code. */
+const enterEmail = async (email: string) => {
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: email } });
+  fireEvent.click(await button('Continue'));
+  await screen.findByRole('heading', { name: 'Enter the code we emailed you' });
+  await waitFor(() => expect(lines().at(-1)).toBe('POST /email-codes'));
+  await enterCode();
+};
+const added = () => screen.findByRole('heading', { name: 'Phone number added' });
+
 /** The app was handed the account's token, and nothing else. */
-const signedIn = () =>
+const signedIn = (sub = JUN.sub) =>
   waitFor(() =>
     expect(mocks.messages).toContainEqual([
       'post',
       {
         eventType: 'authResponse',
-        token: mocks.tokenFor(`0x${JUN.sub}-sca`),
-        walletAddress: `0x${JUN.sub}-sca`,
+        token: mocks.tokenFor(`0x${sub}-sca`),
+        walletAddress: `0x${sub}-sca`,
         email: undefined,
         authType: 'embed',
       },
       'https://acme.example/callback',
     ]),
   );
+
+/** The app was told of a sign-in this many times. */
+const signIns = () =>
+  mocks.messages.filter(
+    ([, message]) => (message as { eventType?: string }).eventType === 'authResponse',
+  ).length;
 
 /** Everything that leaves this page's memory but its requests to accounts. */
 const keptOrTold = () =>
@@ -364,9 +485,7 @@ it('a right code signs in, then offers a passkey when there is none', async () =
 });
 
 it('a number on no account keeps the proof and asks for the email', async () => {
-  await enterNumber('212 555 0199');
-  await enterCode();
-  expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+  await proveNumber();
   expect(phoneProof().held()).toMatchObject({
     phone: '+12125550199',
     codeId: 'code-1',
@@ -423,11 +542,6 @@ describe('a passkey and a text never sign in at once', () => {
 });
 
 describe('a passkey never outlives the form it was asked on', () => {
-  /** The app was told of a sign-in this many times. */
-  const signIns = () =>
-    mocks.messages.filter(
-      ([, message]) => (message as { eventType?: string }).eventType === 'authResponse',
-    ).length;
   const gate = () => {
     let open = () => {};
     const promise = new Promise<void>((resolve) => {
@@ -460,11 +574,6 @@ describe('a passkey never outlives the form it was asked on', () => {
     expect(screen.queryByText(/passkey couldn|use your passkey/)).toBeNull();
     expect(mocks.sentry).toEqual([]);
   };
-  const atEmailStep = async () => {
-    await enterNumber('212 555 0199');
-    await enterCode();
-    await screen.findByLabelText('Email');
-  };
   const typeEmail = async () => {
     fireEvent.change(await screen.findByLabelText('Email'), {
       target: { value: 'kim@x.co' },
@@ -481,19 +590,6 @@ describe('a passkey never outlives the form it was asked on', () => {
       </UIManagerProvider>,
     );
 
-  it('asked at the email step, then Back: the prompt ends, and the text signs in alone', async () => {
-    await atEmailStep();
-    const prompt = await openPrompt();
-    fireEvent.click(await button('Back'));
-    await screen.findByLabelText('Phone number');
-    expect(prompt.ended).toBe(true);
-    expectNoTrace();
-    await signInByText();
-    prompt.approve();
-    await settled();
-    expect(signIns()).toBe(1);
-  });
-
   it('asked on the email form, then an email typed: the prompt ends, and a text after it signs in alone', async () => {
     open();
     const prompt = await openPrompt();
@@ -509,32 +605,18 @@ describe('a passkey never outlives the form it was asked on', () => {
   });
 
   it('approved just as the person leaves, it signs nobody in', async () => {
-    await atEmailStep();
-    const prompt = await openPrompt();
-    const back = await button('Back');
+    open();
+    await typeEmail();
+    const prompt = await openPrompt('Use a passkey instead');
+    const leave = await button('Use another account');
     prompt.approve();
-    fireEvent.click(back);
-    await screen.findByLabelText('Phone number');
+    fireEvent.click(leave);
+    await screen.findByLabelText('Email');
     await settled();
     // Nor does its loader cover the form the person is on now.
-    expect(screen.getByLabelText('Phone number')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(lines()).not.toContain('GET /me');
     expect(signIns()).toBe(0);
-    expectNoTrace();
-  });
-
-  it('approved, and left while its account is read: the form is back at once, and only the text signs in', async () => {
-    const me = gate();
-    reading = me.promise;
-    await atEmailStep();
-    const prompt = await openPrompt();
-    prompt.approve();
-    await waitFor(() => expect(lines()).toContain('GET /me'));
-    fireEvent.click(await button('Back'));
-    await signInByText();
-    me.open();
-    await settled();
-    expect(signIns()).toBe(1);
     expectNoTrace();
   });
 
@@ -608,8 +690,11 @@ describe('a passkey never outlives the form it was asked on', () => {
 });
 
 describe('a number proven and then left is never held for the next sign-in', () => {
-  const REMEMBERED = 'kim@x.co';
-  /** PHONE_EMAIL, a number on no account held; with accounts remembered, past the chooser. */
+  const REMEMBERED = KIM.email;
+  /**
+   * The sign-in screen again, by Back from the email's form, where the number
+   * was held; with accounts remembered, past the chooser.
+   */
   const proven = async ({ remembered = false } = {}) => {
     if (remembered) {
       localStorage.setItem(
@@ -619,15 +704,26 @@ describe('a number proven and then left is never held for the next sign-in', () 
         ]),
       );
     }
-    const typed = typeNumber('212 555 0199');
+    const typed = typeNumber(UNKNOWN);
     if (remembered) fireEvent.click(await button('Use another account'));
     await typed;
     fireEvent.click(await button('Text me a code'));
     await screen.findByRole('heading', { name: 'Enter the code we texted you' });
     await enterCode();
-    if (remembered) await button('Use another account');
-    else await screen.findByLabelText('Email');
+    await screen.findByRole('heading', { name: 'What’s your email?' });
     expect(phoneProof().held()).toMatchObject({ phone: '+12125550199' });
+    fireEvent.click(await button('Back'));
+    await screen.findByLabelText('Phone number');
+  };
+  /** Kim signs in with an emailed code; no number of anybody's is added. */
+  const kimSignsIn = async () => {
+    fireEvent.click(await button('Use email'));
+    await enterEmail(KIM.email);
+    // This device has none of Kim's passkeys, so one is offered, as ever.
+    await screen.findByRole('heading', { name: 'Sign in faster next time' });
+    fireEvent.click(await button('Not now'));
+    await signedIn(KIM.sub);
+    expect(calls('PUT /me/phone')).toEqual([]);
   };
   const forgotten = () => waitFor(() => expect(phoneProof().held()).toBeNull());
 
@@ -638,6 +734,23 @@ describe('a number proven and then left is never held for the next sign-in', () 
     mocks.prompts[0].approve();
     await signedIn();
     await forgotten();
+    expect(calls('PUT /me/phone')).toEqual([]);
+  });
+
+  it('another email, from the start', async () => {
+    await proven();
+    await kimSignsIn();
+  });
+
+  it('“Use another account” on the email’s code', async () => {
+    await proveNumber();
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: NEW.email } });
+    fireEvent.click(await button('Continue'));
+    await screen.findByRole('heading', { name: 'Enter the code we emailed you' });
+    expect(phoneProof().held()).not.toBeNull();
+    fireEvent.click(await button('Use another account'));
+    await forgotten();
+    await kimSignsIn();
   });
 
   it.each(['Continue with Google', 'Continue with Apple'])('%s', async (name) => {
@@ -654,13 +767,13 @@ describe('a number proven and then left is never held for the next sign-in', () 
 
   it('Back to the start, which keeps the number typed, to correct it', async () => {
     await proven();
-    fireEvent.click(await button('Back'));
-    expect(await screen.findByLabelText('Phone number')).toHaveValue('212 555 0199');
+    expect(await screen.findByLabelText('Phone number')).toHaveValue(UNKNOWN);
     await forgotten();
   });
 
   it('a remembered account', async () => {
     await proven({ remembered: true });
+    fireEvent.click(await button('Back to accounts'));
     // The chooser takes no click in its first half second.
     await new Promise((resolve) => setTimeout(resolve, 600));
     fireEvent.click(await button(`Continue as ${REMEMBERED}`));
@@ -669,10 +782,247 @@ describe('a number proven and then left is never held for the next sign-in', () 
 
   it('“Back to accounts”', async () => {
     await proven({ remembered: true });
-    fireEvent.click(await button('Use another account'));
     fireEvent.click(await button('Back to accounts'));
     await screen.findByRole('heading', { name: 'Choose an account' });
     await forgotten();
+  });
+});
+
+describe('a number on no account, then the email', () => {
+  it('existing: number, code, email, code, “Number added”, signed in', async () => {
+    await proveNumber();
+    await enterEmail(KIM.email);
+    await added();
+    expect(
+      screen.getByText('You can now sign in with (212) 555-0199.'),
+    ).toBeInTheDocument();
+    // Signed in already; the app hears once the person goes on.
+    expect(localStorage.getItem(`turnkey_session_${KIM.sub}`)).not.toBeNull();
+    expect(mocks.messages).toEqual([]);
+
+    const [put] = calls('PUT /me/phone');
+    expect(put.session).toBe(`Bearer ${getSessionJwt()}`);
+    expect(subOf(put.session)).toBe(KIM.sub);
+    expect(put.body).toMatchObject({ codeId: 'code-1' });
+    expect(put.body).not.toHaveProperty('replace');
+    expect(put.body).not.toHaveProperty('move');
+
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+    expect(signIns()).toBe(1);
+    expect(phoneProof().held()).toBeNull();
+    expect(calls('PUT /me/phone')).toHaveLength(1);
+    expect(mocks.sentry).toEqual([]);
+    expectNoNumberOrCode();
+  });
+
+  it('the email code is sealed with the key of the phone proof', async () => {
+    await proveNumber();
+    const { publicKey } = phoneProof().held()!.sessionKey;
+    await enterEmail(KIM.email);
+    await added();
+    const [{ body }] = calls('POST /email-codes/verify');
+    expect(sealedFor(body.encryptedOtpBundle)).toBe(publicKey);
+    expect(calls('POST /login/email')[0].body.sessionPublicKey).toBe(publicKey);
+  });
+
+  it('fresh: number, code, email, code, passkey, account created, “Number added”, signed in', async () => {
+    await proveNumber();
+    await enterEmail(NEW.email);
+    fireEvent.click(await button('Create passkey'));
+    await added();
+    // A sign-up's session token used to be dropped.
+    const [put] = calls('PUT /me/phone');
+    expect(subOf(put.session)).toBe(NEW.sub);
+    expect(phones[NEW.sub]).toBe('+12125550199');
+    fireEvent.click(await button('Continue'));
+    await signedIn(NEW.sub);
+    expect(signIns()).toBe(1);
+    expectNoNumberOrCode();
+  });
+
+  it('a sign-up whose code accounts no longer takes asks for a new one, and Back leads to the email', async () => {
+    const create = answers['POST /accounts'];
+    answers['POST /accounts'] = () => refuse(401, 'unauthenticated');
+    await proveNumber();
+    await enterEmail(NEW.email);
+    fireEvent.click(await button('Create passkey'));
+    await screen.findByRole('heading', { name: 'Enter the code we emailed you' });
+    answers['POST /accounts'] = create;
+    fireEvent.click(await button('Back'));
+    expect(await screen.findByLabelText('Email')).toHaveValue(NEW.email);
+    // Still the same person's number.
+    await enterEmail(NEW.email);
+    fireEvent.click(await button('Create passkey'));
+    await added();
+  });
+
+  it('the email step always asks for the email code, even for a remembered passkey account', async () => {
+    localStorage.setItem(
+      'dimo_accounts',
+      JSON.stringify([
+        {
+          email: KIM.email,
+          subOrganizationId: KIM.sub,
+          hasPasskey: true,
+          credentialIds: ['cred-1'],
+          lastUsedAt: 1,
+        },
+      ]),
+    );
+    const typed = typeNumber(UNKNOWN);
+    fireEvent.click(await button('Use another account'));
+    await typed;
+    fireEvent.click(await button('Text me a code'));
+    await screen.findByRole('heading', { name: 'Enter the code we texted you' });
+    await enterCode();
+    await screen.findByRole('heading', { name: 'What’s your email?' });
+    expect(screen.queryByRole('button', { name: /passkey/ })).toBeNull();
+    await enterEmail(KIM.email);
+    expect(screen.queryByRole('button', { name: /passkey/ })).toBeNull();
+    await added();
+    expect(mocks.prompts).toEqual([]);
+  });
+
+  it('shows one screen between sign-in and the app: no passkey offer after “Number added”', async () => {
+    hasPasskey = false;
+    await proveNumber();
+    await enterEmail(KIM.email);
+    await added();
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+    expect(
+      screen.queryByRole('heading', { name: 'Sign in faster next time' }),
+    ).toBeNull();
+  });
+
+  it('other: asks to replace 42; “Keep” signs in and sends no replace', async () => {
+    phoneRefusals = [[409, 'has_other_phone', { last2: '42' }]];
+    await proveNumber();
+    await enterEmail(KIM.email);
+    fireEvent.click(await button('Keep the number ending in 42'));
+    await signedIn(KIM.sub);
+    expect(calls('PUT /me/phone')).toHaveLength(1);
+    expect(phoneProof().held()).toBeNull();
+    expectNoNumberOrCode();
+  });
+
+  it('other: “Use” sends replace: true, then the number is added', async () => {
+    phoneRefusals = [[409, 'has_other_phone', { last2: '42' }]];
+    await proveNumber();
+    await enterEmail(KIM.email);
+    fireEvent.click(await button('Use (212) 555-0199'));
+    await added();
+    expect(calls('PUT /me/phone')[1].body).toMatchObject({ replace: true });
+  });
+
+  it('cannot_hold_phone: signed in, no screen, no second try', async () => {
+    phoneRefusals = [[409, 'cannot_hold_phone']];
+    await proveNumber();
+    await enterEmail(KIM.email);
+    await signedIn(KIM.sub);
+    expect(calls('PUT /me/phone')).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: /number/ })).toBeNull();
+    expect(phoneProof().held()).toBeNull();
+    expect(mocks.sentry).toEqual([]);
+  });
+
+  it.each([
+    ['phone_code_expired', 410, 'Confirm your number again'],
+    // A lost answer is asked again once by itself.
+    ['unavailable', 503, 'We couldn’t add your number'],
+  ] as const)(
+    '%s: signed in, and offers a new text, whose code adds the number',
+    async (code, status, title) => {
+      phoneRefusals = [
+        [status, code],
+        [status, code],
+      ];
+      await proveNumber();
+      await enterEmail(KIM.email);
+      await screen.findByRole('heading', { name: title });
+      expect(calls('PUT /me/phone')).toHaveLength(status === 503 ? 2 : 1);
+      phoneRefusals = [];
+      expect(localStorage.getItem(`turnkey_session_${KIM.sub}`)).not.toBeNull();
+
+      fireEvent.click(await button('Text me a code'));
+      await screen.findByRole('heading', { name: 'Enter the code we texted you' });
+      await waitFor(() => expect(calls('POST /phone-codes')).toHaveLength(2));
+      const [first, second] = calls('POST /phone-codes');
+      expect(second.body.phone).toBe('+12125550199');
+      // Signed in now, so accounts knows who asks.
+      expect(first.session).toBeNull();
+      expect(subOf(second.session)).toBe(KIM.sub);
+      await enterCode();
+      await added();
+      fireEvent.click(await button('Continue'));
+      await signedIn(KIM.sub);
+      expectNoNumberOrCode();
+    },
+  );
+
+  it('whatever fails, “Not now” leads on to the app', async () => {
+    phoneRefusals = [
+      [503, 'unavailable'],
+      [503, 'unavailable'],
+    ];
+    consent = 503;
+    await proveNumber();
+    await enterEmail(KIM.email);
+    await screen.findByRole('heading', { name: 'We couldn’t add your number' });
+    fireEvent.click(await button('Not now'));
+    await signedIn(KIM.sub);
+    expect(signIns()).toBe(1);
+    expectNoNumberOrCode();
+  });
+
+  it('asks about texts, and saves only a ticked box, with the login’s own token', async () => {
+    await proveNumber();
+    await enterEmail(KIM.email);
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+    expect(calls(`PUT ${CONSENT}`)).toEqual([
+      {
+        line: `PUT ${CONSENT}`,
+        body: { on: true, wordingVersion: '2026-09', language: 'en' },
+        session: `Bearer ${mocks.tokenFor(`0x${KIM.sub}-sca`)}`,
+      },
+    ]);
+  });
+
+  it.each([
+    ['canAsk is false', { state: 'off', canAsk: false }],
+    ['the backend is down', 503],
+  ])('hides the consent box when %s', async (_, answer) => {
+    consent = answer;
+    await proveNumber();
+    await enterEmail(KIM.email);
+    await added();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+    expect(calls(`PUT ${CONSENT}`)).toEqual([]);
+  });
+
+  it('a code sign-in and an attach each update hasPhone, so “Text me a code instead” shows', async () => {
+    const stored = () =>
+      JSON.parse(
+        localStorage.getItem('user_data_0x2222222222222222222222222222222222222222')!,
+      ).hasPhone;
+    let atAttach: unknown;
+    const attach = answers['PUT /me/phone'];
+    answers['PUT /me/phone'] = (...args) => {
+      // As the sign-in, just before, left it.
+      atAttach = stored();
+      return attach(...args);
+    };
+    await proveNumber();
+    await enterEmail(KIM.email);
+    await added();
+    answers['PUT /me/phone'] = attach;
+    expect(atAttach).toBe(false);
+    expect(stored()).toBe(true);
   });
 });
 

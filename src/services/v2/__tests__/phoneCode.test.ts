@@ -6,6 +6,7 @@
 import {
   phoneCodeSession,
   PhoneCodeError,
+  provePhone,
   sendPhoneCode,
   type PhoneCodeArgs,
 } from '../phoneCode';
@@ -42,6 +43,8 @@ const CODE: PhoneCodeArgs = {
 
 type Body = Record<string, string>;
 let calls: { line: string; body: Body }[];
+/** Whose request each was: its Authorization header. */
+let sessions: (string | null)[];
 /** What /login/phone answers, one per request; then it signs in. */
 let logins: (() => Response)[];
 let answers: Record<string, (body: Body) => Response>;
@@ -70,6 +73,7 @@ beforeEach(() => {
   localStorage.clear();
   resetReportOnce();
   calls = [];
+  sessions = [];
   logins = [];
   answers = {
     [`POST ${API}/phone-codes`]: () =>
@@ -84,6 +88,7 @@ beforeEach(() => {
       const line = `${init.method ?? 'GET'} ${url}`;
       const body = JSON.parse(String(init.body ?? '{}'));
       calls.push({ line, body });
+      sessions.push(new Headers(init.headers).get('authorization'));
       return answers[line]?.(body) ?? json(599, { error: `unexpected ${line}` });
     }),
   );
@@ -171,6 +176,42 @@ describe('sendPhoneCode', () => {
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     expect(await failure(sendPhoneCode(PHONE))).toMatchObject({ kind: 'off' });
+  });
+});
+
+describe('for someone signed in', () => {
+  it('asks for the code as them, so their own limit counts too', async () => {
+    await sendPhoneCode(PHONE, 'their-jwt');
+    await sendPhoneCode(PHONE);
+    expect(sessions).toEqual(['Bearer their-jwt', null]);
+  });
+
+  it('a session accounts refuses is no wrong code: none was typed yet', async () => {
+    answers[`POST ${API}/phone-codes`] = () => error(401, 'unauthenticated');
+    expect(await failure(sendPhoneCode(PHONE, 'their-jwt'))).toMatchObject({
+      kind: 'off',
+    });
+  });
+
+  it('proves the number with the code, and signs nobody in', async () => {
+    const proof = await provePhone(CODE);
+    expect(lines()).toEqual(['POST /phone-codes/verify']);
+    expect(JSON.stringify(calls)).not.toContain(CODE.code);
+    expect(proof).toMatchObject({
+      phone: PHONE,
+      codeId: 'code-1',
+      verificationToken: expect.any(String),
+      sessionKey: { publicKey: sealedFor(calls[0].body.encryptedOtpBundle) },
+    });
+  });
+
+  it.each([
+    [401, 'unauthenticated', 'code'],
+    [429, 'rate_limited', 'locked'],
+    [503, 'unavailable', 'unavailable'],
+  ])('a %s (%s) there is %s', async (status, code, kind) => {
+    answers[`POST ${API}/phone-codes/verify`] = () => error(status, code);
+    expect(await failure(provePhone(CODE))).toMatchObject({ kind });
   });
 });
 

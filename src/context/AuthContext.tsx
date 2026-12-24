@@ -108,8 +108,8 @@ interface AuthContextProps {
   emailFormIntent: boolean;
   clearEmailFormIntent: () => void;
   /**
-   * Goes on from the passkey offer to where the email-code sign-in was going.
-   * Runs that once; later calls do nothing.
+   * Goes on from what a sign-in shows last (an offer, or adding a proven phone
+   * number) to where it was going. Runs that once; later calls do nothing.
    */
   continueAfterSignIn: () => void;
   /**
@@ -159,6 +159,10 @@ interface OTPAuthArgs {
   /** Turnkey's target for the code, which is sealed to it on this device. */
   encryptionTarget?: string;
 }
+
+/** Turnkey's token for a stored session; only a v2 code's has one. */
+const jwtOf = (session: TurnkeySessionData): string | undefined =>
+  session.sessionType === 'otp_session' ? session.session : undefined;
 
 /** Ends a passkey sign-in the person has left, before it changes anything. */
 const stopIfLeft = (left?: AbortSignal) => {
@@ -235,12 +239,13 @@ export const AuthProvider = ({
   /**
    * Proves the stamper's key works and mints this app's token. `passkeySub`:
    * the key is a passkey session's, which the passkey renews once it lapses.
+   * `jwt`: Turnkey's token for the session, kept in memory beside its key.
    */
   const authenticate = async (
     account: UserObject,
     steps: SignInSteps,
     stamper: TStamper,
-    passkeySub?: string,
+    session: { passkeySub?: string; jwt?: string },
   ) => {
     // The page has one signer, and it keeps the last account's sessions: a live
     // passkey session even skips the next prompt and signs as that account. So
@@ -249,24 +254,33 @@ export const AuthProvider = ({
     if (!account.subOrganizationId) {
       throw new Error('User has not been initialized yet');
     }
-    return passkeySub
-      ? steps.authenticateUser(
-          clientId,
-          redirectUri,
-          account.subOrganizationId,
-          stamper,
-          {
-            passkeySub,
-          },
-        )
-      : steps.authenticateUser(clientId, redirectUri, account.subOrganizationId, stamper);
+    return steps.authenticateUser(
+      clientId,
+      redirectUri,
+      account.subOrganizationId,
+      stamper,
+      session,
+    );
+  };
+
+  /**
+   * Whether a phone number proven on the way here is added next (PHONE_FINISH).
+   * Its screen has to have loaded: a missing chunk never holds up someone who is
+   * signed in, so the number is let go instead.
+   */
+  const phoneToFinish = async (): Promise<boolean> => {
+    if (!phoneProof.held()) return false;
+    if (await passkeyOffer.finishLoads()) return phoneProof.held() !== null;
+    phoneProof.drop();
+    return false;
   };
 
   /**
    * Signs this app in as the account once authenticate has succeeded, then
-   * goes where the sign-in was going, or, with `offerPasskey`, shows the
-   * passkey offer first, which goes there once it's answered. `noticeSession`:
-   * the Turnkey session the sign-in opened, for the new-sign-in notice.
+   * goes where the sign-in was going. One screen at most comes first, which goes
+   * there once it's done: a proven phone number being added (`finishPhone`), or
+   * the passkey's or the phone's offer. `noticeSession`: the Turnkey session the
+   * sign-in opened, for the new-sign-in notice.
    */
   const completeLogin = (
     account: UserObject,
@@ -278,10 +292,16 @@ export const AuthProvider = ({
     }: Awaited<ReturnType<typeof authenticate>>,
     turnkeySessionData: TurnkeySessionData,
     {
+      finishPhone = false,
       offerPasskey = false,
       offerPhone = false,
       noticeSession,
-    }: { offerPasskey?: boolean; offerPhone?: boolean; noticeSession?: string } = {},
+    }: {
+      finishPhone?: boolean;
+      offerPasskey?: boolean;
+      offerPhone?: boolean;
+      noticeSession?: string;
+    } = {},
   ) => {
     const updatedUserObject: UserObject = {
       ...account,
@@ -325,7 +345,8 @@ export const AuthProvider = ({
         user: updatedUserObject,
         jwt: accessToken,
       });
-    if (offerPasskey) passkeyOffer.hold(proceed);
+    if (finishPhone) passkeyOffer.hold(proceed, UiStates.PHONE_FINISH);
+    else if (offerPasskey) passkeyOffer.hold(proceed);
     else if (offerPhone) passkeyOffer.hold(proceed, UiStates.PHONE_ADD);
     else proceed();
   };
@@ -335,7 +356,8 @@ export const AuthProvider = ({
    * passkey sign-in's, or a sign-up's (the account has the passkey it just
    * made). The account is deployed first if it isn't. The key stays in
    * memory: what is stored is the passkey marker, so a reload asks for the
-   * passkey, as before.
+   * passkey, as before. `signedUp`: a sign-up's, which carries a phone number
+   * proven before it.
    */
   const signInWithKey = async (
     steps: SignInSteps,
@@ -348,7 +370,7 @@ export const AuthProvider = ({
       hasPhone?: boolean;
     },
     { key, session }: KeySession,
-    left?: AbortSignal,
+    { left, signedUp = false }: { left?: AbortSignal; signedUp?: boolean } = {},
   ): Promise<UserObject> => {
     await steps.ensureDeployed(session, account);
     stopIfLeft(left);
@@ -364,18 +386,17 @@ export const AuthProvider = ({
       ...(account.hasPhone !== undefined && { hasPhone: account.hasPhone }),
     };
     setUser(signedIn);
-    const result = await authenticate(
-      signedIn,
-      steps,
-      steps.getKeyPairStamper(key),
-      signedIn.subOrganizationId,
-    );
+    const result = await authenticate(signedIn, steps, steps.getKeyPairStamper(key), {
+      passkeySub: signedIn.subOrganizationId,
+      jwt: session,
+    });
     stopIfLeft(left);
+    const finishPhone = signedUp && (await phoneToFinish());
     completeLogin(
       signedIn,
       result,
       { sessionType: 'passkey' },
-      { noticeSession: session },
+      { finishPhone, noticeSession: session },
     );
     return signedIn;
   };
@@ -391,7 +412,7 @@ export const AuthProvider = ({
     const keySession = await started;
     const steps = await signInStepsWithSigner();
     const account = await steps.passkeyAccount(keySession.session, expected);
-    return signInWithKey(steps, account, keySession, left);
+    return signInWithKey(steps, account, keySession, { left });
   };
 
   const completePasskeyLogin = async (left?: AbortSignal) => {
@@ -410,7 +431,7 @@ export const AuthProvider = ({
   /** A new account's first session (signUp.finish): deployed, then signed in. */
   const completeSignUp = async ({ account, ...keySession }: SignedUp) => {
     const steps = await signInStepsWithSigner();
-    await signInWithKey(steps, account, keySession);
+    await signInWithKey(steps, account, keySession, { signedUp: true });
   };
 
   /**
@@ -418,7 +439,8 @@ export const AuthProvider = ({
    * flow), sealed on this device, and the session it opens is this page's own
    * key (an 'otp_session'). The account is read with it (GET /v2/me) and
    * deployed first if it isn't. A proven code for an email with no account
-   * goes on to sign-up, which uses the same proof.
+   * goes on to sign-up, which uses the same proof. With a phone number held, its
+   * key seals the code and becomes the session's: one key for the whole sign-in.
    */
   const completeOTPLogin = async (args: OTPAuthArgs) => {
     const steps = await signInStepsWithSigner();
@@ -428,7 +450,7 @@ export const AuthProvider = ({
     let login = codeLogin.current?.codeId === args.otpId ? codeLogin.current.login : null;
     if (!login) {
       try {
-        login = await v2CodeSession(user, args, steps);
+        login = await v2CodeSession(user, args, steps, phoneProof.held()?.sessionKey);
       } catch (error) {
         if (!(error instanceof NoAccountForEmailError)) throw error;
         signUp.begin(user.email, args.otpId);
@@ -446,22 +468,32 @@ export const AuthProvider = ({
    */
   const signInWithCode = async (
     steps: SignInSteps,
-    { account, stamper, session }: CodeSession,
+    { account: opened, stamper, session }: CodeSession,
     { texted = false }: { texted?: boolean } = {},
   ) => {
-    setUser(account);
-    await steps.ensureDeployed(session.session, await steps.readAccount(session.session));
-    const result = await authenticate(account, steps, stamper);
+    setUser(opened);
+    const me = await steps.readAccount(session.session);
+    await steps.ensureDeployed(session.session, me);
+    // The login itself doesn't say whether the account can sign in by text.
+    const account = { ...opened, hasPhone: me.hasPhone ?? opened.hasPhone };
+    const result = await authenticate(account, steps, stamper, { jwt: session.session });
+    // A number proven on the way comes first, and alone.
+    const finishPhone = await phoneToFinish();
     // Only here: never after a passkey sign-in or a silent resume. The passkey
     // offer first; the phone's waits for another code sign-in. After a texted
     // code, only an account with no passkey at all is offered one.
     const offerPasskey =
+      !finishPhone &&
       !(texted && account.hasPasskey) &&
       (await passkeyOffer.decide(account, { ignoreSnooze: passkeyRecovery.current }));
     const offerPhone =
-      !offerPasskey && !texted && (await passkeyOffer.decidePhone(account));
+      !finishPhone &&
+      !offerPasskey &&
+      !texted &&
+      (await passkeyOffer.decidePhone(account));
     codeLogin.current = null;
     completeLogin(account, result, session, {
+      finishPhone,
       offerPasskey,
       offerPhone,
       noticeSession: texted ? undefined : session.session,
@@ -543,7 +575,12 @@ export const AuthProvider = ({
     try {
       // A v1 code's bundle, or a v2 code session's own key.
       const apiKeyStamper = steps.getSessionKeyStamper(turnkeySessionData);
-      await signer.openSessionWithApiStamper(subOrganizationId, apiKeyStamper);
+      await signer.openSessionWithApiStamper(
+        subOrganizationId,
+        apiKeyStamper,
+        null,
+        jwtOf(turnkeySessionData),
+      );
     } catch {
       // Any failure of the key costs one more code; report that it happened so a
       // pattern shows. Never the caught error: a key that isn't valid hex is
@@ -607,7 +644,7 @@ export const AuthProvider = ({
     let result: Awaited<ReturnType<typeof authenticate>>;
     try {
       const stamper = steps.getSessionKeyStamper(session);
-      result = await authenticate(resumed, steps, stamper);
+      result = await authenticate(resumed, steps, stamper, { jwt: jwtOf(session) });
     } catch {
       // Only the key failing means "no silent sign-in". Report a fixed error, not
       // the caught one: its message can quote the stored key.

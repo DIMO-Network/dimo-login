@@ -34,6 +34,7 @@ const SIGN_IN_ONLY_STATES: ReadonlySet<UiStates> = new Set([
   UiStates.PHONE_INPUT,
   UiStates.PHONE_CODE,
   UiStates.PHONE_EMAIL,
+  UiStates.PHONE_FINISH,
   UiStates.SIGNUP_RELAY_NOTICE,
   UiStates.APP_SIGN_IN,
 ]);

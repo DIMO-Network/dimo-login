@@ -2,7 +2,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useUIManager } from '../context/UIManagerContext';
 import { getRememberedAccounts } from '../services/accountStore';
 import { UiStates } from '../enums';
-import type { UserObject } from '../models/user';
+import { unknownAccount, type UserObject } from '../models/user';
 import { normalizeEmail } from '../utils/emailUtils';
 import { canSignInWithPasskey } from '../utils/passkeySignIn';
 
@@ -42,14 +42,7 @@ export const useGoToLoginOrSignUp = () => {
       setUser(remembered);
       return setUiState(UiStates.PASSKEY_LOGIN);
     }
-    setUser({
-      email,
-      subOrganizationId: '',
-      hasPasskey: false,
-      walletAddress: null,
-      smartContractAddress: null,
-      emailVerified: false,
-    });
+    setUser(unknownAccount(email));
     setUiState(UiStates.OTP_INPUT);
   };
 };

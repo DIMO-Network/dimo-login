@@ -102,8 +102,6 @@ vi.mock('../services/v2/phoneStatus', () => ({
   phoneStatus: async () => null,
   phoneOffered: () => false,
 }));
-// The account has a phone already: no phone offer.
-vi.mock('../services/v2/phone', () => ({ accountPhone: async () => '+15551234567' }));
 // DIMO's challenge server: a challenge for the smart account, a token for it.
 vi.mock('../services/authService', () => ({
   generateChallenge: async (params: { address: string }) => {

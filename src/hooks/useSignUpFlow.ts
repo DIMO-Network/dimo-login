@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useUIManager } from '../context/UIManagerContext';
 import { UiStates } from '../enums';
 import type { PasskeyCreationResult } from '../models/resultTypes';
-import type { UserObject } from '../models/user';
+import { unknownAccount, type UserObject } from '../models/user';
 // Types only: the account session module loads with the wallet.
 import type { SignedUp } from '../services/v2/accountSession';
 import { loadSignInSteps } from '../services/walletLoader';
@@ -112,14 +112,7 @@ export const useSignUpFlow = ({
   // The code is no good any more: a new one, on the code screen, for the same
   // email. The passkey already made stays in the draft for it.
   const askForCodeAgain = (email: string) => {
-    setUser({
-      email,
-      subOrganizationId: '',
-      hasPasskey: false,
-      walletAddress: null,
-      smartContractAddress: null,
-      emailVerified: false,
-    });
+    setUser(unknownAccount(email));
     setUiState(UiStates.OTP_INPUT, { setBack: true, removeCurrent: true });
   };
 

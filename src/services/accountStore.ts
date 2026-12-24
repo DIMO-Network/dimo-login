@@ -290,6 +290,23 @@ export const markHasPasskey = (
   }
 };
 
+/**
+ * Whether the account can sign in with a texted code, in this app's stored user
+ * (when it is this account), for the code screen after a reload. Never the
+ * number. Never throws.
+ */
+export const markHasPhone = (
+  clientId: `0x${string}` | null,
+  account: UserObject,
+  hasPhone: boolean,
+): void =>
+  quietly(() => {
+    const stored = getUserFromLocalStorage(clientId);
+    if (stored?.subOrganizationId === account.subOrganizationId) {
+      storeUserInLocalStorage(clientId, { ...stored, hasPhone });
+    }
+  });
+
 // "Not now" on the passkey offer, per account: when it was said (ms).
 const passkeyOfferKey = (subOrganizationId: string) =>
   `dimo_passkey_offer_${subOrganizationId}`;

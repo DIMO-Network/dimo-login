@@ -332,18 +332,20 @@ export const openedSession = (
 export type V2Code = { otpId: string; otpCode: string; encryptionTarget?: string };
 
 /**
- * Proves the code: a new key for this page, the code sealed with it, accounts'
- * verification token for it (bound to the key), and the login signed with it.
+ * Proves the code: a key for this page (`key`, or a new one), the code sealed
+ * with it, accounts' verification token for it (bound to the key), and the
+ * login signed with it.
  */
 const proveCode = async (
   email: string,
   { otpId: codeId, otpCode: code, encryptionTarget }: V2Code,
   steps: SignInSteps,
+  key?: ProvenCode['sessionKey'],
 ): Promise<ProvenCode> => {
   if (!encryptionTarget) {
     throw new V2CodeError('unavailable', 'The code has no target to seal it to');
   }
-  const { privateKey, publicKey } = steps.generateP256KeyPair();
+  const { privateKey, publicKey } = key ?? steps.generateP256KeyPair();
   const sessionKey = { privateKey, publicKey };
   // Fixed text from here on: what Turnkey's crypto throws can quote its input.
   const encryptedOtpBundle = await steps
@@ -370,8 +372,9 @@ const proveCode = async (
 };
 
 /**
- * The session from a code: a new key for this page, which the code is sealed
- * with and which becomes the session's own key; accounts v2's answer
+ * The session from a code: a key for this page, which the code is sealed with
+ * and which becomes the session's own key (`key`, the one a phone number was
+ * just proven with, or else a new one); accounts v2's answer
  * (sub-org, wallet, session token); the account as the login keeps it; and
  * the stamper over the key. A code is verified once: when /login/email opens
  * no session but accounts can still take the proof (an outage, say), the
@@ -383,6 +386,7 @@ export const v2CodeSession = async (
   user: UserObject,
   code: V2Code,
   steps: SignInSteps,
+  key?: ProvenCode['sessionKey'],
 ): Promise<CodeSession> => {
   const { email } = user;
   if (!email) throw new Error('User has not been initialized yet');
@@ -391,7 +395,7 @@ export const v2CodeSession = async (
   const proof =
     kept && sameEmail(kept.email, email)
       ? kept.proof
-      : await proveCode(email, code, steps);
+      : await proveCode(email, code, steps, key);
   const { verificationToken, sessionKey, clientSignature } = proof;
   let login: V2CodeLogin;
   try {

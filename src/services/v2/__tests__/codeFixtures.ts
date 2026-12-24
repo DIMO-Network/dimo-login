@@ -73,6 +73,29 @@ export const meAnswer = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+/**
+ * `@turnkey/http` with a client whose requests go through the page's own fetch,
+ * which a test fakes, rather than past it through cross-fetch.
+ */
+export const turnkeyOverFetch = (real: typeof import('@turnkey/http')) => {
+  class TurnkeyClient extends real.TurnkeyClient {
+    async request<T>(url: string, body: unknown): Promise<T> {
+      const payload = JSON.stringify(body);
+      const stamp = await this.stamper.stamp(payload);
+      const response = await fetch(this.config.baseUrl + url, {
+        method: 'POST',
+        headers: { [stamp.stampHeaderName]: stamp.stampHeaderValue },
+        body: payload,
+      });
+      const answer = await response.json();
+      // As the real one refuses: gRPC's code, and Turnkey's own words.
+      if (!response.ok) throw new real.TurnkeyRequestError(answer);
+      return answer;
+    }
+  }
+  return { ...real, TurnkeyClient };
+};
+
 export const json = (
   status: number,
   body: unknown,

@@ -11,6 +11,7 @@ import {
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
+import { usePhoneProof } from '../../hooks/usePhoneProof';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
@@ -48,7 +49,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // The account the code goes to (requestV2Code below); the email typed on the
   // sign-in screen only until an account is set.
   const email = user?.email || emailProp || '';
-  const { setError: setScreenError, setUiState } = useUIManager();
+  const { setBusy, setError: setScreenError, setUiState } = useUIManager();
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [otpId, setOtpId] = useState('');
   // A v2 code's target (Turnkey's): the code is sealed to it on this device.
@@ -84,7 +85,10 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // passkey" does, and only one for this email signs in. Embedded too: the
   // browser may not remember the account there, and the iframe's `allow`
   // attribute decides whether the prompt works, as for PASSKEY_LOGIN.
-  const passkeyOffered = canSignInWithPasskey();
+  // Not for a phone number's email: only its code carries the number on.
+  const phoneProof = usePhoneProof();
+  const [forPhone] = useState(() => phoneProof.held() !== null);
+  const passkeyOffered = canSignInWithPasskey() && !forPhone;
   const passkey = usePasskeySignIn({ active: passkeyOffered, email });
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });
@@ -144,6 +148,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     if (!complete || verifying || passkey.busy) return;
     try {
       setVerifying(true);
+      setBusy(true);
       setError(null);
       await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
     } catch (err: unknown) {
@@ -180,6 +185,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       });
     } finally {
       setVerifying(false);
+      setBusy(false);
     }
   };
 

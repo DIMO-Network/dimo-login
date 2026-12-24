@@ -114,11 +114,15 @@ let passkeyRefresh: Promise<void> | null = null;
  *   never set.
  */
 class SessionKernelSigner extends KernelSigner {
-  /** `passkeySub` marks a session a passkey sign-in opened. */
+  /**
+   * `passkeySub` marks a session a passkey sign-in opened; `jwt` is Turnkey's
+   * token for the session, when there is one.
+   */
   async openSessionWithApiStamper(
     subOrganizationId: string,
     apiStamper: ApiKeyStamper,
     passkeySub: string | null = null,
+    jwt: string | null = null,
   ) {
     const generation = sessionGeneration();
     await super.openSessionWithApiStamper(subOrganizationId, apiStamper);
@@ -127,7 +131,7 @@ class SessionKernelSigner extends KernelSigner {
       super.resetClient();
       throw new Error('Session ended while it was opening');
     }
-    setSessionStamper(apiStamper, this.apiSessionClient.expires, passkeySub);
+    setSessionStamper(apiStamper, this.apiSessionClient.expires, passkeySub, jwt);
   }
 
   resetClient() {
@@ -150,7 +154,7 @@ class SessionKernelSigner extends KernelSigner {
   }
 }
 
-let kernelSigner: KernelSigner;
+let kernelSigner: SessionKernelSigner;
 
 /**
  * The wallet session a sign-in leaves on this device (accountStore keeps it
@@ -204,25 +208,22 @@ export const createKernelSigner = (
   return kernelSigner;
 };
 
-export const getKernelSigner = (): KernelSigner => {
+export const getKernelSigner = (): SessionKernelSigner => {
   return kernelSigner;
 };
 
 /**
  * Opens the wallet signer's session with an API key this page holds: a code's,
  * or a passkey's (`passkeySub`, the account a passkey signed in), whose lapse
- * the passkey renews with one prompt.
+ * the passkey renews with one prompt. `jwt`: Turnkey's token for the session.
  */
 export const openApiKeySession = (
   subOrganizationId: string,
   stamper: ApiKeyStamper,
   passkeySub: string | null = null,
+  jwt: string | null = null,
 ): Promise<void> =>
-  (kernelSigner as SessionKernelSigner).openSessionWithApiStamper(
-    subOrganizationId,
-    stamper,
-    passkeySub,
-  );
+  kernelSigner.openSessionWithApiStamper(subOrganizationId, stamper, passkeySub, jwt);
 
 export const getKernelSignerClient = async () => {
   return await withTimeout(
@@ -313,7 +314,7 @@ export const createPasskey = async (
  */
 export const createPasskeySession = async (
   subOrganizationId: string,
-): Promise<{ stamper: ApiKeyStamper; expiresAt: number }> => {
+): Promise<{ stamper: ApiKeyStamper; expiresAt: number; session: string }> => {
   const { config } = kernelSigner;
   const timestamp = Date.now();
   const { privateKey, publicKey } = generateP256KeyPair();
@@ -341,6 +342,7 @@ export const createPasskeySession = async (
   return {
     stamper: getKeyPairStamper({ privateKey, publicKey }),
     expiresAt: Math.min(signerEnd, sessionTokenEnd(session) ?? signerEnd),
+    session,
   };
 };
 
@@ -351,15 +353,16 @@ export const createPasskeySession = async (
  */
 export const initializePasskey = async (subOrganizationId: string): Promise<number> => {
   const generation = sessionGeneration();
-  const { stamper, expiresAt } = await createPasskeySession(subOrganizationId);
+  const { stamper, expiresAt, session } = await createPasskeySession(subOrganizationId);
   if (generation !== sessionGeneration()) {
     // Reset or logged out while the prompt was open: open nothing.
     throw new Error('Session ended before the passkey session opened');
   }
-  await (kernelSigner as SessionKernelSigner).openSessionWithApiStamper(
+  await kernelSigner.openSessionWithApiStamper(
     subOrganizationId,
     stamper,
     subOrganizationId,
+    session,
   );
   return expiresAt;
 };

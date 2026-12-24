@@ -1,6 +1,13 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 // Every request the screen makes; a v1 `/auth/otp` call would show here.
 const fetchMock = vi.fn();
@@ -9,6 +16,7 @@ const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
 const mockRequestV2Code = vi.fn();
 const mockPasskeySignIn = vi.fn();
+const mockSetBusy = vi.fn();
 // An account renewing its session has its sub-org; a typed email arrives
 // without one (per test).
 const mockAuth = {
@@ -33,6 +41,7 @@ vi.mock('../../../context/UIManagerContext', () => ({
     setError: vi.fn(),
     setUiState: mockSetUiState,
     setLoadingState: vi.fn(),
+    setBusy: mockSetBusy,
   }),
 }));
 // The passkey's sign-in steps (the wallet chunk): its prompt, then the session.
@@ -51,6 +60,7 @@ vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockIsEmbed() }));
 import { captureException } from '@sentry/react';
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
+import { usePhoneProof } from '../../../hooks/usePhoneProof';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
 import { AccountNeedsSupportError, V2CodeError } from '../../../services/v2/codeSignIn';
 
@@ -799,6 +809,29 @@ describe('"Use a passkey instead"', () => {
     fireEvent.click(passkeyLink()!);
     await act(async () => {});
     expect(mockStartPasskey).not.toHaveBeenCalled();
+  });
+
+  it('isn’t offered while a phone number is held: only the code carries it to the account', async () => {
+    const phoneProof = renderHook(() => usePhoneProof()).result.current;
+    phoneProof.hold(phoneProof.start(), { phone: '+12125550199' } as never);
+    await renderSent();
+    expect(screen.queryByRole('button', { name: 'Use a passkey instead' })).toBeNull();
+    phoneProof.drop();
+  });
+
+  it('while a code is being verified, Back is hidden', async () => {
+    let answer = () => {};
+    mockComplete.mockReturnValue(
+      new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await renderSent();
+    fireEvent.paste(boxes()[0], { clipboardData: { getData: () => '481234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(mockSetBusy).toHaveBeenLastCalledWith(true);
+    await act(async () => answer());
+    expect(mockSetBusy).toHaveBeenLastCalledWith(false);
   });
 
   it('while a code is being verified, no other account can start signing in', async () => {

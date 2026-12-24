@@ -2,25 +2,27 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 
-const mockAccountPhone = vi.fn();
 const mockSnoozed = vi.fn();
 const mockPreload = vi.fn();
-vi.mock('../../services/v2/phone', () => ({
-  accountPhone: (...a: unknown[]) => mockAccountPhone(...a),
-}));
+const mockFinishPreload = vi.fn();
 vi.mock('../../services/accountStore', () => ({
   isPhoneOfferSnoozed: (...a: unknown[]) => mockSnoozed(...a),
 }));
 vi.mock('../../screens', () => ({
   PasskeyOffer: { preload: vi.fn() },
   PhoneAdd: { preload: () => mockPreload() },
+  PhoneFinish: { preload: () => mockFinishPreload() },
 }));
 
 import { usePasskeyOfferGate } from '../usePasskeyOfferGate';
 import { UiStates } from '../../enums';
 import type { UserObject } from '../../models/user';
 
-const ACCOUNT = { email: 'a@b.co', subOrganizationId: 'sub-1' } as UserObject;
+const ACCOUNT = {
+  email: 'a@b.co',
+  subOrganizationId: 'sub-1',
+  hasPhone: false,
+} as UserObject;
 const setUiState = vi.fn();
 let gate!: ReturnType<typeof usePasskeyOfferGate>;
 const Probe = () => {
@@ -48,7 +50,6 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(process.env, V2_ENV);
-  mockAccountPhone.mockResolvedValue(null);
   mockSnoozed.mockReturnValue(false);
   render(<Probe />);
 });
@@ -58,7 +59,6 @@ afterEach(() => {
 
 it('offers an account with no phone, and loads the screen first', async () => {
   await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(true);
-  expect(mockAccountPhone).toHaveBeenCalledWith(ACCOUNT);
   expect(mockPreload).toHaveBeenCalled();
 });
 
@@ -67,31 +67,45 @@ it.each(['REACT_APP_DAUTH_URL', 'REACT_APP_DID_DIRECTORY_URL'])(
   async (name) => {
     delete process.env[name];
     await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
-    expect(mockAccountPhone).not.toHaveBeenCalled();
     expect(mockPreload).not.toHaveBeenCalled();
   },
 );
 
-it('not an account that has a phone', async () => {
-  mockAccountPhone.mockResolvedValue('+15551234567');
-  await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
+it.each([
+  ['has a phone', true],
+  ['may have one', undefined],
+])('not an account that %s', async (_, hasPhone) => {
+  await expect(gate.decidePhone({ ...ACCOUNT, hasPhone })).resolves.toBe(false);
   expect(mockPreload).not.toHaveBeenCalled();
 });
 
-it('not within 30 days of "Not now", and without reading Turnkey', async () => {
+it('not within 30 days of "Not now"', async () => {
   mockSnoozed.mockReturnValue(true);
   await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
   expect(mockSnoozed).toHaveBeenCalledWith('sub-1');
-  expect(mockAccountPhone).not.toHaveBeenCalled();
+  expect(mockPreload).not.toHaveBeenCalled();
 });
 
-it('a read that fails or hangs goes on without the offer', async () => {
-  mockAccountPhone.mockRejectedValue(new Error('no session'));
+it('a screen that fails to load, or hangs, goes on without the offer', async () => {
+  mockPreload.mockRejectedValue(new Error('chunk'));
   await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
   vi.useFakeTimers();
-  mockAccountPhone.mockReturnValue(new Promise(() => {}));
+  mockPreload.mockReturnValue(new Promise(() => {}));
   const pending = gate.decidePhone(ACCOUNT);
   await vi.advanceTimersByTimeAsync(5_000);
+  await expect(pending).resolves.toBe(false);
+  vi.useRealTimers();
+});
+
+it('adding a proven number waits for its screen, but not for ever', async () => {
+  mockFinishPreload.mockResolvedValue({});
+  await expect(gate.finishLoads()).resolves.toBe(true);
+  mockFinishPreload.mockRejectedValue(new Error('chunk'));
+  await expect(gate.finishLoads()).resolves.toBe(false);
+  vi.useFakeTimers();
+  mockFinishPreload.mockReturnValue(new Promise(() => {}));
+  const pending = gate.finishLoads();
+  await vi.advanceTimersByTimeAsync(8_000);
   await expect(pending).resolves.toBe(false);
   vi.useRealTimers();
 });

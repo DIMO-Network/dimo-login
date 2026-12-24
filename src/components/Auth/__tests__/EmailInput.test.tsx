@@ -635,11 +635,6 @@ describe('signing in with a phone number', () => {
       await opensOnEmail();
       mockEmailForm.intent = false;
 
-      // A number on no account: its email comes next.
-      mockUi.uiState = UiStates.PHONE_EMAIL;
-      await opensOnEmail();
-      mockUi.uiState = UiStates.EMAIL_INPUT;
-
       // The same page with none of these.
       await show();
       expect(openedOnPhone()).toBe(true);

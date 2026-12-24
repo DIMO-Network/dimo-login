@@ -103,6 +103,8 @@ describe('screens only a sign-in leads to', () => {
     'PHONE_INPUT',
     'PHONE_CODE',
     'PHONE_EMAIL',
+    'PHONE_ADD',
+    'PHONE_FINISH',
   ])('drops entryState=%s, as an unknown state', (entryState) => {
     const { apply, state } = setup();
     apply({ entryState });

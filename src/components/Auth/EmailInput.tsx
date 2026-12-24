@@ -122,7 +122,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   // Back at the start, by whatever way: a number proven before is over. What
   // was typed stays, to be corrected.
   useEffect(() => {
-    if (uiState !== UiStates.PHONE_EMAIL) phoneProof.drop();
+    phoneProof.drop();
   }, [uiState, phoneProof]);
 
   const handleSuccessfulEmailSubmission = async (email: string) => {

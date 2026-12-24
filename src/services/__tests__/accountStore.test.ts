@@ -8,6 +8,7 @@ import {
   isPasskeyOfferSnoozed,
   listAppsSignedInAs,
   markHasPasskey,
+  markHasPhone,
   rememberAccount,
   rememberSignInWith,
   setWalletSession,
@@ -408,6 +409,27 @@ describe('how this browser signs in', () => {
   it('is by email when the stored choice can’t be read', () => {
     localStorage.setItem('dimo_sign_in_with', '{');
     expect(signInWith()).toBe('email');
+  });
+});
+
+describe('markHasPhone', () => {
+  const stored = () => JSON.parse(localStorage.getItem(`user_data_${CLIENT}`)!);
+
+  it('records whether the account can sign in by text in the app’s stored user, never a number', () => {
+    signInApp(CLIENT, A);
+    markHasPhone(CLIENT, A, true);
+    expect(stored()).toEqual({ ...A, hasPhone: true });
+    markHasPhone(CLIENT, A, false);
+    expect(stored()).toEqual({ ...A, hasPhone: false });
+  });
+
+  it('leaves another account’s alone, and stores nobody who isn’t', () => {
+    signInApp(CLIENT, B);
+    markHasPhone(CLIENT, A, true);
+    expect(stored()).toEqual(B);
+    localStorage.clear();
+    markHasPhone(CLIENT, A, true);
+    expect(localStorage.length).toBe(0);
   });
 });
 

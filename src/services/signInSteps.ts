@@ -60,12 +60,14 @@ const LOGIN_CLIENT_ID = 'login-with-dimo';
 /**
  * `passkeySub`: the API-key session a passkey opened (a passkey sign-in, or a
  * sign-up's, whose account has its new passkey). The key stays in memory, and
- * once the session lapses the passkey renews it (turnkeyService).
+ * once the session lapses the passkey renews it (turnkeyService). `jwt`: the
+ * session's token.
  */
 async function initializeKernelClient(
   subOrganizationId: string,
   stamper: TStamper,
   passkeySub: string | null,
+  jwt: string | null,
 ): Promise<{
   smartContractAddress: `0x${string}`;
   walletAddress: `0x${string}`;
@@ -73,7 +75,7 @@ async function initializeKernelClient(
 }> {
   let expires: number;
   if (stamper instanceof ApiKeyStamper) {
-    await openApiKeySession(subOrganizationId, stamper, passkeySub);
+    await openApiKeySession(subOrganizationId, stamper, passkeySub, jwt);
     expires = getKernelSigner().apiSessionClient.expires;
   } else {
     expires = await initializePasskey(subOrganizationId);
@@ -187,13 +189,16 @@ export async function authenticateUser(
   redirectUri: string,
   subOrganizationId: string | null,
   stamper: TStamper,
-  { passkeySub = null }: { passkeySub?: string | null } = {},
+  {
+    passkeySub = null,
+    jwt = null,
+  }: { passkeySub?: string | null; jwt?: string | null } = {},
 ) {
   if (!subOrganizationId) {
     throw new Error('Could not authenticate user, account not deployed');
   }
   const { smartContractAddress, walletAddress, turnkeySessionExpiration } =
-    await initializeKernelClient(subOrganizationId, stamper, passkeySub);
+    await initializeKernelClient(subOrganizationId, stamper, passkeySub, jwt);
 
   // An app DID gets no token: dex never sees a DID as a client. The Turnkey
   // session above is all its share and its sign-in code need (accounts v2,

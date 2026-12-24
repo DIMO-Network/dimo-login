@@ -73,7 +73,9 @@ export default defineConfig(({ command, mode }) => {
       // rest is the link, whether to show it, ending a passkey sign-in with its
       // form, and the sign-in's last steps; the
       // number's field, the code screen and the SDK load once the phone is
-      // chosen): 173.3 KiB, so the budget stays.
+      // chosen): 173.3 KiB, so the budget stays. Adding that number to the
+      // account after the email adds 0.9 KiB, nearly all its English copy (its
+      // screens and calls load on demand): 174.2 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),

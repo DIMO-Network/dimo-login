@@ -207,21 +207,12 @@ const es: PluralLocaleResources = {
   'otp.email_instead': 'Envíame un código por correo',
   'otp.use_passkey': 'Usar una clave de acceso',
   'phone.title': 'Agrega un número de teléfono',
-  'phone.why': 'Inicia sesión con un código por SMS.',
+  'phone.why': 'Inicia sesión con un código por SMS cuando no tengas tu correo a mano.',
   'phone.number_label': 'Número de teléfono',
-  'phone.number_hint': 'Incluye el código de país, como +1 555 123 4567.',
   'phone.send': 'Envíame un código por SMS',
-  'phone.code_sent': 'Enviamos un código de 6 dígitos por SMS a {{phone}}.',
-  'phone.verify': 'Verificar',
   'phone.change_number': 'Usar otro número',
-  'phone.saved':
-    'Guardamos tu número de teléfono. Puedes iniciar sesión con un código por SMS.',
-  'phone.continue': 'Continuar',
   'phone.not_now': 'Ahora no',
   'phone.error': 'No pudimos agregar tu número de teléfono. Inténtalo de nuevo.',
-  'phone.error_code': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
-  'phone.error_number':
-    'No pudimos enviar un SMS a este número. Revísalo e inténtalo de nuevo.',
   'phone.us_ca_hint':
     'Por ahora, solo números de EE. UU. y Canadá. Pueden aplicarse tarifas de mensajes y datos.',
   'phone.error_incomplete': 'Ingresa un número de 10 dígitos de EE. UU. o Canadá.',
@@ -234,6 +225,42 @@ const es: PluralLocaleResources = {
   'phone.error_refused': 'No pudimos enviar un SMS a este número.',
   'phone.error_refused_next':
     'Los teléfonos fijos y algunos números de internet no reciben SMS. Usa tu correo.',
+  'phone.add_later': 'Puedes agregar un número más tarde.',
+  'phone.adding': 'Agregando tu número de teléfono…',
+  'phone.email_title': '¿Cuál es tu correo?',
+  'phone.email_body':
+    '{{phone}} aún no está en una cuenta de DIMO. Ingresa tu correo para encontrar tu cuenta o crear una.',
+  'phone.replace_title': '¿Reemplazar tu número de teléfono?',
+  'phone.replace_body':
+    'Tu cuenta ya tiene un número que termina en {{last2}}. Una cuenta puede tener un solo número.',
+  'phone.replace_use': 'Usar {{phone}}',
+  'phone.replace_keep': 'Conservar el número que termina en {{last2}}',
+  'phone.move_title': 'Este número está en otra cuenta',
+  'phone.move_body':
+    '¿Mover {{phone}} a esta cuenta? La otra cuenta ya no podrá iniciar sesión con él ni recibir SMS en él. Le avisaremos a su dueño por correo.',
+  'phone.move_yes': 'Moverlo aquí',
+  'phone.moved_today_title': 'Este número ya se movió hoy',
+  'phone.moved_today_body':
+    '{{phone}} se puede mover una vez al día. Inténtalo de nuevo mañana o usa otro número. Tu sesión sigue iniciada.',
+  'phone.added_title': 'Número de teléfono agregado',
+  'phone.added_body': 'Ya puedes iniciar sesión con {{phone}}.',
+  'phone.added_moved':
+    'Quitamos este número de la otra cuenta y le avisamos a su dueño por correo.',
+  'phone.expired_title': 'Confirma tu número otra vez',
+  'phone.expired_body':
+    'Iniciaste sesión, pero el código para {{phone}} venció. Te enviaremos uno nuevo por SMS.',
+  'phone.unavailable_title': 'No pudimos agregar tu número',
+  'phone.unavailable_body':
+    'Iniciaste sesión, pero no pudimos agregar {{phone}} en este momento. Inténtalo de nuevo con un código nuevo o agrégalo más tarde.',
+  'sms_consent.title': 'Envíenme mensajes de texto sobre mis vehículos',
+  'sms_consent.text':
+    'Acepto recibir mensajes de texto de DIMO sobre mis vehículos y mis conversaciones con el asistente de IA en este número. La frecuencia de los mensajes varía. Pueden aplicarse tarifas de mensajes y datos. Responde STOP para darte de baja o HELP para obtener ayuda. El consentimiento no es una condición de compra. Consulta nuestros <termsLink>Términos del Servicio</termsLink> y <privacyLink>Política de Privacidad</privacyLink>.',
+  'sms_consent.on':
+    'Las novedades de tus vehículos por SMS están activadas para {{phone}}. Puedes desactivarlas en la configuración.',
+  'sms_consent.stopped':
+    'Las novedades de vehículos están desactivadas para este número porque respondió STOP. Para volver a activarlas, envía START al (248) 218-9490.',
+  'sms_consent.not_saved':
+    'No pudimos guardar tu elección sobre los mensajes de texto. Puedes activarlos más tarde en la app DIMO.',
   'otp.in_seconds': 'en {{seconds}} s',
   'otp.label': 'Código de verificación',
   'otp.digit_label': 'Dígito {{index}} de 6',

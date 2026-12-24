@@ -128,6 +128,12 @@ const screens = {
   [UiStates.PHONE_CODE]: lazyScreen(() =>
     import('./components/Auth/PhoneCode').then((m) => ({ default: m.PhoneCode })),
   ),
+  [UiStates.PHONE_EMAIL]: lazyScreen(() =>
+    import('./components/Auth/PhoneEmail').then((m) => ({ default: m.PhoneEmail })),
+  ),
+  [UiStates.PHONE_FINISH]: lazyScreen(() =>
+    import('./components/Auth/PhoneFinish').then((m) => ({ default: m.PhoneFinish })),
+  ),
   [UiStates.VEHICLE_MANAGER]: lazyScreen(() =>
     import('./components/Vehicles/VehicleManager').then((m) => ({
       default: m.VehicleManager,
@@ -224,6 +230,8 @@ export const PasskeyOffer = screens[UiStates.PASSKEY_OFFER];
 export const PhoneAdd = screens[UiStates.PHONE_ADD];
 export const PhoneInput = screens[UiStates.PHONE_INPUT];
 export const PhoneCode = screens[UiStates.PHONE_CODE];
+export const PhoneEmail = screens[UiStates.PHONE_EMAIL];
+export const PhoneFinish = screens[UiStates.PHONE_FINISH];
 export const VehicleManager = screens[UiStates.VEHICLE_MANAGER];
 export const ManageVehicle = screens[UiStates.MANAGE_VEHICLE];
 export const AdvancedTransaction = screens[UiStates.ADVANCED_TRANSACTION];

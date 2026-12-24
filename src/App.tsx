@@ -40,6 +40,8 @@ import {
   PasskeyOffer,
   PhoneAdd,
   PhoneCode,
+  PhoneEmail,
+  PhoneFinish,
   preloadScreens,
   ProvisionDeveloperLicense,
   RelayEmailNotice,
@@ -55,7 +57,7 @@ import { useInitialLanguagePending, useLanguage, useT } from './i18n';
 import { useLanguageSync } from './i18n/useLanguageSync';
 
 const App = () => {
-  const { setJwt, setUser, accountRequest } = useAuthContext();
+  const { setJwt, setUser, accountRequest, continueAfterSignIn } = useAuthContext();
   const {
     clientId,
     devLicenseAlias,
@@ -205,12 +207,13 @@ const App = () => {
     [UiStates.PASSKEY_GENERATOR]: <PasskeyGeneration />,
     [UiStates.SIGNUP_RELAY_NOTICE]: <RelayEmailNotice />,
     [UiStates.PASSKEY_OFFER]: <PasskeyOffer />,
-    [UiStates.PHONE_ADD]: <PhoneAdd />,
+    [UiStates.PHONE_ADD]: <PhoneAdd onDone={continueAfterSignIn} />,
     // The email screen again, with the number's field in place of the email's.
     [UiStates.PHONE_INPUT]: <EmailInput onSubmit={setEmail} />,
     [UiStates.PHONE_CODE]: <PhoneCode />,
-    // A number no account has: its person's email comes next.
-    [UiStates.PHONE_EMAIL]: <EmailInput onSubmit={setEmail} />,
+    // A number no account has: its person's email comes next, then it is added.
+    [UiStates.PHONE_EMAIL]: <PhoneEmail onSubmit={setEmail} />,
+    [UiStates.PHONE_FINISH]: <PhoneFinish onDone={continueAfterSignIn} />,
     [UiStates.VEHICLE_MANAGER]: <VehicleManager />,
     [UiStates.MANAGE_VEHICLE]: <ManageVehicle />,
     [UiStates.ADVANCED_TRANSACTION]: <AdvancedTransaction />,
