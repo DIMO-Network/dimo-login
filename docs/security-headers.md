@@ -24,7 +24,7 @@ key lives in `localStorage`.
 `/connect-node` (docs/flows.md) is DIMO's own page, where a person agrees to send a car's data to a company. No app embeds or opens it, so it has headers of its own beside the ones above:
 
 - **A second `Content-Security-Policy`**, the same without Canopy and with `frame-ancestors 'none'`. A browser that gets both policies applies both. `X-Frame-Options: DENY` says it again. `frameGuard` stops the page in a frame where neither reached the browser.
-- **`Referrer-Policy: no-referrer`.** A node's connect link carries a secret code in its query. `takeConnectLink` takes it out of the address before Sentry or anything else starts, and no request made earlier (the scripts themselves) names the address.
+- **`Referrer-Policy: no-referrer`.** A node's connect link carries a secret code after its `#`, which browsers put in no request and no referrer. `takeConnectLink` takes it out of the address before Sentry or anything else starts, and refuses a link with the code in its query. The header is for whatever else stands in the address.
 - **`Cross-Origin-Opener-Policy: same-origin`.** A page that opened it in a popup keeps no handle on it.
 - **`Cache-Control: no-store`.**
 
