@@ -765,6 +765,16 @@ describe('Connected nodes right after connecting, before the relay saw the addre
     expect(await screen.findByText('Your sign-in has ended')).toBeInTheDocument();
   });
 
+  it('“Connect another car” calls the one just connected nothing unfinished', async () => {
+    await connected();
+    world.late.set(car(), null);
+    fireEvent.click(button('Connect another car'));
+    const first = await screen.findByRole('radio', { name: /2021 Ford Bronco/ });
+    await world.idle();
+    expect(first).toBeInTheDocument();
+    expect(screen.queryByText('Not finished')).not.toBeInTheDocument();
+  });
+
   it('a relay that never sees it: after a minute the page says that nothing is sent', async () => {
     await connected();
     world.late.set(car(), null);

@@ -165,6 +165,8 @@ export const ConnectCar = ({
   const [failure, setFailure] = useState<Failed | null>(null);
   /** The vehicle connected here, and whether the relay sends already. */
   const [done, setDone] = useState<{ tokenId: number; sending: boolean } | null>(null);
+  /** Those connected here before it: the relay may be yet to see their address. */
+  const [connectedHere, setConnectedHere] = useState<number[]>([]);
   const running = useRef(false);
   const root = useStepFocus(done === null ? 'choose' : 'done', { onMount: false });
 
@@ -251,6 +253,7 @@ export const ConnectCar = ({
                 <Button
                   variant="secondary"
                   onClick={() => {
+                    setConnectedHere((before) => [...before, done.tokenId]);
                     setDone(null);
                     setChosen(null);
                     void reload();
@@ -287,7 +290,7 @@ export const ConnectCar = ({
         <StatusChip tone="on">{t('connect_node.sends_to', { host: other })}</StatusChip>
       );
     }
-    return link?.state === 'waiting-address' ? (
+    return link?.state === 'waiting-address' && !connectedHere.includes(tokenId) ? (
       <StatusChip tone="pending">{t('cars.unfinished')}</StatusChip>
     ) : undefined;
   };
