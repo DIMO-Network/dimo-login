@@ -18,11 +18,11 @@ export const sentryOptions: BrowserOptions = {
     urlQueryParams: { deny: ['loginHint', 'code'] },
   },
   // No DID, token id, or path at the relay, the org host or the directory
-  // (reportScrub): in what Sentry notes as the page runs, and once more in all
-  // that's sent. Session replay isn't loaded; it would need its own.
+  // (reportScrub): in what Sentry notes as the page runs, and once more in each
+  // error that's sent. Tracing and session replay aren't loaded; each would need
+  // its own (beforeSendSpan, for tracing).
   beforeBreadcrumb: (breadcrumb) => scrubReport(breadcrumb),
   beforeSend: (event) => scrubReport(event),
-  beforeSendTransaction: (event) => scrubReport(event),
   // Set tracesSampleRate to 1.0 to capture 100%
   // of transactions for tracing.
   // We recommend adjusting this value in production

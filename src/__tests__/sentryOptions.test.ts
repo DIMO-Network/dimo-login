@@ -38,6 +38,14 @@ const eventsIn = (envelopes: Envelope[]): Event[] =>
 
 afterEach(() => Sentry.close());
 
+// First in this file: Sentry warns through the console it found at its first start.
+it('starts without a warning: every option it sets is one that Sentry reads', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  startSentry();
+  expect(warn).not.toHaveBeenCalled();
+  warn.mockRestore();
+});
+
 it('sends no loginHint in the URLs it records: the page’s, and a navigation’s from and to', async () => {
   // A redirect-mode page, as it loads.
   window.history.replaceState(
