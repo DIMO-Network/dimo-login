@@ -43,6 +43,8 @@ vi.mock('../../../context/AuthContext', () => ({ useAuthContext: () => mockAuth 
 const mockUi = vi.hoisted(() => ({ setUiState: vi.fn(), setBusy: vi.fn() }));
 vi.mock('../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 
+import { addCar } from '@dimo-network/transactions/accounts';
+
 import {
   CarsUnavailableError,
   emailSessionForCars,
@@ -1050,6 +1052,38 @@ describe('one car, one DID, in another browser too', () => {
     localStorage.clear();
     await connected();
     expect(world.logs.size).toBe(1);
+  });
+
+  it('nor is one made for something else: it holds no grant for the relay', async () => {
+    const { did } = await addCar(world.ctx);
+    await connected();
+    expect(world.links.get(7)!.vehicleDid).not.toBe(did);
+  });
+
+  it('two tabs that connect two vehicles at once take up different ones', async () => {
+    world.hang('relay PUT');
+    const view = open();
+    await connect();
+    await waitFor(() => expect(world.grants()).toBe(1));
+    view.unmount();
+    releaseLocks();
+    world.mend();
+    localStorage.clear();
+
+    const [one, two] = [open(), open()];
+    for (const [tab, name] of [
+      [one, /Ford/],
+      [two, /Kia/],
+    ] as const) {
+      const page = within(tab.container);
+      fireEvent.click(await page.findByRole('radio', { name }));
+      fireEvent.click(page.getByRole('button', { name: 'Start sending' }));
+    }
+    for (const { container } of [one, two]) {
+      await within(container).findByRole('heading', { name: 'Connected' });
+    }
+    expect(world.links.size).toBe(2);
+    expect(world.links.get(7)!.vehicleDid).not.toBe(world.links.get(8)!.vehicleDid);
   });
 
   it('nor is one a node once had data under, though its record names none now', async () => {

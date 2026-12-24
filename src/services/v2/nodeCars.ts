@@ -205,26 +205,27 @@ const carFor = async (
   if (linked && !over(linked)) throw new NodeCarError('other_account');
   if (!make) throw new NodeCarError('changed');
 
-  const book = readBook(user);
-  const others = new Set([
-    ...connected.filter((v) => v.tokenId !== tokenId).map((v) => v.vehicleDid),
-    ...Object.entries(book.cars)
-      .filter(([id]) => id !== String(tokenId))
-      .map(([, { did }]) => did),
-    ...book.aside.map(({ did }) => did),
-  ]);
-  const mine = book.cars[tokenId];
-  if (mine && !others.has(mine.did)) {
-    if (await usable(mine.did)) return mine.did;
-    // Somebody else's now. What it still says in public goes on being shown.
-    if (!over(mine.did)) {
-      const now = await publishedAddress(mine.did);
-      if (now !== null) setAside(user, mine.did, node.relayDid, now ?? null);
-    }
-  }
-
-  // One car at a time from here, so two cars don't take up the same one.
+  // One car at a time from here, what is taken included, so two cars don't take
+  // up the same one.
   return withCarLock(lockOf(user, 'making'), async () => {
+    const book = readBook(user);
+    const others = new Set([
+      ...connected.filter((v) => v.tokenId !== tokenId).map((v) => v.vehicleDid),
+      ...Object.entries(book.cars)
+        .filter(([id]) => id !== String(tokenId))
+        .map(([, { did }]) => did),
+      ...book.aside.map(({ did }) => did),
+    ]);
+    const mine = book.cars[tokenId];
+    if (mine && !others.has(mine.did)) {
+      if (await usable(mine.did)) return mine.did;
+      // Somebody else's now. What it still says in public goes on being shown.
+      if (!over(mine.did)) {
+        const now = await publishedAddress(mine.did);
+        if (now !== null) setAside(user, mine.did, node.relayDid, now ?? null);
+      }
+    }
+
     const everywhere = await fetchConnectedAsController(user, jwt);
     everywhere.forEach((v) => others.add(v.vehicleDid));
     if (mine) others.add(mine.did);

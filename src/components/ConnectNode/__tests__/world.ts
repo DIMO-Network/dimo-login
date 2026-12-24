@@ -115,6 +115,13 @@ export const makeWorld = async () => {
       return json({ error: 'sign-in-again', message: 'x' }, 401);
     }
     if (body.code !== codes[body.nodeId]) return json({ error: 'unknown-node' }, 404);
+    if (
+      [...links.values()].some(
+        (l) => l.vehicleDid === body.vehicleDid && l.tokenId !== tokenId,
+      )
+    ) {
+      return json({ error: 'did-taken' }, 409);
+    }
     const granted = [...records.values()].some((stored) => {
       const grant = stored.record as {
         assignee?: string;
