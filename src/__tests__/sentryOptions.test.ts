@@ -63,3 +63,22 @@ it('sends no loginHint in the URLs it records: the page’s, and a navigation’
 
   expect(JSON.stringify(envelopes)).not.toMatch(HINTED_EMAIL);
 });
+
+it('sends no sign-in code, state or VIN in the URLs it records', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/v1?code=one-time-code&state=%7B%22flowRef%22%3A%22abcdef%22%7D&locale=en-US',
+  );
+  const envelopes = startSentry();
+  Sentry.captureException(new Error('on return'));
+  window.history.replaceState(null, '', '/v1?vin=7SAYGDEE1SA000001&locale=en-US');
+  window.history.replaceState(null, '', '/v1?vins=7SAYGDEE1SA000001&locale=en-US');
+  Sentry.captureException(new Error('later'));
+  await Sentry.flush(1000);
+
+  const sent = JSON.stringify(envelopes);
+  // The URLs are collected, so what's missing means something.
+  expect(sent).toContain('locale=en-US');
+  expect(sent).not.toMatch(/one-time-code|flowRef|7SAYGDEE1SA000001/);
+});

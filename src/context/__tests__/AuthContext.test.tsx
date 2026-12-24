@@ -209,6 +209,30 @@ describe('AuthContext validateSession', () => {
     expect(signInStepsWithSigner).not.toHaveBeenCalled();
   });
 
+  it('validateSession tells every caller waiting on it before it leaves for sign-in', async () => {
+    localStorage.setItem(
+      'turnkey_session_sub',
+      JSON.stringify({ sessionType: 'api_key', expiresAt: Date.now() - 1 }),
+    );
+    renderProvider();
+    signInAs('sub');
+    const told: string[] = [];
+    setUiState.mockImplementation(() => told.push('left'));
+    const checks = ['first', 'second'].map((who) =>
+      auth.validateSession(() => told.push(who)),
+    );
+    signer.resolve({
+      getKernelSigner: () => ({
+        subOrganizationId: 'sub',
+        hasActiveSession: () => false,
+      }),
+      passkeySessionEndsSoon: () => false,
+    } as unknown as SignInSteps);
+
+    await expect(Promise.all(checks)).resolves.toEqual([null, null]);
+    expect(told).toEqual(['first', 'second', 'left']);
+  });
+
   it('validateSession sends a user without a subOrganizationId to the email screen, without throwing', async () => {
     renderProvider();
     signInAs(undefined as unknown as string);

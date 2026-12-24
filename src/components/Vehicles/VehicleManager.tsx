@@ -1,9 +1,12 @@
 import React, { useEffect } from 'react';
 
+import { useAuthContext } from '../../context/AuthContext';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
+import { UiStates } from '../../enums';
 import { lazyScreen } from '../../screens';
 import { VehicleManagerMandatoryParams } from '../../types/params';
+import { shouldResumeTesla } from '../../utils/teslaFlow';
 import { v2ShareRequest } from '../../utils/v2CarsGate';
 import SelectVehicles from './SelectVehicles';
 
@@ -20,7 +23,8 @@ const ShareRequest = lazyScreen(() =>
 export const VehicleManager: React.FC = () => {
   const { clientId, entryState, permissionTemplateId, permissions } =
     useDevCredentials<VehicleManagerMandatoryParams>();
-  const { setComponentData } = useUIManager();
+  const { setComponentData, setUiState } = useUIManager();
+  const { user } = useAuthContext();
 
   // ManageVehicle reads the request from componentData.
   useEffect(() => {
@@ -31,6 +35,15 @@ export const VehicleManager: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionTemplateId, permissions]);
 
+  // Back from Tesla or the plan's checkout, or reloaded while connecting a
+  // Tesla: that step goes on, with this list behind it.
+  const resumeTesla = shouldResumeTesla({ owner: user?.smartContractAddress, clientId });
+  useEffect(() => {
+    if (resumeTesla) setUiState(UiStates.CONNECT_TESLA, { setBack: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeTesla]);
+
+  if (resumeTesla) return null;
   if (v2ShareRequest(clientId, entryState)) return <ShareRequest />;
   // Missing permissions are reported by the entry validations.
   if (!permissionTemplateId && !permissions) return null;

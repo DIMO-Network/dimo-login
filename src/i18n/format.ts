@@ -54,6 +54,10 @@ export const formatDateTimeUTC = (
   }).format(date)} UTC`;
 };
 
+/** "$8.99" / "US$8.99" / "8,99 US$": a price in its own currency. */
+export const formatPrice = (value: number, currency: string, lng?: string) =>
+  new Intl.NumberFormat(locale(lng), { style: 'currency', currency }).format(value);
+
 /** "A, B and C" / "A、B、C" / "A, B y C". */
 export const formatList = (items: string[], lng?: string) => {
   const ListFormat = (

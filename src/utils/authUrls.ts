@@ -10,24 +10,12 @@ export enum AuthProvider {
 // isn't trusted, so nothing else would be read from `state` anyway.
 interface AuthUrlParams {
   provider: AuthProvider;
-  // Where the flow continues on return when not the snapshot's (Tesla: CONNECT_TESLA).
-  entryState?: string;
   referrer?: string;
-  vehicleToAdd?: {
-    make: string;
-    model: string;
-    year: string;
-    deviceDefinitionId: string;
-    vin?: string;
-    country: string;
-  };
   flowRef: string;
 }
 
 export function constructAuthUrl(params: AuthUrlParams): string {
   switch (params.provider) {
-    case AuthProvider.TESLA:
-      return getTeslaAuthUrl(params);
     case AuthProvider.GOOGLE:
       return getEmailAuthUrl(params);
     case AuthProvider.APPLE:
@@ -41,36 +29,8 @@ function buildStateParams(params: AuthUrlParams): Record<string, unknown> {
   return {
     provider: params.provider,
     flowRef: params.flowRef,
-    entryState: params.entryState,
     referrer: params.referrer ?? document.referrer,
-    vehicleToAdd: params.vehicleToAdd,
   };
-}
-
-function getTeslaAuthUrl(params: AuthUrlParams): string {
-  const stateParams = buildStateParams(params);
-
-  const scope = [
-    'openid',
-    'offline_access',
-    'user_data',
-    'vehicle_device_data',
-    'vehicle_cmds',
-    'vehicle_charging_cmds',
-    'vehicle_location',
-  ].join(' ');
-
-  console.log(scope);
-
-  return `https://auth.tesla.com/oauth2/v3/authorize
-    ?client_id=${process.env.REACT_APP_TESLA_CLIENT_ID}
-    &redirect_uri=${encodeURIComponent(
-      process.env.REACT_APP_TESLA_REDIRECT_URI as string,
-    )}
-    &prompt_missing_scopes=true
-    &response_type=code
-    &scope=${encodeURIComponent(scope)}
-    &state=${encodeURIComponent(JSON.stringify(stateParams))}`.replace(/\s+/g, '');
 }
 
 export const getOAuthRedirectUri = () => {

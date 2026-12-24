@@ -9,8 +9,10 @@ export const sentryOptions: BrowserOptions = {
     // An app's loginHint is an email. Every URL Sentry records (the page's on
     // an event, a navigation breadcrumb's from and to, a request's) carries
     // `loginHint=[Filtered]` instead, including the first page's URL and the
-    // breadcrumb of the login taking it out of the address bar.
-    urlQueryParams: { deny: ['loginHint'] },
+    // breadcrumb of the login taking it out of the address bar. The same goes
+    // for a sign-in's one-time `code` and its `state`, and for the VINs in
+    // tesla-oracle requests.
+    urlQueryParams: { deny: ['loginHint', 'code', 'state', 'vin', 'vins'] },
   },
   // Set tracesSampleRate to 1.0 to capture 100%
   // of transactions for tracing.
