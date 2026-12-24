@@ -49,6 +49,9 @@ REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 # v2 car details (names); either unset skips them.
 REACT_APP_DIN_URL=https://din-attest.const1.dimo.xyz
 REACT_APP_DQ_URL=https://dq.const1.dimo.xyz
+# DIMO's relay, for sending a car's data to a node at /connect-node. Unset, the page says it
+# isn't available yet. It also needs the dauth, directory and org host URLs above.
+REACT_APP_NODE_RELAY_URL=https://node-relay.dev.dimo.zone
 # Optional: tesla-oracle, which connects Teslas, and dimo-app-backend, which has their
 # data plan. Unset, they follow REACT_APP_ENVIRONMENT: the prod hosts in prod, dev otherwise.
 REACT_APP_TESLA_ORACLE_URL=

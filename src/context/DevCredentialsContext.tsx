@@ -44,7 +44,13 @@ import { originOf, readHistoryState, removeQueryParam } from '../utils/urlHelper
 import { normalizeLoginHint } from '../utils/loginPrompt';
 import { getConfigurationById } from '../services/configurationService';
 import { CALLER_PARAM_KEYS, filterMessageParams } from '../utils/messageParams';
-import { appDidSignIn, v2ShareRequest, type AppDidRefusal } from '../utils/v2CarsGate';
+import { NODE_RELAY_CLIENT_ID, onConnectNodePage } from '../utils/connectNodePage';
+import {
+  appDidSignIn,
+  connectNodeAllowed,
+  v2ShareRequest,
+  type AppDidRefusal,
+} from '../utils/v2CarsGate';
 // Its type only: the module loads on demand (checkAppDidRequest).
 import type { AppDidCheck } from '../services/v2/appProfile';
 
@@ -335,6 +341,12 @@ export const DevCredentialsProvider = ({
     }
   };
 
+  const startKernelSigner = () => {
+    if (!clientId || kernelSignerInitializedRef.current) return;
+    kernelSignerInitializedRef.current = true;
+    void initKernelSigner(clientId, clientId, redirectUri);
+  };
+
   const validateCredentials = async () => {
     // Guard against overlapping runs: a late AUTH_INIT can change clientId while a
     // previous validation is still awaiting, and the slower run would otherwise
@@ -352,6 +364,16 @@ export const DevCredentialsProvider = ({
     });
 
     if (!clientId) return;
+
+    // DIMO's own page (setupConnectNodePage): there's no app to look up.
+    if (onConnectNodePage()) {
+      applyDevCredentialsConfig({
+        invalidCredentials: false,
+        waitingForDevLicense: false,
+      });
+      startKernelSigner();
+      return;
+    }
 
     // Paint the last-known OEM logo immediately (from localStorage) so the
     // "Waiting for credentials…" loading screen is branded instead of flashing
@@ -490,11 +512,26 @@ export const DevCredentialsProvider = ({
       return;
     }
 
-    if (!kernelSignerInitializedRef.current) {
-      kernelSignerInitializedRef.current = true;
-      void initKernelSigner(clientId, clientId, redirectUri);
-    }
+    startKernelSigner();
   };
+
+  /**
+   * /connect-node (connectNodePage.ts): the login's settings are its own, never
+   * the address's, a window's that opened it or an earlier flow's. It signs in
+   * as the dex client node-relay, whose one registered address is this origin,
+   * and answers nobody. Off (v2CarsGate), it has no settings and signs in
+   * nobody; App says so.
+   */
+  const setupConnectNodePage = () =>
+    applyDevCredentialsConfig({
+      waitingForParams: false,
+      ...(connectNodeAllowed() && {
+        clientId: NODE_RELAY_CLIENT_ID,
+        redirectUri: window.location.origin,
+        devLicenseAlias: 'DIMO',
+        entryState: UiStates.CONNECT_NODE,
+      }),
+    });
 
   const setupPopupConfig = () => {
     if (isStandalone()) {
@@ -546,6 +583,10 @@ export const DevCredentialsProvider = ({
   };
 
   useEffect(() => {
+    if (onConnectNodePage()) {
+      setupConnectNodePage();
+      return;
+    }
     // Attach the AUTH_INIT listener BEFORE kicking off any awaited config work,
     // so a fast AUTH_INIT can never land in the gap. The listener identity is
     // stable (delegates to the ref), so its cleanup reliably removes it.
@@ -563,7 +604,7 @@ export const DevCredentialsProvider = ({
   // This is what breaks the intermittent "stuck on Waiting for credentials…"
   // deadlock when the initial AUTH_INIT is missed.
   useEffect(() => {
-    if (isStandalone() || !waitingForParams) return;
+    if (isStandalone() || !waitingForParams || onConnectNodePage()) return;
     let attempts = 0;
     const id = setInterval(() => {
       attempts += 1;

@@ -21,6 +21,7 @@ import { sendErrorToParent } from '../../utils/errorUtils';
 import { normalizeEmail, validateEmail } from '../../utils/emailUtils';
 import { getRedirectHost } from '../../utils/urlHelpers';
 import { AuthProvider, getOAuthRedirectUri } from '../../utils/authUrls';
+import { onConnectNodePage } from '../../utils/connectNodePage';
 import { getKeyboardEventListener, getSignInTitle } from '../../utils/uiUtils';
 import { useOAuthCodeExchange } from '../../hooks/useOAuthCodeExchange';
 import { useConstructOAuthUrl } from '../../hooks/useConstructOAuthUrl';
@@ -51,7 +52,9 @@ const OrDivider = ({ label }: { label: string }) => (
  * forget, or step past). Nothing is shared with the app here: the email is
  * asked for after sign-in, with the rest of the app's request (see
  * utils/emailRequest.ts). Cancel goes back to the app signed out: it hears an
- * error and gets no token.
+ * error and gets no token. DIMO's own connect page has no app to go back to, so
+ * it has no Cancel; nor Google and Apple, whose sign-in comes back to another
+ * address and would lose the connect link. They only fill in the email anyway.
  */
 export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const t = useT();
@@ -83,6 +86,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   );
   const armed = useRef(false);
   const passkeyFirst = passkeySignInOffered();
+  const ownPage = onConnectNodePage();
   // "Sign in with a passkey" running: one at a time, a double click included.
   const passkeyPrompt = useRef(false);
   const constructOAuthUrl = useConstructOAuthUrl();
@@ -232,7 +236,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
         brandName: oemBrand?.name ?? null,
       });
   // The default title names DIMO; this line names the app it leads to.
-  const showSubtitle = choosing || (!altTitle && !oemBrand?.name);
+  const showSubtitle = !ownPage && (choosing || (!altTitle && !oemBrand?.name));
 
   return (
     <UIManagerLoaderWrapper>
@@ -297,18 +301,22 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
             <Button fullWidth onClick={handleEmailInputSubmit}>
               {t('signin.continue')}
             </Button>
-            <OrDivider label={t('signin.or')} />
+            {(!ownPage || passkeyFirst) && <OrDivider label={t('signin.or')} />}
             <div className="flex flex-col gap-2">
-              <SSOButton
-                onClick={() => handleProviderAuth(AuthProvider.GOOGLE)}
-                icon={<GoogleIcon />}
-                text={t('signin.google')}
-              />
-              <SSOButton
-                onClick={() => handleProviderAuth(AuthProvider.APPLE)}
-                icon={<AppleIcon />}
-                text={t('signin.apple')}
-              />
+              {!ownPage && (
+                <>
+                  <SSOButton
+                    onClick={() => handleProviderAuth(AuthProvider.GOOGLE)}
+                    icon={<GoogleIcon />}
+                    text={t('signin.google')}
+                  />
+                  <SSOButton
+                    onClick={() => handleProviderAuth(AuthProvider.APPLE)}
+                    icon={<AppleIcon />}
+                    text={t('signin.apple')}
+                  />
+                </>
+              )}
               {passkeyFirst && (
                 <SSOButton
                   onClick={handlePasskeySignIn}
@@ -325,9 +333,11 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
           </>
         )}
 
-        <Button variant="ghost" fullWidth onClick={handleCancel}>
-          {t('common.cancel')}
-        </Button>
+        {!ownPage && (
+          <Button variant="ghost" fullWidth onClick={handleCancel}>
+            {t('common.cancel')}
+          </Button>
+        )}
 
         <LegalNotice />
       </Screen>

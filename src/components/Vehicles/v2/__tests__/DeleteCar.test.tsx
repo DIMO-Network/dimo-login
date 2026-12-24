@@ -53,6 +53,9 @@ const nextCar = () => `did:dimo:car${String(++n).padStart(21, 'b')}`;
 const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
 const SOFT = 'Keep history for apps I shared with';
 const HARD = 'Delete everything';
+// Only the car's DID goes: a vehicle that's also in the DIMO app is a record of its own.
+const APP =
+  'If the vehicle is also in the DIMO app, the data DIMO has of it there isn’t touched, and apps you shared it with there keep their access.';
 
 const deletion = (
   car: string,
@@ -64,6 +67,7 @@ const deletion = (
   cid: 'bafytomb',
   deletedAt: new Date('2026-12-09T12:00:00Z'),
   priorErasRetained,
+  priorErasErased: [],
 });
 const incomplete = (
   car: string,
@@ -78,6 +82,7 @@ const incomplete = (
       prevCid: 'bafyprev',
       signedTombstone: {} as PendingCarDeletion['signedTombstone'],
       priorErasRetained,
+      priorErasErased: [],
     },
     new Error('directory down'),
     code,
@@ -91,6 +96,7 @@ beforeEach(() => {
   vi.mocked(previewCarDelete).mockResolvedValue({
     state: 'active',
     priorErasRetained: [],
+    priorErasErased: [],
   });
 });
 
@@ -129,7 +135,7 @@ describe('choosing', () => {
       'Apps you shared this vehicle with keep its data up to the deletion. Their live access stops.',
     );
     expect(screen.getByRole('radio', { name: HARD })).toHaveAccessibleDescription(
-      'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
+      `Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased. ${APP}`,
     );
     expect(
       screen.getByText(/Data from before you owned this vehicle isn’t affected/),
@@ -193,7 +199,7 @@ describe('each mode', () => {
 
     expect(
       await screen.findByText(
-        'No one can reach its data from your ownership, and the stored data will be erased.',
+        `No one can reach its data from your ownership, and the stored data will be erased. ${APP}`,
       ),
     ).toBeInTheDocument();
   });
@@ -264,6 +270,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [1, 3],
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -278,6 +285,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -297,6 +305,7 @@ describe('earlier ownership periods (hard)', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(SOFT);
@@ -309,7 +318,11 @@ describe('the preview', () => {
   it('offers to try again when the car could not be checked', async () => {
     vi.mocked(previewCarDelete)
       .mockRejectedValueOnce(new Error('org host down'))
-      .mockResolvedValueOnce({ state: 'active', priorErasRetained: [] });
+      .mockResolvedValueOnce({
+        state: 'active',
+        priorErasRetained: [],
+        priorErasErased: [],
+      });
     renderFlow();
 
     fireEvent.click(screen.getByRole('radio', { name: SOFT }));
@@ -326,9 +339,13 @@ describe('the preview', () => {
 
   it.each([
     ['deleted-soft', 'It was deleted with its history kept for apps you shared it with.'],
-    ['deleted-hard', 'Everything from your ownership was deleted.'],
+    ['deleted-hard', `Everything from your ownership was deleted. ${APP}`],
   ] as const)('says a %s car was already deleted, and how', async (state, how) => {
-    vi.mocked(previewCarDelete).mockResolvedValue({ state, priorErasRetained: [] });
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state,
+      priorErasRetained: [],
+      priorErasErased: [],
+    });
     const { onDone } = renderFlow();
 
     fireEvent.click(screen.getByRole('radio', { name: HARD }));
@@ -346,6 +363,7 @@ describe('the preview', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'sold',
       priorErasRetained: [],
+      priorErasErased: [],
     });
     renderFlow();
 
@@ -425,7 +443,7 @@ describe('errors', () => {
 
   it.each([
     ['soft', 'It was deleted with its history kept for apps you shared it with.'],
-    ['hard', 'Everything from your ownership was deleted.'],
+    ['hard', `Everything from your ownership was deleted. ${APP}`],
   ] as const)(
     'says the car was already deleted (%s) when another deletion won',
     async (applied, how) => {
@@ -628,6 +646,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: [1],
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -643,6 +662,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state: 'active',
       priorErasRetained: null,
+      priorErasErased: [],
     });
     renderFlow();
     await choose(HARD);
@@ -707,6 +727,7 @@ describe('earlier ownership periods, announced', () => {
     vi.mocked(previewCarDelete).mockImplementation(async (_, { mode }) => ({
       state: 'active',
       priorErasRetained: mode === 'hard' ? [1] : [],
+      priorErasErased: [],
     }));
     vi.mocked(sdkDeleteCar).mockResolvedValue(deletion('x', 'soft'));
     const { car } = renderFlow();
@@ -813,7 +834,11 @@ describe('setup errors', () => {
     renderFlow();
     vi.mocked(previewCarDelete)
       .mockRejectedValueOnce(new ClockSkewError(90_000_000))
-      .mockResolvedValueOnce({ state: 'active', priorErasRetained: [] });
+      .mockResolvedValueOnce({
+        state: 'active',
+        priorErasRetained: [],
+        priorErasErased: [],
+      });
 
     fireEvent.click(screen.getByRole('radio', { name: SOFT }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -861,5 +886,98 @@ describe('setup errors', () => {
     );
     expect(previewCarDelete).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('erasing what nodes received (Connected nodes)', () => {
+  const ERASE = 'Erase sent data';
+  const renderErase = (car = nextCar()) => {
+    const handlers = { onCancel: vi.fn(), onDone: vi.fn() };
+    render(
+      <DeleteCar user={USER} car={car} details={WEEKEND} purpose="erase" {...handlers} />,
+    );
+    return { car, ...handlers };
+  };
+  const erase = async () => {
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: ERASE }));
+  };
+
+  it('says what goes and what stays, offers no other way, and asks before it signs', async () => {
+    const { car } = renderErase();
+    expect(screen.queryByRole('radio')).toBeNull();
+    for (const words of [
+      /Every node this car sent to through DIMO erases what it received/,
+      /What DIMO itself has of this car, there and in its APIs, isn’t touched, and apps you shared it with there keep their access/,
+      /If you connect the car again later, it starts empty/,
+    ]) {
+      expect(screen.getByText(words)).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Erase the sent data of Weekend car?');
+    expect(dialog).toHaveTextContent(/the data that DIMO itself has of it stay/);
+    expect(dialog).toHaveTextContent('This can’t be undone.');
+    expect(previewCarDelete).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
+    expect(sdkDeleteCar).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep the data' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sdkDeleteCar).not.toHaveBeenCalled();
+  });
+
+  it('deletes the DID hard, and never says that the vehicle is deleted', async () => {
+    const { car, onDone } = renderErase();
+    vi.mocked(sdkDeleteCar).mockResolvedValue(deletion(car, 'hard'));
+    await erase();
+    await screen.findByRole('heading', { name: 'The sent data is being erased' });
+    expect(
+      screen.getByText(/the data that DIMO itself has of it stay/),
+    ).toBeInTheDocument();
+    expect(sdkDeleteCar).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
+    expect(document.body).not.toHaveTextContent(/delete/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onDone).toHaveBeenCalledWith(true);
+  });
+
+  it('warns of what isn’t reached, before the confirmation is given', async () => {
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state: 'active',
+      priorErasRetained: [0],
+      priorErasErased: [],
+    });
+    renderErase();
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      /earlier ownership periods .* won’t be erased/,
+    );
+  });
+
+  it.each([
+    ['deleted-hard', 'Already erased', true],
+    // Can't become an erasure any more: never called one.
+    ['deleted-soft', 'This can’t be erased here', true],
+    ['sold', 'This can’t be erased here', false],
+  ] as const)('one that is %s: %s', async (state, title, deleted) => {
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state,
+      priorErasRetained: [],
+      priorErasErased: [],
+    });
+    const { onDone } = renderErase();
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    await screen.findByRole('heading', { name: title });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onDone).toHaveBeenCalledWith(deleted);
+  });
+
+  it('one that isn’t confirmed can be finished, without signing again', async () => {
+    const { car } = renderErase();
+    vi.mocked(sdkDeleteCar).mockRejectedValue(incomplete(car));
+    await erase();
+    expect(await screen.findByText('Erasing isn’t confirmed yet')).toBeInTheDocument();
+    vi.mocked(resumeCarDelete).mockResolvedValue(deletion(car, 'hard'));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('heading', { name: 'The sent data is being erased' });
   });
 });

@@ -56,4 +56,13 @@ describe('LocalVehicle', () => {
       year: 2022,
     });
   });
+
+  it.each([null, { id: 'mock_def_id', make: null, model: null, year: null }])(
+    'gives a vehicle that nothing describes yet empty details: %j',
+    (definition) => {
+      const vehicle = new LocalVehicle({ ...mockVehicleNode, definition } as any);
+      expect(vehicle.normalize()).toMatchObject({ make: '', model: '', year: 0 });
+      expect(vehicle.definitionId).toBe(definition?.id ?? '');
+    },
+  );
 });

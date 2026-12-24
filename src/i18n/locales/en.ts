@@ -389,6 +389,8 @@ const en = {
   'cars.abilities': 'What it can read',
   'cars.ability.location_precise': 'Precise location',
   'cars.ability.events': 'Vehicle events',
+  'cars.ability.summary': 'Summary of its history',
+  'cars.ability.relay': 'Sending its data to a node',
   'cars.unfinished': 'Not finished',
   'cars.finish': 'Finish',
   'cars.finish_label': 'Finish {{vehicle}}',
@@ -411,60 +413,17 @@ const en = {
     'The vehicle was added without it. Try again, or go back to keep it as it is.',
   'cars.deleted_soft': 'Deleted, history kept',
   'cars.deleted_hard': 'Deleted',
+  'cars.moved': 'Moved to another account of yours',
+  'cars.incoming': 'On its way to you',
   'cars.sold': 'Sold',
-  // Deleting a car on the org host
+  // Shown by other screens too; the rest of the car and node screens' copy is
+  // in en.cars.ts
+  'connect_node.off.title': 'Not available yet',
+  'connect_node.off.body': 'You can’t send your car’s data to a node here yet.',
+  'connected_nodes.title': 'Connected nodes',
+  'connected_nodes.intro': 'Where your cars send their data, and where you stop it.',
   'car_delete.action': 'Delete vehicle',
-  'car_delete.title': 'Delete {{vehicle}}',
-  'car_delete.choose': 'Choose what happens to its data.',
-  'car_delete.soft.title': 'Keep history for apps I shared with',
-  'car_delete.soft.body':
-    'Apps you shared this vehicle with keep its data up to the deletion. Their live access stops.',
-  'car_delete.hard.title': 'Delete everything',
-  'car_delete.hard.body':
-    'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
-  'car_delete.note':
-    'Data from before you owned this vehicle isn’t affected. Deleting can’t be undone, and keeping history can’t be changed to deleting everything later.',
-  'car_delete.prior_eras':
-    'Data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back) won’t be erased.',
-  'car_delete.prior_eras_unknown':
-    'We couldn’t check for data from your earlier ownership periods of this vehicle (for example, before a key change or before you bought it back). Any there is won’t be erased.',
-  'car_delete.checking': 'Checking…',
-  'car_delete.check_error': 'Couldn’t check this vehicle',
-  'car_delete.confirm.title': 'Delete {{vehicle}}?',
-  'car_delete.confirm.body': 'You chose “{{choice}}”. This can’t be undone.',
-  'car_delete.confirm.keep': 'Keep vehicle',
-  'car_delete.deleting': 'Deleting…',
-  'car_delete.done.title': 'Vehicle deleted',
-  'car_delete.done.soft':
-    'Apps you shared it with keep its history up to now. Their live access has stopped.',
-  'car_delete.done.hard':
-    'No one can reach its data from your ownership, and the stored data will be erased.',
-  'car_delete.done_action': 'Done',
-  'car_delete.already.title': 'This vehicle was already deleted',
-  'car_delete.already.soft':
-    'It was deleted with its history kept for apps you shared it with.',
-  'car_delete.already.hard': 'Everything from your ownership was deleted.',
-  'car_delete.not_controlled.title': 'This vehicle can’t be deleted here',
-  'car_delete.not_controlled.body':
-    'It isn’t yours any more: it was sold or transferred.',
-  'car_delete.incomplete.title': 'The deletion isn’t confirmed yet',
-  'car_delete.incomplete.body':
-    'It was sent but not confirmed, so the vehicle may already be deleted. Try again to finish it.',
-  'car_delete.stale.title': 'The vehicle changed while it was being deleted',
-  'car_delete.stale.body':
-    'This deletion didn’t apply. Continue to check the vehicle again.',
-  'car_delete.clock.title': 'Couldn’t match the time with the server',
-  'car_delete.clock.body':
-    'Nothing was deleted. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
-  'car_delete.error.title': 'Couldn’t delete the vehicle',
-  'car_delete.error.body': 'Nothing was deleted. Check your connection and try again.',
-  'car_delete.not_now': 'Not now',
-  'car_delete.custody_missing.title': 'This vehicle’s key isn’t in your account',
-  'car_delete.custody_missing.body':
-    'It may have been sold, or its key moved to another account. Nothing was deleted.',
-  'car_delete.unknown.title': 'Couldn’t find this vehicle in your account',
-  'car_delete.unknown.body': 'Nothing was deleted.',
-  'car_delete.cancelled': 'Cancelled. Nothing was deleted.',
+
   'stop.title': 'Stop sharing this vehicle?',
   'stop.body':
     '{{appName}} will lose access to your {{vehicle}}. You can share it again anytime.',

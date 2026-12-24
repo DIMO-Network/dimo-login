@@ -146,6 +146,19 @@ describe('accountStore', () => {
     expect(localStorage.getItem('turnkey_session_sub-a')).toBeNull();
   });
 
+  it('forgets which cars the account connected to nodes, and only its own', () => {
+    rememberAccount(A, 1);
+    rememberAccount(B, 2);
+    const cars = (sub: string) =>
+      ['7', 'stop-7', 'did:dimo:x'].map((rest) => `dimo-login.node-cars:${sub}:${rest}`);
+    [...cars('sub-a'), ...cars('sub-b')].forEach((key) =>
+      localStorage.setItem(key, '{}'),
+    );
+    forgetAccount('alice@x.co');
+    const left = Object.keys(localStorage).filter((key) => key.includes('node-cars'));
+    expect(left.sort()).toEqual(cars('sub-b').sort());
+  });
+
   it('forgets an account everywhere on this device, leaving other accounts alone', () => {
     rememberAccount(A, 1);
     rememberAccount(B, 2);
@@ -354,6 +367,12 @@ describe('apps signed in on this browser', () => {
     signInApp(OTHER, { ...A, email: 'ALICE@x.co' });
     signInApp(THIRD, B);
     expect(listAppsSignedInAs('alice@x.co').sort()).toEqual([CLIENT, OTHER].sort());
+  });
+
+  it('leaves out DIMO’s own connect page, which is no app', () => {
+    signInApp(CLIENT, A);
+    signInApp('node-relay' as never, A);
+    expect(listAppsSignedInAs('alice@x.co')).toEqual([CLIENT]);
   });
 
   it('skips a stored user it can’t read', () => {

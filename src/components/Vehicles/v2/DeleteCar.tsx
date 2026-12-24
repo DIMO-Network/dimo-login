@@ -4,6 +4,7 @@ import { InformationCircleIcon } from '@heroicons/react/24/outline';
 
 import { useUIManager } from '../../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../../i18n';
+import '../../../i18n/cars';
 import type { CarDetails } from '../../../services/v2/carDetails';
 import {
   deleteCar,
@@ -75,6 +76,63 @@ const SHOWN = {
   failed: { title: 'car_delete.error.title', body: 'car_delete.error.body' },
 } as const;
 
+/**
+ * The words of the screen for what it's opened for. `delete`: the car goes, and
+ * the person chooses how. `erase`, from Connected nodes: what nodes received from
+ * a car goes. The car's DID is what's deleted either way, always hard for
+ * `erase`; but there the vehicle itself is elsewhere, untouched, in the DIMO app
+ * and for the apps it's shared with there, so nothing may say that it's deleted.
+ */
+const WORDS = {
+  delete: {
+    action: 'car_delete.action',
+    title: 'car_delete.title',
+    confirmTitle: 'car_delete.confirm.title',
+    keep: 'car_delete.confirm.keep',
+    busy: 'car_delete.deleting',
+    done: 'car_delete.done.title',
+    cancelled: 'car_delete.cancelled',
+    ended: ENDED,
+    shown: SHOWN,
+  },
+  erase: {
+    action: 'erase_sent.action',
+    title: 'erase_sent.title',
+    confirmTitle: 'erase_sent.confirm.title',
+    keep: 'erase_sent.confirm.keep',
+    busy: 'erase_sent.erasing',
+    done: 'erase_sent.done.title',
+    cancelled: 'erase_sent.cancelled',
+    ended: {
+      already: { title: 'erase_sent.already.title', body: undefined },
+      not_controlled: { title: 'erase_sent.ended.title', body: 'erase_sent.ended.body' },
+      custody_missing: { title: 'erase_sent.ended.title', body: 'erase_sent.ended.body' },
+      unknown_car: { title: 'erase_sent.ended.title', body: 'erase_sent.ended.body' },
+    },
+    shown: {
+      incomplete: {
+        title: 'erase_sent.incomplete.title',
+        body: 'erase_sent.incomplete.body',
+      },
+      stale: { title: 'car_delete.stale.title', body: 'erase_sent.stale.body' },
+      clock_skew: { title: 'car_delete.clock.title', body: 'erase_sent.clock.body' },
+      failed: { title: 'erase_sent.error.title', body: 'erase_sent.error.body' },
+    },
+  },
+} as const;
+
+/** What an erasure takes and what it leaves, before anything is signed. */
+const EraseTerms = () => {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-2.5 text-body-sm text-fg">
+      <p>{t('erase_sent.goes')}</p>
+      <p>{t('erase_sent.stays')}</p>
+      <Notice>{t('erase_sent.note')}</Notice>
+    </div>
+  );
+};
+
 /** One way to delete, as a radio card laid out as a car row. */
 const ModeOption = ({
   mode,
@@ -135,21 +193,30 @@ const ModeOption = ({
  * list's (deleted now or before, sold, or unconfirmed). Every car call runs
  * useCarSession first, as the other car screens do; a passkey prompt closed
  * there cancels, with nothing deleted.
+ *
+ * With `purpose="erase"` (Connected nodes) there's nothing to choose: the first
+ * step says what goes and what stays, and the confirmation follows the preview
+ * at once. The rest is the same, in words of its own (WORDS).
  */
 export const DeleteCar = ({
   user,
   car,
   details,
+  purpose = 'delete',
   onCancel,
   onDone,
 }: {
   user: V2User;
   car: string;
   details?: CarDetails;
+  purpose?: keyof typeof WORDS;
   /** Nothing was deleted: back to the car. */
   onCancel: () => void;
-  /** The car was deleted, here or before, may have been, or isn't the person's: back to the list. */
-  onDone: () => void;
+  /**
+   * The car was deleted, here or before (`deleted`), may have been, or isn't the
+   * person's: back to the list.
+   */
+  onDone: (deleted: boolean) => void;
 }) => {
   const t = useT();
   const legendId = useId();
@@ -158,10 +225,14 @@ export const DeleteCar = ({
   const { setBusy } = useUIManager();
   const vehicle = carName(car, details);
   const makeModelYear = useMakeModelYear()(details);
+  const erasing = purpose === 'erase';
+  const words = WORDS[purpose];
 
   // A deletion of this car signed before and not confirmed: offer to finish it.
   const [kept] = useState(() => pendingDelete(user, car));
-  const [mode, setMode] = useState<CarDeleteMode | null>(kept?.mode ?? null);
+  const [mode, setMode] = useState<CarDeleteMode | null>(
+    kept?.mode ?? (erasing ? 'hard' : null),
+  );
   const [step, setStep] = useState<'choose' | 'review'>(kept ? 'review' : 'choose');
   const [preview, setPreview] = useState<CarDeletePreview | null>(null);
   const [checking, setChecking] = useState(false);
@@ -201,7 +272,9 @@ export const DeleteCar = ({
       else if (cannot) setFailure(cannot);
       else {
         setPreview(read);
-        setStep('review');
+        // What the next step would say again is on this one.
+        if (erasing) setConfirming(true);
+        else setStep('review');
       }
     } catch (error) {
       captureException(error);
@@ -219,6 +292,7 @@ export const DeleteCar = ({
     if (!mode || running.current) return;
     running.current = true;
     setConfirming(false);
+    setStep('review');
     setDeleting(true);
     setBusy(true);
     setFailure(null);
@@ -250,15 +324,48 @@ export const DeleteCar = ({
 
   const doneBar = (
     <ActionBar>
-      <Button onClick={onDone}>{t('car_delete.done_action')}</Button>
+      <Button onClick={() => onDone(deletion !== null || ended?.kind === 'already')}>
+        {t('car_delete.done_action')}
+      </Button>
     </ActionBar>
   );
   const cancelled = failure?.kind === 'cancelled' && (
-    <Notice role="status">{t('car_delete.cancelled')}</Notice>
+    <Notice role="status">{t(words.cancelled)}</Notice>
   );
   const shown =
-    failure && failure.kind in SHOWN && SHOWN[failure.kind as keyof typeof SHOWN];
+    failure && failure.kind in SHOWN && words.shown[failure.kind as keyof typeof SHOWN];
   const shownError = shown && <ErrorBox title={t(shown.title)}>{t(shown.body)}</ErrorBox>;
+
+  // The preview's answer, or the kept deletion's when finishing it.
+  const previewed =
+    mode === 'hard'
+      ? keptErasKey(preview ? preview.priorErasRetained : kept?.priorErasRetained)
+      : undefined;
+  const confirmation = mode && (
+    <Dialog
+      open={confirming}
+      onClose={closeConfirm}
+      role="alertdialog"
+      title={t(words.confirmTitle, { vehicle })}
+      description={[
+        erasing
+          ? t('erase_sent.confirm.body')
+          : t('car_delete.confirm.body', { choice: t(MODE_COPY[mode].title) }),
+        previewed && t(previewed),
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div className="flex flex-col gap-2">
+        <Button variant="destructive" fullWidth onClick={() => void run()}>
+          {t(words.action)}
+        </Button>
+        <Button variant="secondary" fullWidth onClick={closeConfirm} data-autofocus>
+          {t(words.keep)}
+        </Button>
+      </div>
+    </Dialog>
+  );
 
   let content: React.ReactNode;
   if (deletion) {
@@ -266,8 +373,14 @@ export const DeleteCar = ({
       deletion.mode === 'hard' ? keptErasKey(deletion.priorErasRetained) : undefined;
     content = (
       <Screen actions={doneBar}>
-        <DoneHeader title={t('car_delete.done.title')}>
-          {t(deletion.mode === 'hard' ? 'car_delete.done.hard' : 'car_delete.done.soft')}
+        <DoneHeader title={t(words.done)}>
+          {erasing
+            ? t('erase_sent.done.body')
+            : t(
+                deletion.mode === 'hard'
+                  ? 'car_delete.done.hard'
+                  : 'car_delete.done.soft',
+              )}
         </DoneHeader>
         {keptEras && (
           <Notice tone="warning" role="status">
@@ -277,9 +390,17 @@ export const DeleteCar = ({
       </Screen>
     );
   } else if (ended) {
-    const copy = ENDED[ended.kind as keyof typeof ENDED];
+    let copy: { title: TranslationKey; body?: TranslationKey } =
+      words.ended[ended.kind as keyof typeof ENDED];
+    if (erasing && ended.kind === 'already') {
+      // Only an erasure is one: a deletion that kept the history can't become it.
+      copy =
+        ended.mode === 'hard'
+          ? { title: copy.title, body: 'erase_sent.already.body' }
+          : { title: 'erase_sent.ended.title', body: 'erase_sent.already.kept' };
+    }
     let body: React.ReactNode = copy.body && t(copy.body);
-    if (ended.kind === 'already' && ended.mode) {
+    if (!erasing && ended.kind === 'already' && ended.mode) {
       body = t(
         ended.mode === 'hard' ? 'car_delete.already.hard' : 'car_delete.already.soft',
       );
@@ -309,16 +430,14 @@ export const DeleteCar = ({
               loadingLabel={t('car_delete.checking')}
               disabled={!mode}
               disabledReasonId={legendId}
+              {...(erasing && { variant: 'destructive' as const })}
             >
-              {t('common.continue')}
+              {t(erasing ? words.action : 'common.continue')}
             </Button>
           </ActionBar>
         }
       >
-        <ScreenHeader
-          title={t('car_delete.title', { vehicle })}
-          subtitle={makeModelYear}
-        />
+        <ScreenHeader title={t(words.title, { vehicle })} subtitle={makeModelYear} />
         {checkFailed && (
           <ErrorBox title={t('car_delete.check_error')}>
             {t('share.load_error.body')}
@@ -326,29 +445,31 @@ export const DeleteCar = ({
         )}
         {shownError}
         {cancelled}
-        <fieldset className="flex flex-col gap-1.5">
-          <legend id={legendId} className="mb-2.5 text-body-sm text-muted">
-            {t('car_delete.choose')}
-          </legend>
-          {MODES.map((option) => (
-            <ModeOption
-              key={option}
-              mode={option}
-              name={groupName}
-              checked={mode === option}
-              onChange={choose}
-            />
-          ))}
-        </fieldset>
-        <Notice>{t('car_delete.note')}</Notice>
+        {erasing ? (
+          <EraseTerms />
+        ) : (
+          <>
+            <fieldset className="flex flex-col gap-1.5">
+              <legend id={legendId} className="mb-2.5 text-body-sm text-muted">
+                {t('car_delete.choose')}
+              </legend>
+              {MODES.map((option) => (
+                <ModeOption
+                  key={option}
+                  mode={option}
+                  name={groupName}
+                  checked={mode === option}
+                  onChange={choose}
+                />
+              ))}
+            </fieldset>
+            <Notice>{t('car_delete.note')}</Notice>
+          </>
+        )}
+        {confirmation}
       </Screen>
     );
   } else {
-    // The preview's answer, or the kept deletion's when finishing it.
-    const keptEras =
-      mode === 'hard'
-        ? keptErasKey(preview ? preview.priorErasRetained : kept?.priorErasRetained)
-        : undefined;
     const retry =
       failure?.kind === 'incomplete' ||
       failure?.kind === 'clock_skew' ||
@@ -359,7 +480,11 @@ export const DeleteCar = ({
           <ActionBar>
             {/* Unconfirmed: finish it, or leave it kept; never sign another from here. */}
             {failure?.kind === 'incomplete' ? (
-              <Button variant="secondary" onClick={onDone} disabled={deleting}>
+              <Button
+                variant="secondary"
+                onClick={() => onDone(false)}
+                disabled={deleting}
+              >
                 {t('car_delete.not_now')}
               </Button>
             ) : (
@@ -375,50 +500,33 @@ export const DeleteCar = ({
               variant="destructive"
               onClick={() => (retry ? void run() : setConfirming(true))}
               loading={deleting}
-              loadingLabel={t('car_delete.deleting')}
+              loadingLabel={t(words.busy)}
             >
-              {retry ? t('common.try_again') : t('car_delete.action')}
+              {t(retry ? 'common.try_again' : words.action)}
             </Button>
           </ActionBar>
         }
       >
-        <ScreenHeader
-          title={t('car_delete.title', { vehicle })}
-          subtitle={makeModelYear}
-        />
+        <ScreenHeader title={t(words.title, { vehicle })} subtitle={makeModelYear} />
         {shownError}
         {cancelled}
-        <div className="flex flex-col gap-0.5 rounded-card bg-card px-4 py-3.5">
-          <p className="text-body-sm font-medium text-ink">{t(MODE_COPY[mode].title)}</p>
-          <p className="text-body-sm text-muted">{t(MODE_COPY[mode].body)}</p>
-        </div>
-        {keptEras && (
+        {erasing ? (
+          <EraseTerms />
+        ) : (
+          <div className="flex flex-col gap-0.5 rounded-card bg-card px-4 py-3.5">
+            <p className="text-body-sm font-medium text-ink">
+              {t(MODE_COPY[mode].title)}
+            </p>
+            <p className="text-body-sm text-muted">{t(MODE_COPY[mode].body)}</p>
+          </div>
+        )}
+        {previewed && (
           <Notice tone="warning" role="status">
-            {t(keptEras)}
+            {t(previewed)}
           </Notice>
         )}
-        <Notice>{t('car_delete.note')}</Notice>
-        <Dialog
-          open={confirming}
-          onClose={closeConfirm}
-          role="alertdialog"
-          title={t('car_delete.confirm.title', { vehicle })}
-          description={[
-            t('car_delete.confirm.body', { choice: t(MODE_COPY[mode].title) }),
-            keptEras && t(keptEras),
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          <div className="flex flex-col gap-2">
-            <Button variant="destructive" fullWidth onClick={() => void run()}>
-              {t('car_delete.action')}
-            </Button>
-            <Button variant="secondary" fullWidth onClick={closeConfirm} data-autofocus>
-              {t('car_delete.confirm.keep')}
-            </Button>
-          </div>
-        </Dialog>
+        {!erasing && <Notice>{t('car_delete.note')}</Notice>}
+        {confirmation}
       </Screen>
     );
   }

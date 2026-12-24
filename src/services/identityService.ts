@@ -65,10 +65,10 @@ export type VehicleNode = {
   imageURI: string;
   definition: {
     id: string;
-    make: string;
-    model: string;
-    year: number;
-  };
+    make: string | null;
+    model: string | null;
+    year: number | null;
+  } | null;
   sacds: {
     nodes: {
       expiresAt: string;
@@ -141,7 +141,7 @@ const isNotFoundError = (error: IdentityError) =>
 export const fetchPowertrainTypes = async (
   definitionIds: string[],
 ): Promise<Map<string, string | null>> => {
-  const ids = [...new Set(definitionIds)];
+  const ids = [...new Set(definitionIds)].filter(Boolean);
   const powertrainTypes = new Map<string, string | null>();
   if (ids.length === 0) return powertrainTypes;
 

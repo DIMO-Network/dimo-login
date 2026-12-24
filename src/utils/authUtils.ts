@@ -207,6 +207,9 @@ export function handlePostAuthUIState({
   } else if (entryState === UiStates.CONNECTED_APPS) {
     // The app that opened it gets nothing: no token, no list.
     setUiState(UiStates.CONNECTED_APPS);
+  } else if (entryState === UiStates.CONNECT_NODE) {
+    // DIMO's own page (/connect-node): there's no app to tell.
+    setUiState(UiStates.CONNECT_NODE);
   }
 }
 

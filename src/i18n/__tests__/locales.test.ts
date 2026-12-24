@@ -1,10 +1,14 @@
-import en from '../locales/en';
+import enFirst from '../locales/en';
+import enCars from '../locales/en.cars';
 import es from '../locales/es';
 import ja from '../locales/ja';
 import zhHans from '../locales/zh-Hans';
 import zhHant from '../locales/zh-Hant';
 import { formatDate, formatList } from '../format';
 import { normalizeLanguage, resolveLanguage, storeLanguage } from '../language';
+
+// English is in two files, the others in one.
+const en = { ...enFirst, ...enCars };
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 const baseKeys = (table: Record<string, string>) =>

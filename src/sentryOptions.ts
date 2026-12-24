@@ -1,5 +1,7 @@
 import type { BrowserOptions } from '@sentry/react';
 
+import { scrubReport } from './utils/reportScrub';
+
 /** What index.tsx starts Sentry with. */
 export const sentryOptions: BrowserOptions = {
   dsn: process.env.REACT_APP_SENTRY_DSN,
@@ -11,9 +13,16 @@ export const sentryOptions: BrowserOptions = {
     // `loginHint=[Filtered]` instead, including the first page's URL and the
     // breadcrumb of the login taking it out of the address bar. The same goes
     // for a sign-in's one-time `code` and its `state`, and for the VINs in
-    // tesla-oracle requests.
+    // tesla-oracle requests. A connect link's code is after the `#`, where this
+    // doesn't look (takeConnectLink clears it, reportScrub hides it).
     urlQueryParams: { deny: ['loginHint', 'code', 'state', 'vin', 'vins'] },
   },
+  // No DID, token id, or path at the relay, the org host or the directory
+  // (reportScrub): in what Sentry notes as the page runs, and once more in each
+  // error that's sent. Tracing and session replay aren't loaded; each would need
+  // its own (beforeSendSpan, for tracing).
+  beforeBreadcrumb: (breadcrumb) => scrubReport(breadcrumb),
+  beforeSend: (event) => scrubReport(event),
   // Set tracesSampleRate to 1.0 to capture 100%
   // of transactions for tracing.
   // We recommend adjusting this value in production

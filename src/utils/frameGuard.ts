@@ -27,6 +27,7 @@ export const SIGNING_STATES: ReadonlySet<string> = new Set<string>([
   UiStates.SIGN_MESSAGE,
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.CONNECT_NODE,
 ]);
 
 /** Whether this page is embedded and one of `states` is a step that signs. */
@@ -38,13 +39,15 @@ export const signingInFrame = (...states: (string | null | undefined)[]): boolea
  * to the page that opened or embeds the login, which a new window doesn't have.
  * A transaction or a signature from a link needs the app's page as its referrer
  * (linkRequester), and the new window opens with none, so the app opens those
- * in a popup or by redirect itself.
+ * in a popup or by redirect itself. The connect page can't be framed at all
+ * (vercel.json); where that header is missing, it offers no link from here.
  */
 const NO_OWN_WINDOW: ReadonlySet<string> = new Set<string>([
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
   UiStates.ADVANCED_TRANSACTION,
   UiStates.SIGN_MESSAGE,
+  UiStates.CONNECT_NODE,
 ]);
 
 // Values the SDK's redirect mode sends as JSON (encoded once more), which the

@@ -17,6 +17,45 @@ if (!window.crypto?.getRandomValues) {
   Object.defineProperty(window, 'crypto', { value: webcrypto });
 }
 
+// Every browser the login supports has Web Locks; this jsdom doesn't. The same
+// rules: one holder of a name at a time, first come first served, and a wait can
+// be given up (nodeLock.ts).
+let lockQueues = new Map<string, { waiting: number; tail: Promise<unknown> }>();
+/** Lets go of every lock, as closing the tabs that hold them does. */
+export const releaseLocks = (): void => {
+  lockQueues = new Map();
+};
+Object.defineProperty(navigator, 'locks', {
+  configurable: true,
+  value: {
+    request: (
+      name: string,
+      { signal, ifAvailable }: { signal?: AbortSignal; ifAvailable?: boolean },
+      run: (lock: object | null) => Promise<unknown>,
+    ) => {
+      const queue = lockQueues.get(name) ?? { waiting: 0, tail: Promise.resolve() };
+      lockQueues.set(name, queue);
+      if (ifAvailable && queue.waiting) return run(null);
+      queue.waiting++;
+      const before = queue.tail;
+      const mine = new Promise((resolve, reject) => {
+        let givenUp = false;
+        signal?.addEventListener('abort', () => {
+          givenUp = true;
+          reject(signal.reason);
+        });
+        void before.then(() =>
+          givenUp ? undefined : run({ name }).then(resolve, reject),
+        );
+      });
+      queue.tail = before
+        .then(() => mine.catch(() => undefined))
+        .then(() => queue.waiting--);
+      return mine;
+    },
+  },
+});
+
 void i18n.changeLanguage('en');
 i18n.options.saveMissing = true;
 i18n.on('missingKey', (_lngs, _ns, key) => {
@@ -119,6 +158,7 @@ if (typeof XMLHttpRequest !== 'undefined') {
 }
 
 afterEach(() => {
+  releaseLocks();
   assertNoOutboundRequests();
 });
 // A request sent after the file's last test.

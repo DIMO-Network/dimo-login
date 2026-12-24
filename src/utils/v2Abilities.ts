@@ -5,7 +5,11 @@
  * a grant on the org host carries (design 4.4, 4.6). Loaded with the v2 share
  * screen only: it reaches the accounts SDK.
  */
-import { READ_ABILITIES, type ReadAbility } from '@dimo-network/transactions/accounts';
+import {
+  READ_ABILITIES,
+  RELAY_ABILITY,
+  type ReadAbility,
+} from '@dimo-network/transactions/accounts';
 
 import type { TranslationKey } from '../i18n';
 import { createPermissionsByString } from '../services/permissionsService';
@@ -37,11 +41,18 @@ const ABILITY_LABEL: Record<ReadAbility, TranslationKey> = {
   'events:read': 'cars.ability.events',
   'documents:read': 'document.vehicle',
   'raw:read': 'permission.GetRawData.label',
+  'summary:read': 'cars.ability.summary',
 };
 
-/** The label key of a read ability; anything else (granted elsewhere) is shown as sent. */
-export const abilityLabelKey = (ability: string): TranslationKey | undefined =>
-  isReadAbility(ability) ? ABILITY_LABEL[ability] : undefined;
+/**
+ * The label key of a read ability, or of what a relay is granted when the car
+ * was connected to a node (/connect-node); anything else (granted elsewhere) is
+ * shown as sent.
+ */
+export const abilityLabelKey = (ability: string): TranslationKey | undefined => {
+  if (ability === RELAY_ABILITY) return 'cars.ability.relay';
+  return isReadAbility(ability) ? ABILITY_LABEL[ability] : undefined;
+};
 
 export type RequestedAbilities = { abilities: ReadAbility[] } | { refused: string };
 

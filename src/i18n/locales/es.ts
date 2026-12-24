@@ -410,6 +410,8 @@ const es: PluralLocaleResources = {
   'cars.abilities': 'Qué puede leer',
   'cars.ability.location_precise': 'Ubicación precisa',
   'cars.ability.events': 'Eventos del vehículo',
+  'cars.ability.summary': 'Resumen de su historial',
+  'cars.ability.relay': 'Envío de sus datos a un nodo',
   'cars.unfinished': 'Sin terminar',
   'cars.finish': 'Terminar',
   'cars.finish_label': 'Terminar {{vehicle}}',
@@ -432,7 +434,160 @@ const es: PluralLocaleResources = {
     'El vehículo se agregó sin él. Inténtalo de nuevo o vuelve atrás para dejarlo así.',
   'cars.deleted_soft': 'Eliminado, historial conservado',
   'cars.deleted_hard': 'Eliminado',
+  'cars.moved': 'Movido a otra de tus cuentas',
+  'cars.incoming': 'En camino a ti',
   'cars.sold': 'Vendido',
+  // Sending a car's data to a node (/connect-node)
+  'connect_node.off.title': 'Aún no está disponible',
+  'connect_node.off.body':
+    'Todavía no puedes enviar los datos de tu vehículo a un nodo desde aquí.',
+  'connect_node.consent':
+    'Envía los datos de tu vehículo a <b>{{host}}</b>. La empresa que lo opera recibirá la ubicación, los viajes y las lecturas de tu vehículo a partir de ahora, y puede conservarlos. DIMO los sigue enviando hasta que lo detengas. Puedes detenerlo cuando quieras en Nodos conectados.',
+  'connect_node.public':
+    '<b>Esto es público.</b> El directorio de DIMO mostrará que este vehículo usa {{host}} y lo conservará en su historial después de que lo detengas.',
+  'connect_node.choose': 'Elige un vehículo',
+  'connect_node.none': 'No hay vehículos en esta cuenta.',
+  'connect_node.sending_here': 'Ya envía sus datos aquí',
+  'connect_node.sends_to': 'Envía sus datos a {{host}}',
+  'connect_node.moves': 'Este vehículo deja de enviar sus datos a {{host}}.',
+  'connect_node.action': 'Empezar a enviar',
+  'connect_node.connecting': 'Conectando…',
+  'connect_node.keep_open': 'Mantén esta ventana abierta. Puede tardar un minuto.',
+  'connect_node.done.title': 'Conectado',
+  'connect_node.done.body':
+    '{{vehicle}} envía sus datos a {{host}} a partir de ahora. Puedes detenerlo cuando quieras en Nodos conectados.',
+  'connect_node.another': 'Conectar otro vehículo',
+  'connect_node.link.title': 'Este enlace no es válido',
+  'connect_node.link.body':
+    'Es posible que se haya reemplazado. Pide uno nuevo a la empresa que te lo dio.',
+  'connect_node.load_error': 'No se pudieron cargar tus vehículos y nodos',
+  'connect_node.signed_out': 'Tu sesión terminó',
+  'connect_node.sign_in_again': 'Volver a iniciar sesión',
+  'connect_node.error.sign_in_again':
+    'El servicio de envío de DIMO pide un inicio de sesión de la última hora antes de conectar un vehículo. Vuelve a iniciar sesión; tu elección se conserva.',
+  'connect_node.signed_in_again':
+    'Volviste a iniciar sesión. Revisa esto una vez más y pulsa “Empezar a enviar”.',
+  'connect_node.error.title': 'No se pudo conectar el vehículo',
+  'connect_node.error.bad_link':
+    'Este enlace ya no funciona. Pide uno nuevo a la empresa que te lo dio.',
+  'connect_node.error.not_owner': 'Este vehículo ahora pertenece a otra cuenta.',
+  'connect_node.error.node_full':
+    'Este nodo no puede recibir más vehículos en este momento.',
+  'connect_node.error.account': 'Esto todavía no funciona con tu cuenta.',
+  'connect_node.error.unconfirmed.title': 'El último paso no está confirmado',
+  'connect_node.error.unconfirmed.body':
+    'Inténtalo de nuevo para terminar, o detenlo en Nodos conectados.',
+  'connect_node.done.soon':
+    '{{vehicle}} está conectado a {{host}}. DIMO empieza a enviar en menos de un minuto. Puedes detenerlo cuando quieras en Nodos conectados.',
+  'connect_node.now.sending': 'El vehículo envía sus datos a {{host}}.',
+  'connect_node.now.not_sending': 'No se envía nada.',
+  'connect_node.now.public': 'El registro público del vehículo indica {{host}}.',
+  'connect_node.now.not_public':
+    'El registro público del vehículo no indica ningún nodo.',
+  'connect_node.unchecked.sending':
+    'No pudimos comprobar si el vehículo envía sus datos. Mira en Nodos conectados antes de intentarlo de nuevo.',
+  'connect_node.unchecked.public':
+    'No pudimos comprobar el registro público del vehículo.',
+  'connect_node.error.too_often':
+    'Fueron demasiados cambios en poco tiempo. Espera un minuto e inténtalo de nuevo.',
+  'connect_node.error.no_grant':
+    'El servicio de envío de DIMO aún no ve tu permiso. Inténtalo de nuevo en unos minutos.',
+  'connect_node.error.relay_unavailable':
+    'El servicio de envío de DIMO no puede comprobarlo en este momento. Inténtalo de nuevo en un minuto.',
+  'connect_node.error.changed':
+    'La conexión del vehículo cambió desde que se abrió esta página. Vuelve a revisarla e inténtalo de nuevo.',
+  'connect_node.error.stopped':
+    'Mientras tanto se detuvo, en otra pestaña o en otro dispositivo.',
+  'connect_node.error.other_account':
+    'Este vehículo ya está conectado desde otra cuenta o herramienta tuya. Detenlo allí o quítalo en Nodos conectados.',
+  'connect_node.error.busy':
+    'Otra pestaña está conectando o deteniendo este vehículo. Termina allí o ciérrala, y luego inténtalo de nuevo.',
+  'connect_node.error.unsupported':
+    'Este navegador es demasiado antiguo para conectar un vehículo de forma segura. Actualízalo o usa otro.',
+  'connected_nodes.title': 'Nodos conectados',
+  'connected_nodes.intro':
+    'A dónde envían sus datos tus vehículos, y dónde puedes detenerlo.',
+  'connected_nodes.empty': 'Ninguno de tus vehículos envía sus datos a un nodo.',
+  'connected_nodes.sending': 'Enviando',
+  'connected_nodes.starting': 'Empezando',
+  'connected_nodes.soon': 'Conectado. DIMO empieza a enviar en menos de un minuto.',
+  'connected_nodes.not_sending': 'Sin enviar',
+  'connected_nodes.last_sent': 'Último envío: {{date}}',
+  'connected_nodes.never_sent': 'Aún no se ha enviado nada',
+  'connected_nodes.unfinished': 'La conexión no se terminó. No se envía nada.',
+  'connected_nodes.elsewhere':
+    'No se envía nada. El registro público del vehículo indica {{host}} en su lugar.',
+  'connected_nodes.owner_changed': 'El vehículo tiene un nuevo propietario.',
+  'connected_nodes.no_grant': 'DIMO ya no tiene tu permiso para enviar.',
+  'connected_nodes.node_gone': 'El nodo ya no existe.',
+  'connected_nodes.vehicle_deleted': 'El vehículo se eliminó.',
+  'connected_nodes.still_public':
+    'No se envía nada. El registro público del vehículo todavía indica {{host}}.',
+  'connected_nodes.something_left':
+    'No se envía nada y el registro público del vehículo no indica ningún nodo. Es posible que tu permiso para que DIMO envíe los datos siga ahí.',
+  'connected_nodes.unknown_node': 'un nodo que ya no existe',
+  'connected_nodes.stop': 'Dejar de enviar',
+  'connected_nodes.stop_label': 'Dejar de enviar los datos de {{vehicle}}',
+  'connected_nodes.remove': 'Quitar',
+  'connected_nodes.remove_label': 'Quitar lo que queda de {{vehicle}}',
+  'connected_nodes.confirm.title': '¿Dejar de enviar los datos de {{vehicle}}?',
+  'connected_nodes.confirm.body':
+    'Los datos nuevos dejan de enviarse en menos de un minuto. Los datos ya enviados se quedan en {{host}} hasta que elijas «{{action}}» en esta página. Eliminar el vehículo en la app DIMO no los borra de ahí.',
+  'connected_nodes.confirm.keep': 'Seguir enviando',
+  'connected_nodes.stopped.title': 'Envío detenido',
+  'connected_nodes.stopped.body': '{{host}} no recibe datos nuevos de {{vehicle}}.',
+  'connected_nodes.left.title': 'El envío se detuvo, pero queda algo',
+  'connected_nodes.left.body':
+    'No se pudo quitar lo siguiente de {{vehicle}}. Inténtalo de nuevo.',
+  'connected_nodes.left.link': 'El registro de la conexión en DIMO',
+  'connected_nodes.left.address': 'El registro público del vehículo, que indica {{host}}',
+  'connected_nodes.left.grant': 'Tu permiso para que DIMO envíe los datos',
+  'connected_nodes.failed.title': 'No se pudo detener el envío',
+  'connected_nodes.failed.body':
+    'Los datos de {{vehicle}} siguen llegando a {{host}}. Revisa tu conexión e inténtalo de nuevo.',
+  'connected_nodes.removing': 'Quitando lo que queda…',
+  'connected_nodes.unchecked.title': 'No pudimos comprobar si el envío se detuvo',
+  'connected_nodes.unchecked.body':
+    'El servicio de envío de DIMO no respondió. Inténtalo de nuevo en un minuto.',
+  'connected_nodes.unchecked.records':
+    'No pudimos comprobar los registros públicos de todos tus vehículos. Vuelve a abrir esta página más tarde.',
+  'connected_nodes.sent_before': 'Es posible que lo que se envió a {{host}} siga ahí.',
+  'connected_nodes.find': 'Buscar vehículos de otro navegador',
+  'connected_nodes.find.none': 'Ningún otro vehículo tuyo ha enviado datos a un nodo.',
+  'erase_sent.action': 'Borrar los datos enviados',
+  'erase_sent.title': 'Borrar los datos enviados de {{vehicle}}',
+  'erase_sent.goes':
+    'Cada nodo al que este vehículo envió datos a través de DIMO borra lo que recibió, en unos días. Desde ahora nadie puede leerlo ahí, tú tampoco. Las apps a las que permitiste leerlo ahí pierden ese acceso, y el envío se detiene.',
+  'erase_sent.stays':
+    'El vehículo y sus datos siguen en la app DIMO. Lo que la propia DIMO tiene de este vehículo, ahí y en sus API, no se toca, y las apps con las que lo compartiste ahí conservan su acceso. Lo que alguien ya haya copiado de un nodo no se borra, y el directorio de DIMO sigue mostrando qué nodos usó el vehículo.',
+  'erase_sent.note':
+    'Esto no se puede deshacer. Si vuelves a conectar el vehículo más adelante, empieza vacío.',
+  'erase_sent.confirm.title': '¿Borrar los datos enviados de {{vehicle}}?',
+  'erase_sent.confirm.body':
+    'Cada nodo al que este vehículo envió datos borra lo que recibió. El vehículo y los datos que la propia DIMO tiene de él siguen en la app DIMO. Esto no se puede deshacer.',
+  'erase_sent.confirm.keep': 'Conservar los datos',
+  'erase_sent.erasing': 'Borrando…',
+  'erase_sent.done.title': 'Los datos enviados se están borrando',
+  'erase_sent.done.body':
+    'Ya nadie puede leer lo que los nodos recibieron de este vehículo, y lo borran en unos días. El vehículo y los datos que la propia DIMO tiene de él siguen en la app DIMO, y las apps con las que lo compartiste ahí conservan su acceso. Si vuelves a conectarlo, empieza vacío.',
+  'erase_sent.already.title': 'Ya se había borrado',
+  'erase_sent.already.body':
+    'Ya nadie puede leer lo que los nodos recibieron de este vehículo.',
+  'erase_sent.already.kept':
+    'Se eliminó antes, o ahora mismo en otra pestaña. Si entonces se conservó su historial, eso ya no se puede cambiar.',
+  'erase_sent.ended.title': 'Esto no se puede borrar aquí',
+  'erase_sent.ended.body':
+    'El vehículo está conectado desde otra cuenta o herramienta, o se vendió. No se borró nada.',
+  'erase_sent.incomplete.title': 'El borrado aún no está confirmado',
+  'erase_sent.incomplete.body':
+    'Se envió, pero no se confirmó, así que es posible que los datos ya se estén borrando. Inténtalo de nuevo para terminar.',
+  'erase_sent.stale.body':
+    'Esta solicitud no se aplicó. Empieza de nuevo para comprobar el vehículo.',
+  'erase_sent.clock.body':
+    'No se borró nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'erase_sent.error.title': 'No se pudieron borrar los datos',
+  'erase_sent.error.body': 'No se borró nada. Revisa tu conexión e inténtalo de nuevo.',
+  'erase_sent.cancelled': 'Cancelado. No se borró nada.',
   // Deleting a car on the org host
   'car_delete.action': 'Eliminar vehículo',
   'car_delete.title': 'Eliminar {{vehicle}}',
@@ -442,7 +597,7 @@ const es: PluralLocaleResources = {
     'Las apps con las que compartiste este vehículo conservan sus datos hasta la eliminación. Su acceso en vivo termina.',
   'car_delete.hard.title': 'Eliminar todo',
   'car_delete.hard.body':
-    'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran.',
+    'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran. Si el vehículo también está en la app DIMO, los datos que DIMO tiene de él ahí no se tocan, y las apps con las que lo compartiste ahí conservan su acceso.',
   'car_delete.note':
     'Los datos de antes de que fueras propietario de este vehículo no se ven afectados. La eliminación no se puede deshacer, y conservar el historial no se puede cambiar después a eliminar todo.',
   'car_delete.prior_eras':
@@ -459,12 +614,13 @@ const es: PluralLocaleResources = {
   'car_delete.done.soft':
     'Las apps con las que lo compartiste conservan su historial hasta ahora. Su acceso en vivo terminó.',
   'car_delete.done.hard':
-    'Nadie puede acceder a sus datos de tu periodo como propietario, y los datos guardados se borrarán.',
+    'Nadie puede acceder a sus datos de tu periodo como propietario, y los datos guardados se borrarán. Si el vehículo también está en la app DIMO, los datos que DIMO tiene de él ahí no se tocan, y las apps con las que lo compartiste ahí conservan su acceso.',
   'car_delete.done_action': 'Listo',
   'car_delete.already.title': 'Este vehículo ya estaba eliminado',
   'car_delete.already.soft':
     'Se eliminó conservando su historial para las apps con las que lo compartiste.',
-  'car_delete.already.hard': 'Se eliminó todo lo de tu periodo como propietario.',
+  'car_delete.already.hard':
+    'Se eliminó todo lo de tu periodo como propietario. Si el vehículo también está en la app DIMO, los datos que DIMO tiene de él ahí no se tocan, y las apps con las que lo compartiste ahí conservan su acceso.',
   'car_delete.not_controlled.title': 'Este vehículo no se puede eliminar aquí',
   'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
   'car_delete.incomplete.title': 'La eliminación aún no está confirmada',

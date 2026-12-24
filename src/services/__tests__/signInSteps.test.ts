@@ -18,7 +18,7 @@ vi.mock('../passkeyEnrollment', () => ({}));
 
 import { generateChallenge, submitWeb3Challenge } from '../authService';
 import { getSmartContractAddress, signChallenge } from '../turnkeyService';
-import { authenticateUser, getLoginToken } from '../signInSteps';
+import { authenticateUser, getLoginToken, sessionNaming } from '../signInSteps';
 
 const passkey = { stamp: vi.fn() } as never;
 
@@ -62,6 +62,48 @@ it('never takes an app DID to dex: the Turnkey session only, and no token', asyn
   expect(generateChallenge).not.toHaveBeenCalled();
   expect(signChallenge).not.toHaveBeenCalled();
   expect(submitWeb3Challenge).not.toHaveBeenCalled();
+});
+
+describe('sessionNaming', () => {
+  const DID = 'did:dimo:pppppppppppppppppppppppp';
+  const ask = () =>
+    sessionNaming({
+      clientId: 'node-relay',
+      redirectUri: 'https://login.dimo.org',
+      smartContractAddress: '0x5555555555555555555555555555555555555555',
+      nonce: DID,
+    });
+  const answer = (challenge: string) =>
+    vi.mocked(generateChallenge).mockResolvedValue({
+      success: true,
+      data: { challenge, state: 'st' },
+    } as never);
+
+  it('asks dex for a session that names the DID', async () => {
+    const challenge =
+      'login.dimo.org wants you to sign in with your Ethereum account:\n0x5';
+    answer(challenge);
+    vi.mocked(signChallenge).mockResolvedValue('0xsignature');
+    vi.mocked(submitWeb3Challenge).mockResolvedValue({
+      success: true,
+      data: { access_token: 'named' },
+    } as never);
+    expect(await ask()).toBe('named');
+    expect(generateChallenge).toHaveBeenCalledWith({
+      clientId: 'node-relay',
+      domain: 'https://login.dimo.org',
+      scope: 'openid email',
+      address: '0x5555555555555555555555555555555555555555',
+      nonce: DID,
+    });
+    expect(signChallenge).toHaveBeenCalledWith(challenge);
+  });
+
+  it('signs nothing that isn’t a sign-in', async () => {
+    answer('{"type":"dimo.sacd"}');
+    await expect(ask()).rejects.toThrow('isn’t a sign-in');
+    expect(signChallenge).not.toHaveBeenCalled();
+  });
 });
 
 describe('the login’s own token', () => {

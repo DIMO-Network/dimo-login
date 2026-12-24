@@ -206,6 +206,11 @@ const screens = {
   [UiStates.APP_SIGN_IN]: lazyScreen(() =>
     import('./components/Auth/AppSignIn').then((m) => ({ default: m.AppSignIn })),
   ),
+  [UiStates.CONNECT_NODE]: lazyScreen(() =>
+    import('./components/ConnectNode/ConnectNode').then((m) => ({
+      default: m.ConnectNode,
+    })),
+  ),
 };
 
 export const PasskeyLogin = screens[UiStates.PASSKEY_LOGIN];
@@ -234,6 +239,7 @@ export const Logout = screens[UiStates.LOGOUT];
 export const ProvisionDeveloperLicense = screens[UiStates.PROVISION_DEVELOPER_LICENSE];
 export const ConnectedApps = screens[UiStates.CONNECTED_APPS];
 export const AppSignIn = screens[UiStates.APP_SIGN_IN];
+export const ConnectNode = screens[UiStates.CONNECT_NODE];
 
 /** The screens a sign-in can pass through after the email screen. */
 export const SIGN_IN_STATES: UiStates[] = [

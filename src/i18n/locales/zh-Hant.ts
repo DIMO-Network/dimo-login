@@ -346,6 +346,8 @@ const zhHant: LocaleResources = {
   'cars.abilities': '可讀取的內容',
   'cars.ability.location_precise': '精確位置',
   'cars.ability.events': '車輛事件',
+  'cars.ability.summary': '歷史摘要',
+  'cars.ability.relay': '將其資料傳送至節點',
   'cars.unfinished': '未完成',
   'cars.finish': '完成',
   'cars.finish_label': '完成{{vehicle}}',
@@ -367,7 +369,140 @@ const zhHant: LocaleResources = {
   'cars.save_error_body': '車輛已新增，但沒有名稱。請再試一次，或返回並維持現狀。',
   'cars.deleted_soft': '已刪除，保留歷史',
   'cars.deleted_hard': '已刪除',
+  'cars.moved': '已移至你的另一個帳號',
+  'cars.incoming': '正在轉移給你',
   'cars.sold': '已售出',
+  // Sending a car's data to a node (/connect-node)
+  'connect_node.off.title': '尚未開放',
+  'connect_node.off.body': '目前還無法在此將你的車輛資料傳送至節點。',
+  'connect_node.consent':
+    '將你的車輛資料傳送至<b>{{host}}</b>。營運該節點的公司從現在起會收到你車輛的位置、行程和讀數，並且可以保留這些資料。在你停止之前，DIMO 會持續傳送。你可以隨時在「已連接的節點」中停止。',
+  'connect_node.public':
+    '<b>這是公開資訊。</b>DIMO 的目錄會顯示此車輛使用{{host}}，並且在你停止後仍會保留在歷史記錄中。',
+  'connect_node.choose': '選擇一輛車',
+  'connect_node.none': '此帳號中沒有車輛。',
+  'connect_node.sending_here': '已在傳送資料至此處',
+  'connect_node.sends_to': '正在傳送資料至{{host}}',
+  'connect_node.moves': '此車輛將停止傳送資料至{{host}}。',
+  'connect_node.action': '開始傳送',
+  'connect_node.connecting': '正在連接…',
+  'connect_node.keep_open': '請勿關閉此視窗。這可能需要一分鐘。',
+  'connect_node.done.title': '已連接',
+  'connect_node.done.body':
+    '從現在起，{{vehicle}}的資料會傳送至{{host}}。你可以隨時在「已連接的節點」中停止。',
+  'connect_node.another': '連接另一輛車',
+  'connect_node.link.title': '此連結無效',
+  'connect_node.link.body': '它可能已被更換。請向提供連結的公司索取新連結。',
+  'connect_node.load_error': '無法載入你的車輛和節點',
+  'connect_node.signed_out': '你的登入已失效',
+  'connect_node.sign_in_again': '重新登入',
+  'connect_node.error.sign_in_again':
+    'DIMO 的傳送服務要求在最近一小時內登入過，才能連接車輛。請重新登入；你的選擇會保留。',
+  'connect_node.signed_in_again': '你已重新登入。請再查看一次，然後點按「開始傳送」。',
+  'connect_node.error.title': '無法連接此車輛',
+  'connect_node.error.bad_link': '此連結已失效。請向提供連結的公司索取新連結。',
+  'connect_node.error.not_owner': '此車輛現在屬於另一個帳號。',
+  'connect_node.error.node_full': '此節點目前無法接收更多車輛。',
+  'connect_node.error.account': '你的帳號暫時無法使用此功能。',
+  'connect_node.error.unconfirmed.title': '最後一步尚未確認',
+  'connect_node.error.unconfirmed.body': '請重試以完成，或在「已連接的節點」中停止。',
+  'connect_node.done.soon':
+    '{{vehicle}}已連接到{{host}}。DIMO 會在一分鐘內開始傳送。你可以隨時在「已連接的節點」中停止。',
+  'connect_node.now.sending': '此車輛正在傳送資料至{{host}}。',
+  'connect_node.now.not_sending': '未傳送任何資料。',
+  'connect_node.now.public': '此車輛的公開記錄中是{{host}}。',
+  'connect_node.now.not_public': '此車輛的公開記錄中沒有節點。',
+  'connect_node.unchecked.sending':
+    '我們無法檢查此車輛是否在傳送資料。重試之前，請先查看「已連接的節點」。',
+  'connect_node.unchecked.public': '我們無法檢查此車輛的公開記錄。',
+  'connect_node.error.too_often': '短時間內變更次數過多。請等待一分鐘後重試。',
+  'connect_node.error.no_grant': 'DIMO 的傳送服務還看不到你的許可。請幾分鐘後重試。',
+  'connect_node.error.relay_unavailable':
+    'DIMO 的傳送服務目前無法進行檢查。請一分鐘後重試。',
+  'connect_node.error.changed':
+    '開啟此頁面後，此車輛的連接發生了變化。請重新查看後再試。',
+  'connect_node.error.stopped': '在此期間，它已在另一個分頁或另一台裝置上被停止。',
+  'connect_node.error.other_account':
+    '此車輛已透過你的另一個帳號或工具連接。請在那裡停止，或在「已連接的節點」中移除。',
+  'connect_node.error.busy':
+    '另一個分頁正在連接或停止此車輛。請在那裡完成或將其關閉，然後重試。',
+  'connect_node.error.unsupported':
+    '此瀏覽器版本過舊，無法安全地連接車輛。請更新瀏覽器或改用其他瀏覽器。',
+  'connected_nodes.title': '已連接的節點',
+  'connected_nodes.intro': '查看你的車輛將資料傳送到哪裡，並可在此停止。',
+  'connected_nodes.empty': '你沒有傳送資料至節點的車輛。',
+  'connected_nodes.sending': '正在傳送',
+  'connected_nodes.starting': '即將開始',
+  'connected_nodes.soon': '已連接。DIMO 會在一分鐘內開始傳送。',
+  'connected_nodes.not_sending': '未傳送',
+  'connected_nodes.last_sent': '上次傳送：{{date}}',
+  'connected_nodes.never_sent': '尚未傳送任何資料',
+  'connected_nodes.unfinished': '連接未完成。未傳送任何資料。',
+  'connected_nodes.elsewhere': '未傳送任何資料。此車輛的公開記錄中是{{host}}。',
+  'connected_nodes.owner_changed': '此車輛已有新車主。',
+  'connected_nodes.no_grant': 'DIMO 不再擁有你的傳送許可。',
+  'connected_nodes.node_gone': '該節點已不存在。',
+  'connected_nodes.vehicle_deleted': '此車輛已被刪除。',
+  'connected_nodes.still_public': '未傳送任何資料。此車輛的公開記錄中仍有{{host}}。',
+  'connected_nodes.something_left':
+    '未傳送任何資料，此車輛的公開記錄中也沒有節點。你授予 DIMO 的傳送許可可能仍然存在。',
+  'connected_nodes.unknown_node': '一個已不存在的節點',
+  'connected_nodes.stop': '停止傳送',
+  'connected_nodes.stop_label': '停止傳送{{vehicle}}的資料',
+  'connected_nodes.remove': '移除',
+  'connected_nodes.remove_label': '移除{{vehicle}}的剩餘內容',
+  'connected_nodes.confirm.title': '要停止傳送{{vehicle}}的資料嗎？',
+  'connected_nodes.confirm.body':
+    '新資料會在一分鐘內停止傳送。已傳送的資料仍由{{host}}保留，直到你在此頁面選擇「{{action}}」。在 DIMO 應用程式中刪除車輛不會清除那裡的資料。',
+  'connected_nodes.confirm.keep': '繼續傳送',
+  'connected_nodes.stopped.title': '已停止傳送',
+  'connected_nodes.stopped.body': '{{host}}不會再收到{{vehicle}}的新資料。',
+  'connected_nodes.left.title': '已停止傳送，但仍有內容未移除',
+  'connected_nodes.left.body': '無法移除{{vehicle}}的以下內容。請重試。',
+  'connected_nodes.left.link': 'DIMO 中的連接記錄',
+  'connected_nodes.left.address': '此車輛的公開記錄，其中是{{host}}',
+  'connected_nodes.left.grant': '你授予 DIMO 的傳送許可',
+  'connected_nodes.failed.title': '無法停止傳送',
+  'connected_nodes.failed.body':
+    '{{vehicle}}的資料仍在傳送至{{host}}。請檢查網路連線並重試。',
+  'connected_nodes.removing': '正在移除剩餘內容…',
+  'connected_nodes.unchecked.title': '我們無法檢查是否已停止傳送',
+  'connected_nodes.unchecked.body': 'DIMO 的傳送服務沒有回應。請一分鐘後重試。',
+  'connected_nodes.unchecked.records':
+    '我們無法檢查你所有車輛的公開記錄。請稍後再開啟此頁面。',
+  'connected_nodes.sent_before': '{{host}}可能仍保留其收到的資料。',
+  'connected_nodes.find': '尋找在其他瀏覽器中連接的車輛',
+  'connected_nodes.find.none': '你沒有其他向節點傳送過資料的車輛。',
+  'erase_sent.action': '清除已傳送的資料',
+  'erase_sent.title': '清除{{vehicle}}已傳送的資料',
+  'erase_sent.goes':
+    '這輛車透過 DIMO 傳送過資料的每個節點都會在數日內清除其收到的資料。從現在起，包括你在內，任何人都無法再在那裡讀取這些資料。你允許在那裡讀取資料的應用程式將失去該存取權限，傳送也會停止。',
+  'erase_sent.stays':
+    '車輛及其資料仍保留在 DIMO 應用程式中。DIMO 自身在應用程式和 API 中保留的這輛車的資料不受影響，你在那裡共享過這輛車的應用程式仍可存取。他人已從節點複製的資料不會被清除，DIMO 的目錄仍會顯示這輛車使用過哪些節點。',
+  'erase_sent.note': '此操作無法復原。如果你日後再次連接這輛車，資料將從空白開始。',
+  'erase_sent.confirm.title': '要清除{{vehicle}}已傳送的資料嗎？',
+  'erase_sent.confirm.body':
+    '這輛車傳送過資料的每個節點都會清除其收到的資料。車輛以及 DIMO 自身保留的這輛車的資料仍在 DIMO 應用程式中。此操作無法復原。',
+  'erase_sent.confirm.keep': '保留資料',
+  'erase_sent.erasing': '正在清除…',
+  'erase_sent.done.title': '正在清除已傳送的資料',
+  'erase_sent.done.body':
+    '任何人都無法再讀取節點從這輛車收到的資料，節點會在數日內將其清除。車輛以及 DIMO 自身保留的這輛車的資料仍在 DIMO 應用程式中，你在那裡共享過這輛車的應用程式仍可存取。如果你再次連接，資料將從空白開始。',
+  'erase_sent.already.title': '已經清除',
+  'erase_sent.already.body': '任何人都無法再讀取節點從這輛車收到的資料。',
+  'erase_sent.already.kept':
+    '它先前已被刪除，或剛剛在另一個分頁中被刪除。如果當時保留了歷史，就無法再變更。',
+  'erase_sent.ended.title': '無法在這裡清除',
+  'erase_sent.ended.body': '這輛車是從另一個帳號或工具連接的，或已售出。未清除任何內容。',
+  'erase_sent.incomplete.title': '清除尚未確認',
+  'erase_sent.incomplete.body':
+    '清除要求已送出，但尚未確認，資料可能已在清除中。請再試一次以完成清除。',
+  'erase_sent.stale.body': '這次要求未生效。請重新開始以確認車輛。',
+  'erase_sent.clock.body':
+    '未清除任何內容。請再試一次。如果問題持續發生，請確認裝置的日期和時間是否設為自動更新。',
+  'erase_sent.error.title': '無法清除資料',
+  'erase_sent.error.body': '未清除任何內容。請檢查你的網路連線，然後再試一次。',
+  'erase_sent.cancelled': '已取消。未清除任何內容。',
   // Deleting a car on the org host
   'car_delete.action': '刪除車輛',
   'car_delete.title': '刪除{{vehicle}}',
@@ -377,7 +512,7 @@ const zhHant: LocaleResources = {
     '你共享過這輛車的應用程式會保留截至刪除時的資料。它們的即時存取將停止。',
   'car_delete.hard.title': '全部刪除',
   'car_delete.hard.body':
-    '所有應用程式和你都將無法再存取這輛車在你擁有期間的資料，已儲存的資料會被清除。',
+    '所有應用程式和你都將無法再存取這輛車在你擁有期間的資料，已儲存的資料會被清除。如果這輛車也在 DIMO 應用程式中，DIMO 在那裡保留的資料不受影響，你在那裡共享過這輛車的應用程式仍可存取。',
   'car_delete.note':
     '你擁有這輛車之前的資料不受影響。刪除無法復原，選擇保留歷史後也無法再改為全部刪除。',
   'car_delete.prior_eras':
@@ -394,11 +529,12 @@ const zhHant: LocaleResources = {
   'car_delete.done.soft':
     '你共享過的應用程式會保留截至目前的歷史。它們的即時存取已停止。',
   'car_delete.done.hard':
-    '任何人都無法再存取它在你擁有期間的資料，已儲存的資料將被清除。',
+    '任何人都無法再存取它在你擁有期間的資料，已儲存的資料將被清除。如果這輛車也在 DIMO 應用程式中，DIMO 在那裡保留的資料不受影響，你在那裡共享過這輛車的應用程式仍可存取。',
   'car_delete.done_action': '完成',
   'car_delete.already.title': '這輛車已被刪除',
   'car_delete.already.soft': '它在刪除時為你共享過的應用程式保留了歷史。',
-  'car_delete.already.hard': '你擁有期間的所有資料都已刪除。',
+  'car_delete.already.hard':
+    '你擁有期間的所有資料都已刪除。如果這輛車也在 DIMO 應用程式中，DIMO 在那裡保留的資料不受影響，你在那裡共享過這輛車的應用程式仍可存取。',
   'car_delete.not_controlled.title': '無法在這裡刪除這輛車',
   'car_delete.not_controlled.body': '它已不再屬於你：已售出或轉讓。',
   'car_delete.incomplete.title': '刪除尚未確認',

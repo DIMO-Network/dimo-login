@@ -1,4 +1,4 @@
-import { abilitiesFromRequest } from '../v2Abilities';
+import { abilitiesFromRequest, abilityLabelKey } from '../v2Abilities';
 
 // One digit per v1 permission, in the SDK's Permission order:
 // GetNonLocationHistory, ExecuteCommands, GetCurrentLocation, GetLocationHistory,
@@ -77,4 +77,10 @@ describe('abilitiesFromRequest: v2 abilities', () => {
       abilities: ['telemetry:read'],
     });
   });
+});
+
+it('names what a relay was granted, which no app can ask for', () => {
+  expect(abilityLabelKey('telemetry:write')).toBe('cars.ability.relay');
+  expect(abilityLabelKey('summary:read')).toBe('cars.ability.summary');
+  expect(abilityLabelKey('command:lock')).toBeUndefined();
 });

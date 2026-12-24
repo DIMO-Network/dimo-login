@@ -372,6 +372,8 @@ const ja: LocaleResources = {
   'cars.abilities': '読み取れる情報',
   'cars.ability.location_precise': '正確な位置',
   'cars.ability.events': '車両イベント',
+  'cars.ability.summary': '履歴の概要',
+  'cars.ability.relay': 'ノードへのデータ送信',
   'cars.unfinished': '未完了',
   'cars.finish': '完了する',
   'cars.finish_label': '{{vehicle}}を完了する',
@@ -394,7 +396,158 @@ const ja: LocaleResources = {
     '車両は名前なしで追加されました。もう一度お試しいただくか、戻ってそのままにしてください。',
   'cars.deleted_soft': '削除済み（履歴は保持）',
   'cars.deleted_hard': '削除済み',
+  'cars.moved': 'あなたの別のアカウントに移動済み',
+  'cars.incoming': '受け取り待ち',
   'cars.sold': '売却済み',
+  // Sending a car's data to a node (/connect-node)
+  'connect_node.off.title': 'まだご利用いただけません',
+  'connect_node.off.body':
+    '車両のデータをノードに送信する機能は、まだここでは利用できません。',
+  'connect_node.consent':
+    '車両のデータを<b>{{host}}</b>に送信します。このノードを運営する会社は、今後、あなたの車両の位置情報、走行、各種の測定値を受け取り、保存できます。あなたが停止するまで、DIMOは送信を続けます。「接続済みノード」でいつでも停止できます。',
+  'connect_node.public':
+    '<b>この情報は公開されます。</b>この車両が{{host}}を使用していることがDIMOのディレクトリに表示され、停止した後も履歴に残ります。',
+  'connect_node.choose': '車両を選択',
+  'connect_node.none': 'このアカウントには車両がありません。',
+  'connect_node.sending_here': 'すでにここにデータを送信しています',
+  'connect_node.sends_to': '{{host}}にデータを送信しています',
+  'connect_node.moves': 'この車両は{{host}}へのデータ送信を停止します。',
+  'connect_node.action': '送信を開始',
+  'connect_node.connecting': '接続しています…',
+  'connect_node.keep_open':
+    'このウィンドウを閉じないでください。1分ほどかかることがあります。',
+  'connect_node.done.title': '接続しました',
+  'connect_node.done.body':
+    '今後、{{vehicle}}のデータは{{host}}に送信されます。「接続済みノード」でいつでも停止できます。',
+  'connect_node.another': '別の車両を接続',
+  'connect_node.link.title': 'このリンクは無効です',
+  'connect_node.link.body':
+    'リンクが新しいものに変更された可能性があります。リンクを受け取った会社に、新しいリンクを依頼してください。',
+  'connect_node.load_error': '車両とノードを読み込めませんでした',
+  'connect_node.signed_out': 'サインインの有効期限が切れました',
+  'connect_node.sign_in_again': 'もう一度サインイン',
+  'connect_node.error.sign_in_again':
+    'DIMOの送信サービスで車両を接続するには、1時間以内のサインインが必要です。もう一度サインインしてください。選択内容は保持されます。',
+  'connect_node.signed_in_again':
+    'もう一度サインインしました。内容をもう一度確認してから、「送信を開始」を押してください。',
+  'connect_node.error.title': '車両を接続できませんでした',
+  'connect_node.error.bad_link':
+    'このリンクは使えなくなりました。リンクを受け取った会社に、新しいリンクを依頼してください。',
+  'connect_node.error.not_owner': 'この車両は現在、別のアカウントのものです。',
+  'connect_node.error.node_full': 'このノードは現在、これ以上車両を受け入れられません。',
+  'connect_node.error.account': 'お使いのアカウントでは、まだご利用いただけません。',
+  'connect_node.error.unconfirmed.title': '最後の手順を確認できていません',
+  'connect_node.error.unconfirmed.body':
+    '再試行して完了するか、「接続済みノード」で停止してください。',
+  'connect_node.done.soon':
+    '{{vehicle}}を{{host}}に接続しました。DIMOは1分以内に送信を開始します。「接続済みノード」でいつでも停止できます。',
+  'connect_node.now.sending': 'この車両のデータは{{host}}に送信されています。',
+  'connect_node.now.not_sending': '何も送信されていません。',
+  'connect_node.now.public': '車両の公開記録には{{host}}が記載されています。',
+  'connect_node.now.not_public': '車両の公開記録にはノードが記載されていません。',
+  'connect_node.unchecked.sending':
+    '車両のデータが送信されているかどうかを確認できませんでした。もう一度試す前に、「接続済みノード」を確認してください。',
+  'connect_node.unchecked.public': '車両の公開記録を確認できませんでした。',
+  'connect_node.error.too_often':
+    '短時間に変更が多すぎました。1分ほど待ってから、もう一度お試しください。',
+  'connect_node.error.no_grant':
+    'DIMOの送信サービスが、あなたの権限をまだ確認できません。数分後にもう一度お試しください。',
+  'connect_node.error.relay_unavailable':
+    'DIMOの送信サービスは現在確認を行えません。1分ほど待ってから、もう一度お試しください。',
+  'connect_node.error.changed':
+    'このページを開いた後に、車両の接続が変わりました。内容をもう一度確認してから、お試しください。',
+  'connect_node.error.stopped': 'その間に、別のタブまたは別のデバイスで停止されました。',
+  'connect_node.error.other_account':
+    'この車両は、あなたの別のアカウントまたはツールからすでに接続されています。そちらで停止するか、「接続済みノード」で削除してください。',
+  'connect_node.error.busy':
+    '別のタブでこの車両の接続または停止を行っています。そちらを完了するか閉じてから、もう一度お試しください。',
+  'connect_node.error.unsupported':
+    'このブラウザは古いため、車両を安全に接続できません。更新するか、別のブラウザをお使いください。',
+  'connected_nodes.title': '接続済みノード',
+  'connected_nodes.intro': '車両のデータの送信先を確認し、送信を停止できます。',
+  'connected_nodes.empty': 'ノードにデータを送信している車両はありません。',
+  'connected_nodes.sending': '送信中',
+  'connected_nodes.starting': '開始待ち',
+  'connected_nodes.soon': '接続済みです。DIMOは1分以内に送信を開始します。',
+  'connected_nodes.not_sending': '送信していません',
+  'connected_nodes.last_sent': '最終送信：{{date}}',
+  'connected_nodes.never_sent': 'まだ何も送信されていません',
+  'connected_nodes.unfinished': '接続が完了していません。何も送信されていません。',
+  'connected_nodes.elsewhere':
+    '何も送信されていません。車両の公開記録には、代わりに{{host}}が記載されています。',
+  'connected_nodes.owner_changed': '車両の所有者が変わりました。',
+  'connected_nodes.no_grant': 'DIMOには、送信するための権限がなくなりました。',
+  'connected_nodes.node_gone': 'このノードはなくなりました。',
+  'connected_nodes.vehicle_deleted': '車両は削除されました。',
+  'connected_nodes.still_public':
+    '何も送信されていません。車両の公開記録には、まだ{{host}}が記載されています。',
+  'connected_nodes.something_left':
+    '何も送信されておらず、車両の公開記録にはノードが記載されていません。DIMOに与えた送信の権限は、まだ残っている可能性があります。',
+  'connected_nodes.unknown_node': 'なくなったノード',
+  'connected_nodes.stop': '送信を停止',
+  'connected_nodes.stop_label': '{{vehicle}}のデータ送信を停止',
+  'connected_nodes.remove': '削除',
+  'connected_nodes.remove_label': '{{vehicle}}の残りを削除',
+  'connected_nodes.confirm.title': '{{vehicle}}のデータ送信を停止しますか？',
+  'connected_nodes.confirm.body':
+    '新しいデータの送信は1分以内に停止します。送信済みのデータは、このページで「{{action}}」を選択するまで{{host}}に残ります。DIMOアプリで車両を削除しても、そこからは消去されません。',
+  'connected_nodes.confirm.keep': '送信を続ける',
+  'connected_nodes.stopped.title': '送信を停止しました',
+  'connected_nodes.stopped.body': '{{host}}は{{vehicle}}の新しいデータを受け取りません。',
+  'connected_nodes.left.title': '送信は停止しましたが、一部が残っています',
+  'connected_nodes.left.body':
+    '{{vehicle}}の次の項目を削除できませんでした。もう一度お試しください。',
+  'connected_nodes.left.link': 'DIMOにある接続の記録',
+  'connected_nodes.left.address': '{{host}}が記載されている車両の公開記録',
+  'connected_nodes.left.grant': 'DIMOに与えた送信の権限',
+  'connected_nodes.failed.title': '送信を停止できませんでした',
+  'connected_nodes.failed.body':
+    '{{vehicle}}のデータはまだ{{host}}に送信されています。接続を確認して、もう一度お試しください。',
+  'connected_nodes.removing': '残りを削除しています…',
+  'connected_nodes.unchecked.title': '送信が停止したかどうかを確認できませんでした',
+  'connected_nodes.unchecked.body':
+    'DIMOの送信サービスから応答がありませんでした。1分ほど待ってから、もう一度お試しください。',
+  'connected_nodes.unchecked.records':
+    '一部の車両の公開記録を確認できませんでした。後でこのページをもう一度開いてください。',
+  'connected_nodes.sent_before':
+    '{{host}}に受信済みのデータが残っている可能性があります。',
+  'connected_nodes.find': '別のブラウザで接続した車両を探す',
+  'connected_nodes.find.none': 'ノードにデータを送信した車両はほかにありません。',
+  'erase_sent.action': '送信済みデータを消去',
+  'erase_sent.title': '{{vehicle}}の送信済みデータを消去',
+  'erase_sent.goes':
+    'この車両がDIMOを通じてデータを送信したすべてのノードで、受信済みのデータが数日以内に消去されます。今後は、あなたを含め誰もそこでデータを読み取れません。そこでの読み取りを許可したアプリはアクセスできなくなり、送信も停止します。',
+  'erase_sent.stays':
+    '車両とそのデータはDIMOアプリに残ります。DIMO自身がアプリとAPIで保持しているこの車両のデータには影響せず、そこで共有したアプリは引き続きアクセスできます。すでにノードからコピーされたデータは消去されません。また、車両が使用したノードはDIMOのディレクトリに引き続き表示されます。',
+  'erase_sent.note':
+    'この操作は元に戻せません。後で車両を再接続した場合は、データが空の状態から始まります。',
+  'erase_sent.confirm.title': '{{vehicle}}の送信済みデータを消去しますか？',
+  'erase_sent.confirm.body':
+    'この車両がデータを送信したすべてのノードで、受信済みのデータが消去されます。車両と、DIMO自身が保持しているこの車両のデータはDIMOアプリに残ります。この操作は元に戻せません。',
+  'erase_sent.confirm.keep': 'データを残す',
+  'erase_sent.erasing': '消去しています…',
+  'erase_sent.done.title': '送信済みデータを消去しています',
+  'erase_sent.done.body':
+    'ノードがこの車両から受信したデータは、もう誰も読み取れません。データは数日以内にノードから消去されます。車両と、DIMO自身が保持しているこの車両のデータはDIMOアプリに残り、そこで共有したアプリは引き続きアクセスできます。再接続した場合は、データが空の状態から始まります。',
+  'erase_sent.already.title': 'すでに消去されています',
+  'erase_sent.already.body':
+    'ノードがこの車両から受信したデータは、もう誰も読み取れません。',
+  'erase_sent.already.kept':
+    '以前に、またはたった今別のタブで削除されています。そのとき履歴を残した場合、後から変更することはできません。',
+  'erase_sent.ended.title': 'ここでは消去できません',
+  'erase_sent.ended.body':
+    'この車両は別のアカウントまたはツールから接続されているか、売却されています。何も消去されていません。',
+  'erase_sent.incomplete.title': '消去はまだ確認されていません',
+  'erase_sent.incomplete.body':
+    '消去は送信されましたが、確認できていません。データの消去がすでに始まっている可能性があります。再試行して完了してください。',
+  'erase_sent.stale.body':
+    'このリクエストは適用されませんでした。最初からやり直して、車両を確認してください。',
+  'erase_sent.clock.body':
+    '何も消去されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'erase_sent.error.title': 'データを消去できませんでした',
+  'erase_sent.error.body':
+    '何も消去されていません。接続を確認して、もう一度お試しください。',
+  'erase_sent.cancelled': 'キャンセルしました。何も消去されていません。',
   // Deleting a car on the org host
   'car_delete.action': '車両を削除',
   'car_delete.title': '{{vehicle}}を削除',
@@ -404,7 +557,7 @@ const ja: LocaleResources = {
     'この車両を共有したアプリは、削除時点までのデータを引き続き利用できます。リアルタイムのアクセスは停止します。',
   'car_delete.hard.title': 'すべて削除',
   'car_delete.hard.body':
-    'あなたが所有していた期間のこの車両のデータに、すべてのアプリとあなた自身がアクセスできなくなり、保存されたデータは消去されます。',
+    'あなたが所有していた期間のこの車両のデータに、すべてのアプリとあなた自身がアクセスできなくなり、保存されたデータは消去されます。車両がDIMOアプリにもある場合、DIMOがそこで保持しているデータには影響せず、そこで共有したアプリは引き続きアクセスできます。',
   'car_delete.note':
     'あなたが所有する前のデータには影響しません。削除は元に戻せません。また、履歴を残して削除した後で、すべて削除に変更することはできません。',
   'car_delete.prior_eras':
@@ -421,11 +574,12 @@ const ja: LocaleResources = {
   'car_delete.done.soft':
     '共有したアプリは、現時点までの履歴を引き続き利用できます。リアルタイムのアクセスは停止しました。',
   'car_delete.done.hard':
-    'あなたが所有していた期間のデータには誰もアクセスできません。保存されたデータは消去されます。',
+    'あなたが所有していた期間のデータには誰もアクセスできません。保存されたデータは消去されます。車両がDIMOアプリにもある場合、DIMOがそこで保持しているデータには影響せず、そこで共有したアプリは引き続きアクセスできます。',
   'car_delete.done_action': '完了',
   'car_delete.already.title': 'この車両はすでに削除されています',
   'car_delete.already.soft': '共有したアプリの履歴を残して削除されました。',
-  'car_delete.already.hard': 'あなたが所有していた期間のデータはすべて削除されました。',
+  'car_delete.already.hard':
+    'あなたが所有していた期間のデータはすべて削除されました。車両がDIMOアプリにもある場合、DIMOがそこで保持しているデータには影響せず、そこで共有したアプリは引き続きアクセスできます。',
   'car_delete.not_controlled.title': 'この車両はここでは削除できません',
   'car_delete.not_controlled.body':
     'この車両はすでにあなたのものではありません。売却または譲渡されています。',

@@ -1288,3 +1288,122 @@ describe('DevCredentialsContext: developer license provisioning', () => {
     await waitFor(() => expect(probe()).toBe('false'));
   });
 });
+
+describe('/connect-node, DIMO’s own page', () => {
+  const ON = {
+    REACT_APP_ORG_HOST_URL: 'https://org-host.example',
+    REACT_APP_DAUTH_URL: 'https://dauth.example',
+    REACT_APP_DID_DIRECTORY_URL: 'https://did.example',
+    REACT_APP_NODE_RELAY_URL: 'https://node-relay.example',
+  };
+  const saved = { ...process.env };
+  beforeEach(() => {
+    Object.assign(process.env, ON);
+    (initKernelSigner as Mock).mockClear();
+    (getDeveloperLicense as Mock).mockClear();
+    (sendMessageToReferrer as Mock).mockClear();
+  });
+  afterEach(() => {
+    process.env = { ...saved };
+    window.history.pushState({}, '', '/');
+  });
+
+  // Whatever an address or a window that opened the page says, all of it theirs.
+  const HOSTILE = `?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}&entryState=SIGN_MESSAGE&configCID=x&configurationId=x&utm=x`;
+
+  const All = () => {
+    const { clientId, redirectUri, entryState, invalidCredentials, loadingState } =
+      useDevCredentials();
+    const { uiState } = useUIManager();
+    return (
+      <pre data-testid="all">
+        {JSON.stringify([
+          clientId,
+          redirectUri,
+          entryState,
+          uiState,
+          invalidCredentials,
+          loadingState.isLoading,
+        ])}
+      </pre>
+    );
+  };
+  const renderAll = async () => {
+    render(
+      <UIManagerProvider>
+        <GlobalOraclesProvider>
+          <DevCredentialsProvider>
+            <All />
+          </DevCredentialsProvider>
+        </GlobalOraclesProvider>
+      </UIManagerProvider>,
+    );
+    await act(async () => {});
+  };
+  const all = () => JSON.parse(screen.getByTestId('all').textContent!);
+
+  it('signs in as node-relay with this origin, and takes no setting from anyone', async () => {
+    window.history.pushState({}, '', `/connect-node${HOSTILE}`);
+    await renderAll();
+    const own = [
+      'node-relay',
+      window.location.origin,
+      'CONNECT_NODE',
+      'CONNECT_NODE',
+      false,
+      false,
+    ];
+    expect(all()).toEqual(own);
+    await dispatchMessage({
+      eventType: 'AUTH_INIT',
+      clientId: CLIENT_ID,
+      redirectUri: REDIRECT_URI,
+      entryState: 'VEHICLE_MANAGER',
+    });
+    expect(all()).toEqual(own);
+    expect(sendMessageToReferrer).not.toHaveBeenCalled();
+    expect(getDeveloperLicense).not.toHaveBeenCalled();
+    expect(fetchConfigFromIPFS).not.toHaveBeenCalled();
+    expect(getConfigurationById).not.toHaveBeenCalled();
+    expect(initKernelSigner).toHaveBeenCalledTimes(1);
+    expect(initKernelSigner).toHaveBeenCalledWith(
+      'node-relay',
+      'node-relay',
+      window.location.origin,
+    );
+  });
+
+  it.each(Object.keys(ON))(
+    'off without %s: no settings, no wallet, nothing asked',
+    async (name) => {
+      delete process.env[name];
+      window.history.pushState({}, '', `/connect-node${HOSTILE}`);
+      await renderAll();
+      expect(all()).toEqual([null, '', 'EMAIL_INPUT', 'EMAIL_INPUT', true, false]);
+      expect(initKernelSigner).not.toHaveBeenCalled();
+    },
+  );
+
+  it('no app’s request opens its screen, or signs in as node-relay', async () => {
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=${CLIENT_ID}&redirectUri=${encodeURIComponent(REDIRECT_URI)}&entryState=CONNECT_NODE`,
+    );
+    await renderAll();
+    expect(all().slice(2, 4)).toEqual(['EMAIL_INPUT', 'EMAIL_INPUT']);
+
+    (getDeveloperLicense as Mock).mockResolvedValue(null);
+    (isValidDeveloperLicense as Mock).mockResolvedValue(false);
+    (initKernelSigner as Mock).mockClear();
+    document.body.innerHTML = '';
+    window.history.pushState(
+      {},
+      '',
+      `/?clientId=node-relay&redirectUri=${encodeURIComponent(REDIRECT_URI)}`,
+    );
+    await renderAll();
+    expect(all()[4]).toBe(true);
+    expect(initKernelSigner).not.toHaveBeenCalled();
+  });
+});
