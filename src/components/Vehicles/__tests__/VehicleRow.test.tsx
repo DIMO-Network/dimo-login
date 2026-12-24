@@ -15,6 +15,13 @@ describe('VehicleRow', () => {
     expect(screen.getByText('F')).toBeInTheDocument();
   });
 
+  it('leaves out a year that nobody knows', () => {
+    render(
+      <VehicleRow vehicle={vehicle({ make: 'Ford', model: 'Bronco', year: null })} />,
+    );
+    expect(screen.getByText('Ford Bronco')).toBeInTheDocument();
+  });
+
   // identity-api can list one like that, and it must not take the whole list with it.
   it.each([null, { id: null, make: null, model: null, year: null }])(
     'shows a vehicle that nothing describes yet by its id: %j',

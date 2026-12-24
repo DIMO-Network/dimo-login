@@ -432,7 +432,7 @@ const ja: LocaleResources = {
     'もう一度サインインしました。内容をもう一度確認してから、「送信を開始」を押してください。',
   'connect_node.error.title': '車両を接続できませんでした',
   'connect_node.error.bad_link':
-    'リンクが変更されました。リンクを受け取った会社に、新しいリンクを依頼してください。',
+    'このリンクは使えなくなりました。リンクを受け取った会社に、新しいリンクを依頼してください。',
   'connect_node.error.not_owner': 'この車両は現在、別のアカウントのものです。',
   'connect_node.error.node_full': 'このノードは現在、これ以上車両を受け入れられません。',
   'connect_node.error.account': 'お使いのアカウントでは、まだご利用いただけません。',

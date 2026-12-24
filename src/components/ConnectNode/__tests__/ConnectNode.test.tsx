@@ -144,6 +144,16 @@ describe('before the person confirms', () => {
     expect(within(isPublic).getByText('This is public.').tagName).toBe('B');
   });
 
+  it('says so when the cars can’t be read, and not that there are none', async () => {
+    world.fail('identity POST');
+    open();
+    await screen.findByText('Couldn’t load your cars and nodes');
+    expect(screen.queryByText('There are no cars in this account.')).toBeNull();
+    world.mend();
+    fireEvent.click(button('Try again'));
+    expect(await screen.findByRole('radio', { name: /Ford/ })).toBeInTheDocument();
+  });
+
   it('writes nothing and signs nothing: not on opening, not on choosing', async () => {
     open();
     await choose();
@@ -265,7 +275,7 @@ describe('connecting', () => {
   it.each([
     ['not-owner', 403, 'This car belongs to another account now.'],
     ['node-full', 409, 'This node can’t take more cars right now.'],
-    ['unknown-node', 404, /The link was replaced/],
+    ['unknown-node', 404, /This link doesn’t work any more/],
     ['unavailable', 503, /relay can’t check this right now/],
     ['too-many-requests', 429, /too many changes/],
     ['bad-request', 400, 'Check your connection and try again.'],
@@ -544,6 +554,40 @@ describe('Connected nodes', () => {
     expect(
       screen.getByText('None of your cars sends its data to a node.'),
     ).toBeInTheDocument();
+  });
+
+  it('is where somebody comes back to who had to sign in to stop, also with a connect link', async () => {
+    await connected().then(({ unmount }) => unmount());
+    const view = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Connected nodes' }));
+    await screen.findByText('2021 Ford Bronco');
+    mockAuth.validateSession.mockResolvedValueOnce(null);
+    await stop();
+    await waitFor(() => expect(mockUi.setBusy).toHaveBeenLastCalledWith(false));
+    view.unmount();
+    render(<ConnectNode />);
+    expect(
+      await screen.findByRole('heading', { name: 'Connected nodes' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('2021 Ford Bronco')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start sending' })).toBeNull();
+  });
+
+  it('stops one while nobody knows the cars’ names', async () => {
+    await connected().then(({ unmount }) => unmount());
+    world.fail('identity POST');
+    open('');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Stop sending the data of ID 7' }),
+    );
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Stop sending',
+      }),
+    );
+    expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
+    expect(world.links.size).toBe(0);
+    expect(world.addressOf(car())).toBeNull();
   });
 
   describe('erasing what was sent', () => {

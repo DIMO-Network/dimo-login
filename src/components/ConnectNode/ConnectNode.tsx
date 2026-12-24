@@ -75,7 +75,11 @@ export const ConnectNode = () => {
   const { busy } = useUIManager();
   const isBusy = useRef(busy);
   isBusy.current = busy;
-  const [view, setView] = useState<'link' | 'nodes'>(link ? 'link' : 'nodes');
+  // By the entry it stands on, as signing in again takes the page away and back: who
+  // pressed Stop sending there has to see what became of it.
+  const [view, setView] = useState<'link' | 'nodes'>(
+    link && !connectEntry() ? 'link' : 'nodes',
+  );
   const person = vehicles.user.subOrganizationId;
   const [finishing, setFinishing] = useState<ConnectedVehicle | null>(
     () => readDraft(person).finishing ?? null,

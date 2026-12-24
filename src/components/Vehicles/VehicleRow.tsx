@@ -16,7 +16,7 @@ export const useVehicleName = () => {
   }: Pick<Vehicle, 'make' | 'model' | 'year'> & { tokenId?: number }) =>
     tokenId && !make && !model
       ? t('vehicle.id', { id: tokenId })
-      : t('vehicle.name', { make, model, year }).trim();
+      : t('vehicle.name', { make, model, year: year || '' }).trim();
 };
 
 /** A make's initial on a tile: no stock photo pretending to be the user's car. */

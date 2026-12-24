@@ -400,7 +400,7 @@ const zhHant: LocaleResources = {
     'DIMO 的傳送服務要求在最近一小時內登入過，才能連接車輛。請重新登入；你的選擇會保留。',
   'connect_node.signed_in_again': '你已重新登入。請再查看一次，然後點按「開始傳送」。',
   'connect_node.error.title': '無法連接此車輛',
-  'connect_node.error.bad_link': '連結已被更換。請向提供連結的公司索取新連結。',
+  'connect_node.error.bad_link': '此連結已失效。請向提供連結的公司索取新連結。',
   'connect_node.error.not_owner': '此車輛現在屬於另一個帳號。',
   'connect_node.error.node_full': '此節點目前無法接收更多車輛。',
   'connect_node.error.account': '你的帳號暫時無法使用此功能。',

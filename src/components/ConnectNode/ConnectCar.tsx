@@ -191,7 +191,7 @@ export const ConnectCar = ({
       : undefined;
   };
   const listed =
-    data?.owned.filter((v) => only === undefined || v.tokenId === only) ?? [];
+    data?.owned?.filter((v) => only === undefined || v.tokenId === only) ?? [];
   // One that sends here already needs nothing, unless a try at it wasn't confirmed.
   const choice =
     chosen !== null &&
@@ -400,7 +400,7 @@ export const ConnectCar = ({
           </ErrorBox>
         )}
 
-        {failed ? (
+        {failed || (data && !data.owned) ? (
           <LoadProblem
             signedOut={failed === 'signed_out'}
             onRetry={() => void reload()}

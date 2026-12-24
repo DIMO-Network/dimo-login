@@ -12,7 +12,11 @@ import {
 import { useVehicleName } from '../Vehicles/VehicleRow';
 import { reportNodeFailure } from './reportNodeFailure';
 
-export type NodeVehicles = { owned: OwnedVehicle[]; connected: ConnectedVehicle[] };
+export type NodeVehicles = {
+  /** null while they can't be read. Stopping one needs no more than its id. */
+  owned: OwnedVehicle[] | null;
+  connected: ConnectedVehicle[];
+};
 
 /**
  * The wallet's vehicles and which of them are connected to a node, for both
@@ -36,10 +40,14 @@ export const useNodeVehicles = () => {
       try {
         if (!owner) throw new Error('The account has no wallet address yet');
         const [owned, connected] = await Promise.all([
-          fetchOwned(owner),
+          fetchOwned(owner).catch((error: unknown) => {
+            reportNodeFailure('load', error);
+            return null;
+          }),
           fetchConnected(jwt),
         ]);
-        if (load === latest.current) setData({ owned, connected });
+        if (load !== latest.current) return;
+        setData((before) => ({ owned: owned ?? before?.owned ?? null, connected }));
       } catch (error) {
         if (load !== latest.current) return;
         reportNodeFailure('load', error);
@@ -54,9 +62,9 @@ export const useNodeVehicles = () => {
     void reload();
   }, [reload]);
 
-  /** "2021 Ford Bronco", or the token id of one the wallet no longer owns. */
+  /** "2021 Ford Bronco", or the token id of one the wallet no longer owns or that can't be read. */
   const nameOf = (tokenId: number): string => {
-    const vehicle = data?.owned.find((v) => v.tokenId === tokenId);
+    const vehicle = data?.owned?.find((v) => v.tokenId === tokenId);
     return vehicle ? vehicleName(vehicle) : t('vehicle.id', { id: tokenId });
   };
 

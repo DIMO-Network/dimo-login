@@ -34,7 +34,7 @@ const enCars = {
     'You’re signed in again. Look at this once more, then press “Start sending”.',
   'connect_node.error.title': 'Couldn’t connect the car',
   'connect_node.error.bad_link':
-    'The link was replaced. Ask the company that gave it to you for a new one.',
+    'This link doesn’t work any more. Ask the company that gave it to you for a new one.',
   'connect_node.error.not_owner': 'This car belongs to another account now.',
   'connect_node.error.node_full': 'This node can’t take more cars right now.',
   'connect_node.error.account': 'This doesn’t work with your account yet.',

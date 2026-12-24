@@ -469,7 +469,7 @@ const es: PluralLocaleResources = {
     'Volviste a iniciar sesión. Revisa esto una vez más y pulsa “Empezar a enviar”.',
   'connect_node.error.title': 'No se pudo conectar el vehículo',
   'connect_node.error.bad_link':
-    'El enlace se reemplazó. Pide uno nuevo a la empresa que te lo dio.',
+    'Este enlace ya no funciona. Pide uno nuevo a la empresa que te lo dio.',
   'connect_node.error.not_owner': 'Este vehículo ahora pertenece a otra cuenta.',
   'connect_node.error.node_full':
     'Este nodo no puede recibir más vehículos en este momento.',

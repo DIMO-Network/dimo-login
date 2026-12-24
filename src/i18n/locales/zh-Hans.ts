@@ -395,7 +395,7 @@ const zhHans: LocaleResources = {
     'DIMO 的发送服务要求在最近一小时内登录过，才能连接车辆。请重新登录；你的选择会保留。',
   'connect_node.signed_in_again': '你已重新登录。请再查看一次，然后点按“开始发送”。',
   'connect_node.error.title': '无法连接此车辆',
-  'connect_node.error.bad_link': '链接已被更换。请向提供链接的公司索取新链接。',
+  'connect_node.error.bad_link': '此链接已失效。请向提供链接的公司索取新链接。',
   'connect_node.error.not_owner': '此车辆现在属于另一个账号。',
   'connect_node.error.node_full': '此节点目前无法接收更多车辆。',
   'connect_node.error.account': '你的账号暂时无法使用此功能。',
