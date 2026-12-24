@@ -68,9 +68,7 @@ export default defineConfig(({ command, mode }) => {
       // English copy; the profile check and the sign-in screen load on
       // demand): 174.6 KiB. Car delete adds 0.8 KiB, its English copy and the
       // car states' labels (the delete screen and its SDK calls load when it's
-      // opened): 175.4 KiB. The marketplace USDC approval's English copy and
-      // formatDecimal (the screen and its matcher load with the transaction
-      // screen): 175.6 KiB.
+      // opened): 175.4 KiB.
       entryGuard({ forbidden: FIRST_SCREEN_FORBIDDEN, maxGzipKiB: 176 }),
       // The first screen uses Regular, Medium and Semibold; Bold isn't preloaded.
       fontPreload(/assets\/EuclidCircularA-(Regular|Medium|Semibold)-[\w-]+\.woff2$/),
