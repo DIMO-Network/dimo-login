@@ -577,9 +577,13 @@ describe('Connected nodes', () => {
     await connected().then(({ unmount }) => unmount());
     world.fail('identity POST');
     open('');
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Stop sending the data of ID 7' }),
-    );
+    const stopIt = await screen.findByRole('button', {
+      name: 'Stop sending the data of ID 7',
+    });
+    expect(screen.getByText('Couldn’t load your cars and nodes')).toBeInTheDocument();
+    // Which car is ID 7? Erasing the wrong one can't be undone.
+    expect(screen.queryByRole('button', { name: /^Erase/ })).toBeNull();
+    fireEvent.click(stopIt);
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', {
         name: 'Stop sending',
@@ -588,6 +592,11 @@ describe('Connected nodes', () => {
     expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
     expect(world.links.size).toBe(0);
     expect(world.addressOf(car())).toBeNull();
+    world.mend();
+    fireEvent.click(button('Try again'));
+    expect(
+      await screen.findByRole('button', { name: /^Erase the sent data of 2021 Ford/ }),
+    ).toBeInTheDocument();
   });
 
   describe('erasing what was sent', () => {

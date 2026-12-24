@@ -375,19 +375,23 @@ export const ConnectedNodes = ({
     return [why, record].filter(Boolean).join(' ');
   };
 
-  const eraseButton = (row: Row) => (
-    <Button
-      variant="destructive-ghost"
-      size="sm"
-      onClick={() => setErasing(row)}
-      disabled={occupied}
-    >
-      <Named
-        short={t('erase_sent.action')}
-        full={t('erase_sent.title', { vehicle: vehicleOf(row) })}
-      />
-    </Button>
-  );
+  // Without its name nobody knows which car a row is. A wrong stop can be put
+  // right, but nothing brings back what was erased.
+  const nameless = data !== null && !data.owned;
+  const eraseButton = (row: Row) =>
+    nameless && row.tokenId !== null ? null : (
+      <Button
+        variant="destructive-ghost"
+        size="sm"
+        onClick={() => setErasing(row)}
+        disabled={occupied}
+      >
+        <Named
+          short={t('erase_sent.action')}
+          full={t('erase_sent.title', { vehicle: vehicleOf(row) })}
+        />
+      </Button>
+    );
 
   const pastCard = (row: Row) => (
     <li
@@ -634,6 +638,7 @@ export const ConnectedNodes = ({
         <VehicleSkeleton rows={2} />
       ) : (
         <>
+          {nameless && <LoadProblem signedOut={false} onRetry={() => void reload()} />}
           {shown.length === 0 && !unreadable && (
             <p className="text-body-sm text-muted">{t('connected_nodes.empty')}</p>
           )}
