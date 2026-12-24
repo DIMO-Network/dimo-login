@@ -54,11 +54,10 @@ export const useNodeVehicles = () => {
     void reload();
   }, [reload]);
 
-  /** "2021 Ford Bronco", or the token id of one the wallet no longer owns or nothing describes yet. */
+  /** "2021 Ford Bronco", or the token id of one the wallet no longer owns. */
   const nameOf = (tokenId: number): string => {
     const vehicle = data?.owned.find((v) => v.tokenId === tokenId);
-    const known = vehicle && (vehicle.make || vehicle.model);
-    return known ? vehicleName(vehicle) : t('vehicle.id', { id: tokenId });
+    return vehicle ? vehicleName(vehicle) : t('vehicle.id', { id: tokenId });
   };
 
   return { user: user as V2User, jwt, data, failed, reload, nameOf };

@@ -5,10 +5,18 @@ import { cn } from '../ui/cn';
 import { useT } from '../../i18n';
 import { Vehicle } from '../../models/vehicle';
 
+/** "2021 Ford Bronco", or the id of a vehicle that nothing describes yet. */
 export const useVehicleName = () => {
   const t = useT();
-  return ({ make, model, year }: Pick<Vehicle, 'make' | 'model' | 'year'>) =>
-    t('vehicle.name', { make, model, year }).trim();
+  return ({
+    tokenId,
+    make,
+    model,
+    year,
+  }: Pick<Vehicle, 'make' | 'model' | 'year'> & { tokenId?: number }) =>
+    tokenId && !make && !model
+      ? t('vehicle.id', { id: tokenId })
+      : t('vehicle.name', { make, model, year }).trim();
 };
 
 /** A make's initial on a tile: no stock photo pretending to be the user's car. */

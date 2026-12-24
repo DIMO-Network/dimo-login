@@ -57,20 +57,21 @@ export class LocalVehicle {
     return this.vehicleNode.tokenId;
   }
 
+  // identity-api gives nulls for a vehicle that nothing describes yet.
   get make() {
-    return this.vehicleNode.definition.make;
+    return this.vehicleNode.definition?.make ?? '';
   }
 
   get model() {
-    return this.vehicleNode.definition.model;
+    return this.vehicleNode.definition?.model ?? '';
   }
 
   get year() {
-    return this.vehicleNode.definition.year;
+    return this.vehicleNode.definition?.year ?? 0;
   }
 
   get definitionId() {
-    return this.vehicleNode.definition.id;
+    return this.vehicleNode.definition?.id ?? '';
   }
 
   getSacdForGrantee(grantee: `0x${string}` | null) {

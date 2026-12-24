@@ -95,8 +95,12 @@ export const fetchOwned = async (owner: `0x${string}`): Promise<OwnedVehicle[]> 
     });
     const { nodes, pageInfo } = data.vehicles;
     for (const { tokenId, definition } of nodes) {
-      const { make = '', model = '', year = 0 } = definition ?? {};
-      owned.push({ tokenId, make, model, year });
+      owned.push({
+        tokenId,
+        make: definition?.make ?? '',
+        model: definition?.model ?? '',
+        year: definition?.year ?? 0,
+      });
     }
     if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
     cursor = pageInfo.endCursor;
