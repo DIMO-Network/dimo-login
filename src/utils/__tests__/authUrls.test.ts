@@ -21,15 +21,4 @@ describe('constructAuthUrl state', () => {
       referrer: 'https://app.example.com/page',
     });
   });
-
-  it('Tesla names the step to come back to', () => {
-    const state = stateOf(
-      constructAuthUrl({
-        provider: AuthProvider.TESLA,
-        flowRef: '0123456789abcdef0123456789abcdef',
-        entryState: 'CONNECT_TESLA',
-      }),
-    );
-    expect(state).toMatchObject({ provider: 'tesla', entryState: 'CONNECT_TESLA' });
-  });
 });

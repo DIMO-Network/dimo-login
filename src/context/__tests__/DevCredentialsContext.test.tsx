@@ -10,6 +10,7 @@ import { fetchConfigFromIPFS } from '../../services/ipfsService';
 import { getConfigurationById } from '../../services/configurationService';
 import { saveFlowSnapshot } from '../../utils/flowSnapshot';
 import { reportRefusal } from '../../utils/reportRefusal';
+import { takeTeslaReturn } from '../../utils/teslaReturn';
 import { sendMessageToReferrer } from '../../utils/messageHandler';
 import { initKernelSigner } from '../../services/walletLoader';
 import { checkAppDid } from '../../services/v2/appProfile';
@@ -317,22 +318,21 @@ describe('DevCredentialsContext OAuth return', () => {
     });
   });
 
-  it('Tesla: returns to CONNECT_TESLA, not the original entry state', async () => {
+  it('Tesla: returns to the vehicle list, which goes on with the Tesla step', async () => {
     const flowRef = saveFlowSnapshot({
       clientId: CLIENT_ID,
-      entryState: 'VEHICLE_MANAGER',
+      entryState: 'ADD_VEHICLE',
     });
-    returnWith({
-      clientId: CLIENT_ID,
-      provider: 'tesla',
-      entryState: 'CONNECT_TESLA',
-      flowRef,
-    });
+    returnWith({ provider: 'tesla', flowRef });
     renderProvider('entryState');
 
     await waitFor(() =>
-      expect(screen.getByTestId('probe').textContent).toBe('"CONNECT_TESLA"'),
+      expect(screen.getByTestId('probe').textContent).toBe('"VEHICLE_MANAGER"'),
     );
+    // Tesla's code is out of the address bar before any screen shows, so the
+    // Google/Apple exchange can't pick it up.
+    expect(new URLSearchParams(window.location.search).has('code')).toBe(false);
+    expect(takeTeslaReturn()).toEqual({ code: 'abc' });
   });
 
   describe('the app’s account request (prompt, loginHint)', () => {
@@ -379,11 +379,10 @@ describe('DevCredentialsContext OAuth return', () => {
       returnWith({
         clientId: CLIENT_ID,
         provider: 'tesla',
-        entryState: 'CONNECT_TESLA',
         flowRef: flowWithRequest(),
       });
       renderSessionProbe();
-      await waitFor(() => expect(seen.uiState).toBe(UiStates.CONNECT_TESLA));
+      await waitFor(() => expect(seen.uiState).toBe(UiStates.VEHICLE_MANAGER));
       expect(seen.prompt).toBeUndefined();
       expect(seen.loginHint).toBeUndefined();
 
@@ -400,7 +399,7 @@ describe('DevCredentialsContext OAuth return', () => {
         loginHint: seen.loginHint,
       });
       expect(setJwt).toHaveBeenCalledWith(JWT);
-      // It stays on CONNECT_TESLA, not the sign-in screen.
+      // It stays on the vehicle list, not the sign-in screen.
       expect(setUiState).not.toHaveBeenCalled();
     });
 

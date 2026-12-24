@@ -21,6 +21,16 @@ it.each([
     'GET https://x.example/v1/vehicles/123?a=1',
     'GET https://x.example/v1/vehicles/[hidden]?a=1',
   ],
+  // tesla-oracle's and the plan's, which name a car by its token id alone.
+  ['https://t.example/v1/123/status', 'https://t.example/v1/[hidden]/status'],
+  [
+    'POST https://t.example:3000/v1/telemetry/123/start, "https://b.example/tesla/123"',
+    'POST https://t.example:3000/v1/telemetry/[hidden]/start, "https://b.example/tesla/[hidden]"',
+  ],
+  [
+    'https://b.example/v1/orders?page=2 took 1/3',
+    'https://b.example/v1/orders?page=2 took 1/3',
+  ],
   ['{"tokenId":123,"year":2021}', '{"tokenId":[hidden],"year":2021}'],
   ['{\\"tokenId\\": \\"123\\"}', '{\\"tokenId\\": \\"[hidden]\\"}'],
   [

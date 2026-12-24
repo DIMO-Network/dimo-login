@@ -34,16 +34,12 @@ Create a .env file at the root of the project with the following values:
 REACT_APP_DIMO_ACCOUNTS_URL=https://accounts.dev.dimo.org/api
 REACT_APP_DIMO_AUTH_URL=https://auth.dev.dimo.zone
 REACT_APP_DIMO_IDENTITY_URL=https://identity-api.dev.dimo.zone/query
-REACT_APP_DEVICES_API_URL=http://0.0.0.0:8080/https://devices-api.dev.dimo.zone/v1
 REACT_APP_DEVICE_DEFINITIONS_URL=https://device-definitions-api.dev.dimo.zone
 REACT_APP_POLYGON_RPC_URL=https://polygon-amoy.g.alchemy.com/v2/-0PsUljNtSdA31-XWj-kL_L1Mx2ArYfS
 # ZeroDev project RPC: bundler and paymaster in one URL.
 REACT_APP_ZERODEV_BUNDLER_URL=https://rpc.zerodev.app/api/v3/<zero-dev-project-id>/chain/<chain-id>
 REACT_APP_ENVIRONMENT=dev
 REACT_APP_SMARTCAR_CLIENT_ID=f0378698-ab62-40ca-ae37-5e7fd9cab711
-REACT_APP_TESLA_CLIENT_ID=194119ca43c7-4528-9415-3116fb5868cd
-REACT_APP_TESLA_REDIRECT_URI=http://localhost:3000/v1
-REACT_APP_TESLA_VIRTUAL_KEY_URL=https://www.tesla.com/_ak/auth.dev.drivedimo.com
 REACT_APP_RPCID_URL=localhost
 REACT_APP_DAUTH_URL=https://dauth.dev.dimo.zone
 REACT_APP_DID_DIRECTORY_URL=https://did.dev.dimo.zone
@@ -56,6 +52,10 @@ REACT_APP_DQ_URL=https://dq.const1.dimo.xyz
 # DIMO's relay, for sending a car's data to a node at /connect-node. Unset, the page says it
 # isn't available yet. It also needs the dauth, directory and org host URLs above.
 REACT_APP_NODE_RELAY_URL=https://node-relay.dev.dimo.zone
+# Optional: tesla-oracle, which connects Teslas, and dimo-app-backend, which has their
+# data plan. Unset, they follow REACT_APP_ENVIRONMENT: the prod hosts in prod, dev otherwise.
+REACT_APP_TESLA_ORACLE_URL=
+REACT_APP_APP_BACKEND_URL=
 # Optional: canopy-oracle, which imports the connected insurer's documents into the
 # user's glovebox. Unset, the insurance import on the document consent screen is hidden.
 REACT_APP_CANOPY_ORACLE_URL=

@@ -90,24 +90,19 @@ You can call this after a user action, during payload parsing, or inside a flow 
 
 Instead of passing props deeply through multiple layers, use componentData to store and retrieve view-specific data:
 
-An example of us doing this can be found in the Tesla Onboarding Flow
-
-Within the ConnectTesla component, we get our device/integration ID, from the tesla oauth flow. Which we make accessible in other components through a setComponentData call
+Adding a vehicle does this: the lookup on `ADD_VEHICLE` hands what was typed to the next screen.
 
 ```tsx
-const { setComponentData } = useUIManager();
-// To set data
-setComponentData({
-  ...componentData,
-  permissionsGranted: true,
-  userDeviceID: userDeviceId,
-  integrationID: TESLA_INTEGRATION_ID,
-});
+const { setComponentData, setUiState } = useUIManager();
+setComponentData({ vinNumber, country });
+setUiState(UiStates.COMPATIBILITY_CHECK, { setBack: true });
 ```
 
-We then use it in our MintVehicleComponent
+The next screen reads it:
 
 ```tsx
 const { componentData } = useUIManager();
-const { integrationID, userDeviceID } = componentData;
+const { vinNumber, country } = componentData;
 ```
+
+`componentData` lives in memory, so it doesn't survive a sign-in at another site (Google, Apple, Tesla) or a reload.

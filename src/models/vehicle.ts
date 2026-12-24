@@ -1,5 +1,3 @@
-import { Permission } from '@dimo-network/transactions';
-
 import { VehicleNode } from '../services/identityService';
 import type { CloudEventAgreement } from '../types';
 
@@ -46,17 +44,6 @@ export interface VehicleResponse {
   endCursor: string;
   hasPreviousPage: boolean;
   startCursor: string;
-}
-
-export interface MintVehicleVariables {
-  owner: `0x${string}`;
-  manufacturerNode: number;
-  deviceDefinitionID: string;
-  make: string;
-  model: string;
-  year: string;
-  imageURI: string;
-  permissions: Permission[];
 }
 
 export class LocalVehicle {

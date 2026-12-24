@@ -11,9 +11,9 @@ import { UiStates } from '../enums';
 import { isEmbed } from './isEmbed';
 
 /**
- * The screens that sign, or lead straight to one that signs on its own
- * (MintVehicle signs as it opens). An app may name any of them as its entry
- * state, so each one is listed, not only the first of a flow.
+ * The screens that sign, or lead straight to one that does. An app may name any
+ * of them as its entry state, so each one is listed, not only the first of a
+ * flow.
  */
 export const SIGNING_STATES: ReadonlySet<string> = new Set<string>([
   UiStates.VEHICLE_MANAGER,
@@ -22,7 +22,6 @@ export const SIGNING_STATES: ReadonlySet<string> = new Set<string>([
   UiStates.COMPATIBILITY_CHECK,
   UiStates.CONNECT_DEVICE,
   UiStates.CONNECT_TESLA,
-  UiStates.MINT_VEHICLE,
   UiStates.ACCOUNT_MANAGER,
   UiStates.ADVANCED_TRANSACTION,
   UiStates.SIGN_MESSAGE,

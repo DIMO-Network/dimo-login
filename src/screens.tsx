@@ -169,9 +169,6 @@ const screens = {
       default: m.CompatibilityCheck,
     })),
   ),
-  [UiStates.MINT_VEHICLE]: lazyScreen(() =>
-    import('./components/Vehicles/MintVehicle').then((m) => ({ default: m.MintVehicle })),
-  ),
   [UiStates.CONNECT_DEVICE]: lazyScreen(() =>
     import('./components/Connections/ConnectDevice').then((m) => ({
       default: m.ConnectDevice,
@@ -233,7 +230,6 @@ export const AccountManager = screens[UiStates.ACCOUNT_MANAGER];
 export const AccountPermissionsSuccess = screens[UiStates.ACCOUNT_PERMISSIONS_SUCCESS];
 export const AddVehicle = screens[UiStates.ADD_VEHICLE];
 export const CompatibilityCheck = screens[UiStates.COMPATIBILITY_CHECK];
-export const MintVehicle = screens[UiStates.MINT_VEHICLE];
 export const ConnectDevice = screens[UiStates.CONNECT_DEVICE];
 export const ConnectTesla = screens[UiStates.CONNECT_TESLA];
 export const CancelledTransaction = screens[UiStates.TRANSACTION_CANCELLED];

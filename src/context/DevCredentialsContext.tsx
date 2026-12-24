@@ -30,6 +30,7 @@ import { captureException } from '@sentry/react';
 import { fetchOemBrand, readCachedBrand, type OemBrand } from '../services/brandService';
 import { AuthProvider } from '../utils/authUrls';
 import { readOAuthState, readTrustedOAuthReturn } from '../utils/flowSnapshot';
+import { captureTeslaReturn } from '../utils/teslaReturn';
 import { reportRefusal } from '../utils/reportRefusal';
 import { message, type Text } from '../i18n';
 import { useParamsHandler } from '../hooks/useParamsHandler';
@@ -98,9 +99,9 @@ const CID_PATTERN = /^b[a-z2-7]{20,100}$/;
  * The flow to resume after an OAuth provider sends the user back, from the
  * snapshot saved before leaving (flowSnapshot.ts). Google/Apple resume the
  * original flow, the app's prompt and loginHint included: that sign-in is
- * still in progress. Tesla resumes on CONNECT_TESLA, which its state names,
- * without them: Tesla is connected after sign-in, so the session made then is
- * used, not asked for again.
+ * still in progress. Tesla resumes the vehicle list, which goes on with the
+ * Tesla step (teslaFlow.ts), without them: Tesla is connected after sign-in, so
+ * the session made then is used, not asked for again.
  * Null for a `state` this tab didn't send: nothing from it is applied.
  */
 const readOAuthReturnConfig = () => {
@@ -108,8 +109,9 @@ const readOAuthReturnConfig = () => {
   if (!trusted) return null;
   const { state, snapshot } = trusted;
   if (state.provider === AuthProvider.TESLA) {
+    captureTeslaReturn();
     const { prompt, loginHint, ...flow } = snapshot;
-    return { ...flow, entryState: state.entryState };
+    return { ...flow, entryState: UiStates.VEHICLE_MANAGER };
   }
   return { ...snapshot, entryState: snapshot.entryState ?? state.entryState };
 };

@@ -51,8 +51,9 @@ import {
   narrowRequest,
   needsPermissionUpdate,
 } from '../../utils/permissions';
+import { clearConnectedCar, getConnectedCar } from '../../utils/teslaFlow';
 import { getRedirectHost } from '../../utils/urlHelpers';
-import { keepLaterExpiration } from '../../utils/vehicles';
+import { appTakesTeslas, keepLaterExpiration } from '../../utils/vehicles';
 import { LegalNotice } from '../Shared/LegalNotice';
 import { ActionBar, Button, ErrorBox, Notice, Screen, ScreenHeader } from '../ui';
 import { AccessItem, emailItem, fileItems, permissionItem } from './access';
@@ -69,6 +70,7 @@ import {
   VehicleGroup,
   VehicleSkeleton,
 } from './VehicleList';
+import { useVehicleName } from './VehicleRow';
 import { useAppName } from '../../hooks/useAppName';
 
 type Translate = ReturnType<typeof useT>;
@@ -120,6 +122,7 @@ export const SelectVehicles: React.FC = () => {
     region,
   } = credentials;
   const appName = useAppName();
+  const name = useVehicleName();
   const { componentData, setComponentData, setUiState, setBusy } = useUIManager();
   const { onboardingEnabled } = useOracles();
   const emailRequest = useEmailRequest();
@@ -201,6 +204,11 @@ export const SelectVehicles: React.FC = () => {
     ) || removedFilesOf(vehicle).length > 0;
   const isSelectable = (vehicle: Vehicle) => !vehicle.shared || needsUpdate(vehicle);
   const outdated = vehicles.filter(needsUpdate);
+  // The Tesla just connected here is what the person came to share.
+  const connectedCar = getConnectedCar(user.smartContractAddress);
+  const justConnected = vehicles.filter(
+    (v) => !v.shared && v.tokenId === connectedCar?.tokenId,
+  );
   const {
     selectedVehicles: picked,
     handleVehicleSelect,
@@ -208,7 +216,7 @@ export const SelectVehicles: React.FC = () => {
     clearSelectedVehicles,
     allSelected,
     checkIfSelected,
-  } = useSelectVehicles(vehicles.filter(isSelectable), outdated);
+  } = useSelectVehicles(vehicles.filter(isSelectable), [...outdated, ...justConnected]);
   // A picked share that switching items off made current drops out, and comes
   // back still picked if they're switched on again. Each is judged by its
   // current copy in the list, which has the file check's result; the one kept
@@ -319,6 +327,7 @@ export const SelectVehicles: React.FC = () => {
       clearDeclined();
       // Approving the request approves its email item too.
       emailRequest.commit();
+      clearConnectedCar();
       finishShareVehicles(results, skipped);
     } catch (err) {
       captureException(err);
@@ -412,9 +421,13 @@ export const SelectVehicles: React.FC = () => {
   );
 
   const note = unsupportedNote(t, appName, credentials);
-  const addVehicle = onboardingEnabled ? (
-    <AddVehicleRow onClick={() => setUiState(UiStates.ADD_VEHICLE, { setBack: true })} />
-  ) : null;
+  // An app that asked for specific vehicles has no use for another one.
+  const addVehicle =
+    onboardingEnabled && !credentials.vehicleTokenIds?.length ? (
+      <AddVehicleRow
+        onClick={() => setUiState(UiStates.ADD_VEHICLE, { setBack: true })}
+      />
+    ) : null;
 
   return (
     <Screen actions={actions}>
@@ -441,8 +454,22 @@ export const SelectVehicles: React.FC = () => {
         togglesDisabled={sharing}
       />
 
+      {connectedCar && (
+        <Notice
+          tone={connectedCar.data ? 'positive' : 'warning'}
+          role="status"
+          title={t('tesla.connected.title', { vehicle: name(connectedCar) })}
+        >
+          {connectedCar.data
+            ? t('tesla.connected.data')
+            : t('tesla.connected.no_data', { appName })}
+        </Notice>
+      )}
+
       {noVehicles ? (
-        <EmptyState>{addVehicle}</EmptyState>
+        <EmptyState canConnect={Boolean(addVehicle) && appTakesTeslas(credentials)}>
+          {addVehicle}
+        </EmptyState>
       ) : (
         <section className="flex flex-col gap-2.5" aria-labelledby={`${hintId}-vehicles`}>
           <div className="flex min-h-8 items-center justify-between gap-2">

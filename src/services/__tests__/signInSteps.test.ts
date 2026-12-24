@@ -9,7 +9,7 @@ vi.mock('../authService', () => ({
 }));
 vi.mock('../turnkeyService', () => ({
   getKernelSigner: () => ({}),
-  getSmartContractAddress: () => '0x5555555555555555555555555555555555555555',
+  getSmartContractAddress: vi.fn(() => '0x5555555555555555555555555555555555555555'),
   getWalletAddress: () => '0x1111111111111111111111111111111111111111',
   initializePasskey: vi.fn(async () => 1_900_000_000_000),
   signChallenge: vi.fn(async () => '0xsignature'),
@@ -17,8 +17,8 @@ vi.mock('../turnkeyService', () => ({
 vi.mock('../passkeyEnrollment', () => ({}));
 
 import { generateChallenge, submitWeb3Challenge } from '../authService';
-import { signChallenge } from '../turnkeyService';
-import { authenticateUser, sessionNaming } from '../signInSteps';
+import { getSmartContractAddress, signChallenge } from '../turnkeyService';
+import { authenticateUser, getLoginToken, sessionNaming } from '../signInSteps';
 
 const passkey = { stamp: vi.fn() } as never;
 
@@ -103,5 +103,54 @@ describe('sessionNaming', () => {
     answer('{"type":"dimo.sacd"}');
     await expect(ask()).rejects.toThrow('isn’t a sign-in');
     expect(signChallenge).not.toHaveBeenCalled();
+  });
+});
+
+describe('the login’s own token', () => {
+  const b64 = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, '');
+  const jwt = (exp: number) => `${b64({ alg: 'RS256' })}.${b64({ exp })}.sig`;
+  const inAnHour = () => Math.floor(Date.now() / 1000) + 3600;
+
+  beforeEach(() => {
+    vi.mocked(signChallenge).mockResolvedValue('0xsig');
+    vi.mocked(generateChallenge).mockResolvedValue({
+      success: true,
+      data: { challenge: 'sign me', state: 'st' },
+    } as never);
+  });
+
+  it('is issued to the login’s client, kept, and renewed when it runs out', async () => {
+    const answer = (token: string) =>
+      vi.mocked(submitWeb3Challenge).mockResolvedValue({
+        success: true,
+        data: { access_token: token },
+      } as never);
+    // About to end: not worth keeping.
+    answer(jwt(Math.floor(Date.now() / 1000) + 30));
+    await getLoginToken();
+    const token = jwt(inAnHour());
+    answer(token);
+    expect(await getLoginToken()).toBe(token);
+    expect(await getLoginToken()).toBe(token);
+    expect(submitWeb3Challenge).toHaveBeenCalledTimes(2);
+    expect(generateChallenge).toHaveBeenCalledWith({
+      clientId: 'login-with-dimo',
+      domain: 'https://login.dev.dimo.org',
+      scope: 'openid email',
+      address: '0x5555555555555555555555555555555555555555',
+    });
+
+    // Another account signed in: it gets its own.
+    vi.mocked(getSmartContractAddress).mockReturnValue(
+      '0x6666666666666666666666666666666666666666',
+    );
+    const other = jwt(inAnHour() + 1);
+    answer(other);
+    expect(await getLoginToken()).toBe(other);
+  });
+
+  it('needs an open wallet session', async () => {
+    vi.mocked(getSmartContractAddress).mockReturnValue(undefined);
+    await expect(getLoginToken()).rejects.toThrow('No wallet session is open');
   });
 });

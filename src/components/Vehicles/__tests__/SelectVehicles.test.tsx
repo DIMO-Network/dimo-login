@@ -86,11 +86,15 @@ vi.mock('../../../context/DevCredentialsContext', () => ({
   }),
 }));
 vi.mock('../../../context/AuthContext', () => ({
-  useAuthContext: () => ({ user: { email: 'jun@example.com' } }),
+  useAuthContext: () => ({
+    user: { email: 'jun@example.com', smartContractAddress: OWNER },
+  }),
 }));
 vi.mock('../../../context/OraclesContext', () => ({
-  useOracles: () => ({ onboardingEnabled: false }),
+  useOracles: () => ({ onboardingEnabled: mockOnboarding }),
 }));
+const OWNER = '0x00000000000000000000000000000000000000Aa';
+let mockOnboarding = false;
 const mockUi = {
   componentData: {},
   setComponentData: vi.fn(),
@@ -108,6 +112,11 @@ vi.mock('../../../utils/errorUtils', () => ({
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
 import { SelectVehicles } from '../SelectVehicles';
+import {
+  getConnectedCar,
+  resetTeslaFlow,
+  setConnectedCar,
+} from '../../../utils/teslaFlow';
 import { getEmailChoice } from '../../../services/storageService';
 import {
   clearDeclined,
@@ -123,6 +132,8 @@ beforeEach(() => {
   clearDeclined();
   Object.keys(mockCreds).forEach((key) => delete mockCreds[key]);
   mockIncompatible.length = 0;
+  mockOnboarding = false;
+  resetTeslaFlow();
   mockVehicles = [mockRav4, mockTesla];
   mockShare.mockImplementation(async (vehicles) => ({ shared: vehicles, skipped: [] }));
 });
@@ -500,4 +511,96 @@ it('judges a picked share by the list as it is now, not as it was when picked', 
 
   await waitFor(() => expect(mockShare).toHaveBeenCalled());
   expect(mockShare.mock.calls[0][0]).toEqual([checked]);
+});
+
+describe('adding a vehicle', () => {
+  it('is offered when the app turned it on, unless it asked for specific vehicles', async () => {
+    mockOnboarding = true;
+    const { unmount } = render(<SelectVehicles />);
+    expect(
+      await screen.findByRole('button', { name: 'Add a vehicle' }),
+    ).toBeInTheDocument();
+    unmount();
+
+    mockCreds.vehicleTokenIds = ['2'];
+    render(<SelectVehicles />);
+    await screen.findByText('2022 Toyota RAV4');
+    expect(
+      screen.queryByRole('button', { name: 'Add a vehicle' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('no vehicles yet', () => {
+  it('offers to connect a Tesla here first, to an app that takes one', async () => {
+    mockOnboarding = true;
+    mockVehicles = [];
+    const { unmount } = render(<SelectVehicles />);
+    expect(await screen.findByText(/Connect a Tesla here/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a vehicle' })).toBeInTheDocument();
+    unmount();
+
+    mockCreds.vehicleMakes = ['Ford'];
+    render(<SelectVehicles />);
+    expect(
+      await screen.findByText(/Connect a vehicle in the DIMO app/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('a Tesla connected a moment ago', () => {
+  const MODEL_Y = {
+    ...mockRav4,
+    tokenId: 42,
+    make: 'Tesla',
+    model: 'Model Y',
+    year: 2025,
+  };
+  const connected = {
+    owner: OWNER,
+    tokenId: 42,
+    make: 'Tesla',
+    model: 'Model Y',
+    year: 2025,
+  };
+
+  it('is ticked and named, the others left alone', async () => {
+    setConnectedCar({ ...connected, data: true });
+    mockVehicles = [mockRav4, MODEL_Y];
+    render(<SelectVehicles />);
+    expect(await screen.findByRole('checkbox', { name: /Model Y/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /RAV4/ })).not.toBeChecked();
+    expect(screen.getByText('Your 2025 Tesla Model Y is connected')).toBeInTheDocument();
+    expect(
+      screen.getByText('Its data can take a few minutes to arrive.'),
+    ).toBeInTheDocument();
+  });
+
+  it('is nothing to the next person on the page', async () => {
+    setConnectedCar({ ...connected, owner: '0xsomeone', data: true });
+    mockVehicles = [MODEL_Y];
+    render(<SelectVehicles />);
+    expect(await screen.findByRole('checkbox', { name: /Model Y/ })).not.toBeChecked();
+    expect(screen.queryByText(/is connected/)).not.toBeInTheDocument();
+  });
+
+  it('is no longer mentioned once it’s shared', async () => {
+    setConnectedCar({ ...connected, data: true });
+    mockVehicles = [MODEL_Y];
+    render(<SelectVehicles />);
+    await waitFor(() => expect(cta()).toHaveTextContent('Share 1 vehicle'));
+    fireEvent.click(cta());
+    await waitFor(() => expect(mockFinish).toHaveBeenCalled());
+    expect(getConnectedCar(OWNER)).toBeNull();
+  });
+
+  it('says so when it has no data yet', async () => {
+    setConnectedCar({ ...connected, data: false });
+    mockVehicles = [MODEL_Y];
+    render(<SelectVehicles />);
+    expect(
+      await screen.findByText(/It sends no data yet, so Acme gets none/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Model Y/ })).toBeChecked();
+  });
 });

@@ -1,12 +1,3 @@
-export interface TeslaVehicle {
-  make: string;
-  model: string;
-  year: string;
-  deviceDefinitionId: string;
-  vin?: string;
-  country: string;
-}
-
 export interface VehicleFilters {
   vehicleTokenIds?: string[];
   vehicleMakes?: string[];
@@ -22,3 +13,11 @@ export type IParams = {
 };
 
 export type VehiclePermissionsAction = 'revoke' | 'extend' | 'update';
+
+/** The vehicle a VIN lookup found, handed on to the screen that connects it. */
+export interface VehicleToAdd {
+  /** "2021 Ford Bronco" */
+  name: string;
+  vin: string;
+  deviceDefinitionId: string;
+}

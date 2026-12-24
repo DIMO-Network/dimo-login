@@ -15,6 +15,9 @@ const HIDDEN = '[hidden]';
 const DID = /\bdid(?::|%3A)[a-z0-9]+(?::|%3A)(?:[\w.:-]|%[0-9A-F]{2})+/gi;
 // The key of a relay's grant is two DIDs without their prefix (relayGrantKey).
 const GRANT_KEY = /\brelay-[a-z2-7]{24}-[a-z2-7]{24}\b/g;
+// A car's page or route: by "vehicles", or a bare number in any service's path.
+const ADDRESS = /https?:\/\/[^\s"'<>)\\]+/g;
+const NUMBER_IN_PATH = /\/\d+(?=[/?#,]|$)/g;
 const VEHICLE_PATH = /(\/vehicles?\/)\d+/g;
 // As the JSON of a request or an answer has it, quoted once more or not.
 const TOKEN_ID = /((?:\\?["'])?\btoken_?id(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)\d+/gi;
@@ -45,6 +48,7 @@ const scrubText = (text: string, origins: string[]): string => {
   return clean
     .replace(DID, HIDDEN)
     .replace(GRANT_KEY, HIDDEN)
+    .replace(ADDRESS, (address) => address.replace(NUMBER_IN_PATH, `/${HIDDEN}`))
     .replace(VEHICLE_PATH, `$1${HIDDEN}`)
     .replace(TOKEN_ID, `$1${HIDDEN}`)
     .replace(ADDRESS_CODE, `$1${HIDDEN}`);

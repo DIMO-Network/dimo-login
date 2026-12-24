@@ -333,6 +333,8 @@ const es: PluralLocaleResources = {
   'share.empty.title': 'Aún no tienes vehículos conectados',
   'share.empty.body':
     'Conecta un vehículo en la app DIMO y luego vuelve para compartirlo.',
+  'share.empty.body_connect':
+    'Conecta un Tesla aquí con su cuenta de Tesla. Los demás vehículos se conectan en la app DIMO.',
   'share.all_shared.title': 'Ya compartiste todos tus vehículos',
   'share.all_shared.body':
     'No hay nada nuevo para compartir. Puedes administrar cada vehículo abajo.',
@@ -803,19 +805,18 @@ const es: PluralLocaleResources = {
 
   // Adding a vehicle
   'add.title': 'Agregar un vehículo',
+  'add.tesla': 'Conectar un Tesla',
+  'add.tesla_body': 'Inicia sesión con tu cuenta de Tesla. No necesitas un adaptador.',
+  'add.other': 'Otro vehículo',
   'add.tabs_label': 'Buscar el vehículo por',
   'add.tab.make_model': 'Marca, modelo, año',
   'add.tab.vin': 'VIN',
-  'add.make_model': 'Marca y modelo',
-  'add.make_model_placeholder': 'Ford Bronco',
-  'add.year': 'Año del modelo',
   'add.country': 'País donde está el vehículo',
   'add.vin': 'VIN (número de identificación del vehículo)',
   'add.vin_placeholder': '1N6AD0EVXCC459517',
   'add.check': 'Verificar compatibilidad',
   'compat.checking': 'Verificando compatibilidad…',
   'compat.supported': 'Tu {{vehicle}} es compatible',
-  'compat.unsupported': 'Tu {{vehicle}} no es compatible',
   'compat.unsupported_generic': 'Este vehículo no es compatible',
   'compat.supported_body': 'Ahora conéctalo y luego compártelo con {{appName}}.',
   'compat.unsupported_body':
@@ -829,16 +830,12 @@ const es: PluralLocaleResources = {
   'device.open_app': 'Abrir la app DIMO',
   'device.shop': 'Comprar adaptadores',
   'device.later': 'Más tarde',
-  'mint.creating': 'Creando tu vehículo…',
-  'mint.failed.title': 'No se pudo agregar tu vehículo',
-  'mint.failed.body':
-    'Inténtalo de nuevo desde tu lista de vehículos o agrégalo en la app DIMO.',
-  'mint.failed.cta': 'Volver a tus vehículos',
 
   // Connecting a Tesla
-  'tesla.authorize.title': 'Autoriza tu cuenta de Tesla',
-  'tesla.needs_access':
-    '{{appName}} necesita acceder a los datos de tu Tesla para prestar su servicio.',
+  'tesla.sign_in.title': 'Conecta tu Tesla',
+  'tesla.sign_in.body':
+    'Inicia sesión en Tesla y permite que DIMO lea los datos de tu vehículo. Tú eliges qué recibe {{appName}} una vez conectado.',
+  'tesla.sign_in.asks': 'Tesla te pedirá que permitas',
   'tesla.perm.info': 'Información del vehículo',
   'tesla.perm.location': 'Ubicación del vehículo',
   'tesla.perm.profile': 'Perfil',
@@ -846,24 +843,124 @@ const es: PluralLocaleResources = {
   'tesla.perm.charging': 'Gestión de carga',
   'tesla.required': 'Obligatorio',
   'tesla.recommended': 'Recomendado',
+  'tesla.perm.optional_note':
+    'Puedes dejar fuera los recomendados. Los comandos del vehículo y la gestión de carga permiten que DIMO, y las apps con las que compartas el control, hagan cosas como desbloquear tu vehículo o iniciar la carga.',
   'tesla.authorize.cta': 'Ir a Tesla',
-  'tesla.key.title': 'Agrega la llave virtual',
+  'tesla.price':
+    'Los datos de un Tesla necesitan un plan de DIMO: {{price}} al mes por vehículo, después de {{days}} días gratis si el vehículo es nuevo en DIMO. Lo inicias cuando tu vehículo esté conectado. Si vives en Chile o Japón, no lo necesitas.',
+  'tesla.price_unknown':
+    'Los datos de un Tesla necesitan un plan de DIMO. Verás el precio antes de pagar.',
+  'tesla.notice.refused':
+    'No terminaste de iniciar sesión en Tesla. No ha cambiado nada.',
+  'tesla.notice.missing_scopes':
+    'DIMO necesita la información y la ubicación de tu vehículo. Permite ambas en la página de Tesla.',
+  'tesla.notice.code_used':
+    'Ese inicio de sesión en Tesla ya se usó o venció. Inicia sesión en Tesla otra vez.',
+  'tesla.notice.login_again':
+    'Tu sesión de Tesla venció. Inicia sesión otra vez para seguir desde aquí.',
+  'tesla.notice.other_account':
+    'Tu {{vehicle}} no está en esa cuenta de Tesla. Inicia sesión con la cuenta en la que está.',
+  'tesla.cars.title': 'Elige tu Tesla',
+  'tesla.cars.body': 'Conecta uno ahora. Después puedes agregar los demás.',
+  'tesla.cars.vin': 'VIN terminado en {{end}}',
+  'tesla.cars.new': 'Listo para conectar',
+  'tesla.cars.disconnected': 'Desconectado',
+  'tesla.cars.connected': 'Ya está conectado',
+  'tesla.cars.elsewhere': 'Está en otra cuenta de DIMO. Aun así puedes conectarlo.',
+  'tesla.cars.connect': 'Conectar este vehículo',
+  'tesla.cars.hint': 'Elige un vehículo para conectar.',
+  'tesla.cars.none.title': 'No hay vehículos en esta cuenta de Tesla',
+  'tesla.cars.none.body':
+    'Inicia sesión con la cuenta de Tesla en la que está tu vehículo.',
+  'tesla.other_account': 'Usar otra cuenta de Tesla',
+  'tesla.to_vehicles': 'Volver a tus vehículos',
+  'tesla.go_on': 'Continuar sin sus datos',
+  'tesla.key.title': 'Agrega la llave virtual de DIMO',
   'tesla.key.body':
-    'La llave virtual cifra los datos de extremo a extremo, envía actualizaciones con más frecuencia y te permite enviar comandos desde tu teléfono.',
-  'tesla.key.remove':
-    'Puedes quitarla en cualquier momento en la app de Tesla. <learn>Más información</learn>',
-  'tesla.key.vin': 'VIN {{vin}}',
-  'tesla.key.cta': 'Configurar la llave virtual',
-  'tesla.waiting.title': 'Esperando la llave virtual',
-  'tesla.waiting.body':
-    'Termina de agregar la llave en la app de Tesla y luego vuelve aquí.',
-  'tesla.waiting.cta': 'Ya agregué la llave virtual',
-  'tesla.done.title': 'Configuración completa',
-  'tesla.done.body':
-    'Tu Tesla está conectado. {{appName}} ya puede usar sus datos y comandos.',
-  'tesla.done.cta': 'Listo',
-  'tesla.checking': 'Verificando los permisos de Tesla…',
-  'tesla.finalizing': 'Terminando la configuración…',
+    'Tu vehículo solo envía datos a una app cuya llave virtual hayas agregado. Agrégala en la app de Tesla y luego vuelve aquí. Puedes quitarla en la app de Tesla cuando quieras.',
+  'tesla.key.cta': 'Abrir la app de Tesla',
+  'tesla.key.phone':
+    '¿No tienes la app de Tesla en este dispositivo? En tu teléfono, abre: <url>{{url}}</url>',
+  'tesla.toggle.title': 'Permite que tu vehículo envíe datos',
+  'tesla.toggle.body':
+    'En la pantalla de tu vehículo, abre Seguridad y activa “Permitir transmisión de datos de aplicaciones de terceros”. Luego verifica de nuevo.',
+  'tesla.firmware.title': 'Actualiza el software de tu vehículo',
+  'tesla.firmware.body':
+    'Tu vehículo necesita la versión de software 2025.20 o posterior para enviar datos. Búscala en Controles > Software en la pantalla de tu vehículo, instala la actualización y luego verifica de nuevo.',
+  'tesla.check_again': 'Verificar de nuevo',
+  'tesla.unchanged': 'Tu vehículo aún no lo muestra. Puede tardar un minuto.',
+  'tesla.later': 'Hacerlo más tarde',
+  'tesla.later_note':
+    'Si lo haces más tarde, tu vehículo se conecta a DIMO ahora, pero no envía datos hasta que termines, así que {{appName}} no recibirá ninguno. Puedes terminar en la app DIMO o eligiendo el vehículo aquí otra vez.',
+  'tesla.plan.title': 'Inicia tu plan de DIMO',
+  'tesla.plan.body':
+    'Tu {{vehicle}} está conectado, pero no envía datos sin un plan. Si lo omites, {{appName}} no recibirá datos de él.',
+  'tesla.plan.trial_one':
+    'Gratis durante {{count}} día, luego {{price}} al mes por este vehículo',
+  'tesla.plan.trial_many':
+    'Gratis durante {{count}} días, luego {{price}} al mes por este vehículo',
+  'tesla.plan.trial_other':
+    'Gratis durante {{count}} días, luego {{price}} al mes por este vehículo',
+  'tesla.plan.no_trial': '{{price}} al mes por este vehículo',
+  'tesla.plan.not_needed': 'No necesitas un plan donde vives.',
+  'tesla.plan.country': '¿Dónde vives?',
+  'tesla.plan.country_hint':
+    'Elige tu país para continuar. En algunos países no necesitas un plan.',
+  'tesla.plan.stripe_trial_one':
+    'La página segura de Stripe te pide una tarjeta. Hoy no pagas nada. Después de {{count}} día se cobran {{price}} al mes, más impuestos si corresponden, hasta que canceles.',
+  'tesla.plan.stripe_trial_many':
+    'La página segura de Stripe te pide una tarjeta. Hoy no pagas nada. Después de {{count}} días se cobran {{price}} al mes, más impuestos si corresponden, hasta que canceles.',
+  'tesla.plan.stripe_trial_other':
+    'La página segura de Stripe te pide una tarjeta. Hoy no pagas nada. Después de {{count}} días se cobran {{price}} al mes, más impuestos si corresponden, hasta que canceles.',
+  'tesla.plan.stripe_pay':
+    'Pagas hoy en la página segura de Stripe y luego cada mes hasta que canceles. Si corresponden impuestos, se suman ahí.',
+  'tesla.plan.cancel': 'Puedes cancelar cuando quieras en account.dimo.org.',
+  'tesla.plan.running':
+    'Ya configuraste su plan, así que no pagarás otra vez. Si lo dejas aquí, el plan sigue hasta que lo canceles.',
+  'tesla.plan.start_trial': 'Iniciar prueba gratis',
+  'tesla.plan.pay': 'Ir al pago',
+  'tesla.plan.not_now': 'Ahora no',
+  'tesla.plan.cancelled': 'El plan no se inició',
+  'tesla.plan.not_charged': 'No se te cobró nada.',
+  'tesla.unconfirmed.title': 'Tu plan aún no está confirmado',
+  'tesla.unconfirmed.body':
+    'Terminaste la página de pago, pero la confirmación no ha llegado. Verifica de nuevo en un minuto. No se te cobrará dos veces.',
+  'tesla.working.cars': 'Obteniendo tus vehículos de Tesla…',
+  'tesla.working.checking': 'Verificando tu vehículo…',
+  'tesla.working.creating': 'Conectando tu vehículo…',
+  'tesla.working.finishing': 'Casi listo…',
+  'tesla.working.plan': 'Verificando tu plan…',
+  'tesla.working.confirming': 'Confirmando tu plan…',
+  'tesla.working.starting': 'Activando el envío de datos de tu vehículo…',
+  'tesla.working.keep_open': 'Puede tardar unos minutos. Mantén esta ventana abierta.',
+  'tesla.failed.connect_title': 'No se pudo conectar tu Tesla',
+  'tesla.failed.data_title': 'No se pudo activar el envío de datos de tu vehículo',
+  'tesla.failed.slow_title': 'Tu Tesla aún se está conectando',
+  'tesla.failed.still_connected':
+    'Tu {{vehicle}} sigue conectado. Solo faltan sus datos.',
+  'tesla.failed.network':
+    'DIMO no respondió. Revisa tu conexión e inténtalo de nuevo. Si tu conexión está bien, prueba en unos minutos.',
+  'tesla.failed.tesla_down':
+    'Tesla no responde en este momento. Inténtalo de nuevo en unos minutos.',
+  'tesla.failed.unsupported':
+    'DIMO aún no puede leer ningún vehículo de esta cuenta de Tesla.',
+  'tesla.failed.not_connectable':
+    'Este vehículo no se puede conectar en este momento. Inténtalo de nuevo en unos minutos.',
+  'tesla.failed.too_many_apps':
+    'Demasiadas apps ya reciben datos de este vehículo. Quita una en tu cuenta de Tesla e inténtalo de nuevo.',
+  'tesla.failed.mint_failed':
+    'Tu vehículo no se conectó. No se te cobró nada y puedes intentarlo de nuevo sin problema.',
+  'tesla.failed.mint_slow':
+    'Está tardando más de lo normal y aún puede terminar. Verifica de nuevo para ver cómo va.',
+  'tesla.failed.confirm': 'Necesitamos que confirmes que eres tú. Inténtalo de nuevo.',
+  'tesla.failed.unknown':
+    'Algo falló de nuestro lado. Inténtalo de nuevo en unos minutos.',
+  'tesla.connected.title': 'Tu {{vehicle}} está conectado',
+  'tesla.connected.data': 'Sus datos pueden tardar unos minutos en llegar.',
+  'tesla.connected.no_data':
+    'Aún no envía datos, así que {{appName}} no recibirá ninguno hasta que termines de configurarlo, en la app DIMO o agregándolo aquí otra vez.',
+
+  // Connecting a Tesla
 
   'app.powered_by': 'Powered by DIMO',
 

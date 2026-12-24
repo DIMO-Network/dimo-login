@@ -82,8 +82,8 @@ export default defineConfig(({ command, mode }) => {
           'process.env.NODE_ENV': JSON.stringify(nodeEnv),
           'process.env': '{}',
         },
-    // The README's Tesla redirect URI names port 3000, so fail rather than
-    // move to another port when it's taken.
+    // The README names port 3000, so fail rather than move to another port when
+    // it's taken.
     server: { port: 3000, strictPort: true },
     build: {
       outDir: 'build',

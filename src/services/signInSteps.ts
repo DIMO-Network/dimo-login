@@ -22,6 +22,8 @@ import {
 import { GenerateChallengeParams, SubmitChallengeParams } from '../models/web3';
 import type { TStamper } from '../utils/authUtils';
 import { reservedMessageKind } from '../utils/signMessageGuard';
+import { getOAuthRedirectUri } from '../utils/authUrls';
+import { isTokenExpired } from './tokenService';
 
 export {
   createKernelSigner,
@@ -52,6 +54,9 @@ export {
   signUpWithProvenCode,
   startPasskeySession,
 } from './v2/accountSession';
+
+/** The login's own client at dex, which Google and Apple sign-in use too. */
+const LOGIN_CLIENT_ID = 'login-with-dimo';
 
 /**
  * `passkeySub`: the API-key session a passkey opened (a passkey sign-in, or a
@@ -92,7 +97,7 @@ async function getChallenge({
   smartContractAddress,
   nonce,
 }: {
-  clientId: `0x${string}` | null;
+  clientId: string | null;
   redirectUri: string;
   smartContractAddress: string;
   nonce?: string;
@@ -120,7 +125,7 @@ async function submitSignedChallenge({
   signature,
   state,
 }: {
-  clientId: `0x${string}` | null;
+  clientId: string | null;
   redirectUri: string;
   signature: string;
   state: string;
@@ -159,9 +164,8 @@ export async function sessionNaming({
   smartContractAddress: string;
   nonce: string;
 }): Promise<string> {
-  const app = clientId as `0x${string}`;
   const { challenge, state } = await getChallenge({
-    clientId: app,
+    clientId,
     redirectUri,
     smartContractAddress,
     nonce,
@@ -172,7 +176,47 @@ export async function sessionNaming({
   }
   const signature = await signChallenge(challenge);
   if (!signature) throw new Error('Failed to sign challenge');
-  return submitSignedChallenge({ clientId: app, redirectUri, signature, state });
+  return submitSignedChallenge({ clientId, redirectUri, signature, state });
+}
+
+/** Signs dex's challenge with the open session, for a token issued to `clientId`. */
+async function tokenFor(
+  clientId: string | null,
+  redirectUri: string,
+  smartContractAddress: string,
+): Promise<string> {
+  const { challenge, state } = await getChallenge({
+    clientId,
+    redirectUri,
+    smartContractAddress,
+  });
+
+  const signature = await signChallenge(challenge);
+  if (!signature) {
+    throw new Error('Failed to sign challenge');
+  }
+
+  return submitSignedChallenge({ clientId, redirectUri, signature, state });
+}
+
+let loginToken: { address: string; token: string } | null = null;
+
+/**
+ * A DIMO token for the login itself, not for the app: DIMO's backend takes it
+ * where an app's token, which the app holds too, would let the app act for the
+ * person. It's kept in memory only and never handed to the app. Needs an open
+ * wallet session (validateSession); signing takes no prompt then.
+ */
+export async function getLoginToken(): Promise<string> {
+  const address = getSmartContractAddress();
+  if (!address) throw new Error('No wallet session is open');
+  if (loginToken?.address !== address || isTokenExpired(loginToken.token, 60)) {
+    loginToken = {
+      address,
+      token: await tokenFor(LOGIN_CLIENT_ID, getOAuthRedirectUri(), address),
+    };
+  }
+  return loginToken.token;
 }
 
 export async function authenticateUser(
@@ -200,23 +244,7 @@ export async function authenticateUser(
     };
   }
 
-  const { challenge, state } = await getChallenge({
-    clientId,
-    redirectUri,
-    smartContractAddress,
-  });
-
-  const signature = await signChallenge(challenge);
-  if (!signature) {
-    throw new Error('Failed to sign challenge');
-  }
-
-  const accessToken = await submitSignedChallenge({
-    clientId,
-    redirectUri,
-    signature,
-    state,
-  });
+  const accessToken = await tokenFor(clientId, redirectUri, smartContractAddress);
 
   return {
     accessToken,

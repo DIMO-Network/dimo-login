@@ -71,3 +71,45 @@ it('sends no loginHint in the URLs it records: the page’s, and a navigation’
 
   expect(JSON.stringify(envelopes)).not.toMatch(HINTED_EMAIL);
 });
+
+it('hides both on every screen: what stands in an address, and who and which car it is about', async () => {
+  const did = 'did:dimo:cccccccccccccccccccccccc';
+  for (const page of ['/v1', '/connect-node']) {
+    window.history.replaceState(null, '', page);
+    const envelopes = startSentry();
+    const query = 'code=one-time-code&state=flow-abcdef&vin=7SAYGDEE1SA000001&locale=ja';
+    window.history.replaceState(null, '', `${page}?${query}`);
+    window.history.replaceState(null, '', page);
+    Sentry.addBreadcrumb({
+      category: 'fetch',
+      data: { url: 'https://oracle.example/v1/telemetry/184201/start' },
+    });
+    Sentry.captureException(new Error(`No car ${did}, {"tokenId":184201}`));
+    await Sentry.flush(1000);
+
+    const sent = JSON.stringify(envelopes);
+    expect(sent).toContain('locale=ja');
+    expect(sent).toContain('oracle.example/v1/telemetry/');
+    expect(sent).not.toMatch(/one-time-code|flow-abcdef|7SAYGDEE1SA|cccccccc|184201/);
+    await Sentry.close();
+  }
+});
+
+it('sends no sign-in code, state or VIN in the URLs it records', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/v1?code=one-time-code&state=%7B%22flowRef%22%3A%22abcdef%22%7D&locale=en-US',
+  );
+  const envelopes = startSentry();
+  Sentry.captureException(new Error('on return'));
+  window.history.replaceState(null, '', '/v1?vin=7SAYGDEE1SA000001&locale=en-US');
+  window.history.replaceState(null, '', '/v1?vins=7SAYGDEE1SA000001&locale=en-US');
+  Sentry.captureException(new Error('later'));
+  await Sentry.flush(1000);
+
+  const sent = JSON.stringify(envelopes);
+  // The URLs are collected, so what's missing means something.
+  expect(sent).toContain('locale=en-US');
+  expect(sent).not.toMatch(/one-time-code|flowRef|7SAYGDEE1SA000001/);
+});
