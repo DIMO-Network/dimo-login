@@ -250,6 +250,7 @@ export const DevCredentialsProvider = ({
 
       customParams.entryState = finalEntryState;
       customParams.waitingForParams = finalEntryState in EventByUiState;
+      awaitingActionDataRef.current = customParams.waitingForParams;
 
       if (finalEntryState && finalEntryState in EventByUiState) {
         sendMessageToReferrer({
@@ -257,6 +258,8 @@ export const DevCredentialsProvider = ({
         });
       }
     } else {
+      if (!awaitingActionDataRef.current) return;
+      awaitingActionDataRef.current = false;
       customParams.waitingForParams = false;
       CALLER_PARAM_KEYS.forEach((key) => delete params[key]);
     }
@@ -524,6 +527,12 @@ export const DevCredentialsProvider = ({
   const validateSeqRef = useRef(0);
   // The origin of the accepted AUTH_INIT: the only one later messages may come from.
   const callerOriginRef = useRef<string | null>(null);
+  // AUTH_INIT's entry state asks the app for its action data (the transaction,
+  // the permissions) once, and the app answers once. A later answer would
+  // swap what the user is reading for something else under their cursor, so
+  // only the first is taken. A ref, not state: two messages in one tick both
+  // see it.
+  const awaitingActionDataRef = useRef(false);
   // The referrer's origin ('unknown' without one) when a link or configCID
   // asks for a transaction or a signature: it must be the app's (linkRequester).
   const linkRequesterRef = useRef<string | null>(null);

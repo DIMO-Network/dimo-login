@@ -111,6 +111,7 @@ import { encodeFunctionData, type Hex, type LocalAccount } from 'viem';
 import { AdvancedTransaction } from '../../components/AdvancedTransaction/AdvancedTransaction';
 import { sentryOptions } from '../../sentryOptions';
 import { sendMessageToReferrer } from '../../utils/messageHandler';
+import { encodeAdvancedCall } from '../../utils/transactionArgs';
 import { clearSessionStamper, setSessionStamper } from '../sessionStamper';
 import {
   createKernelSigner,
@@ -489,6 +490,36 @@ afterEach(() => {
   delete process.env.REACT_APP_ENVIRONMENT;
   Object.keys(V2_ENV).forEach((key) => delete process.env[key]);
   vi.restoreAllMocks();
+});
+
+// The readable approval screen judges a request by encodeAdvancedCall's
+// encoding: the send has to be that same call, or the screen could read out
+// one thing while another is signed.
+it('executeAdvancedTransaction sends through accounts v2 exactly the call encodeAdvancedCall encodes', async () => {
+  vi.mocked(ensureV2Session).mockResolvedValue(READY);
+  // As an SDK sends it: a uint256 as a decimal string, no value as ''.
+  const request = {
+    address: TOKEN,
+    abi: TRANSFER_ABI,
+    functionName: 'transfer',
+    args: [RECIPIENT, '25000000'],
+    value: '',
+  };
+
+  await executeAdvancedTransaction(
+    request.address,
+    request.abi,
+    request.functionName,
+    request.args,
+    request.value as unknown as bigint,
+  );
+
+  expect(sendCallsV2).toHaveBeenCalledWith(
+    READY,
+    [encodeAdvancedCall(request)],
+    expect.any(Function),
+    expect.any(AbortSignal),
+  );
 });
 
 it('targets the dev contracts, as the signer does, not the SDK default', () => {
