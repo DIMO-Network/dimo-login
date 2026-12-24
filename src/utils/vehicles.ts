@@ -36,6 +36,14 @@ const checkMakesFilter = (vehicle: LocalVehicle, makes?: string[]) => {
   return makes.map((make) => make.toLowerCase()).includes(vehicle.make.toLowerCase());
 };
 
+/** Whether the app's make and powertrain filters let a Tesla through. */
+export const appTakesTeslas = ({
+  vehicleMakes,
+  powertrainTypes,
+}: Pick<VehicleFilters, 'vehicleMakes' | 'powertrainTypes'>) =>
+  (!vehicleMakes?.length || vehicleMakes.some((m) => m.toLowerCase() === 'tesla')) &&
+  (!powertrainTypes?.length || powertrainTypes.some((p) => p.toLowerCase() === 'bev'));
+
 const checkPowertrainTypesFilter = (
   vehicle: LocalVehicle,
   powertrainTypes: string[] | undefined,

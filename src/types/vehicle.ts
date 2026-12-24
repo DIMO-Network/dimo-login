@@ -1,12 +1,3 @@
-export interface TeslaVehicle {
-  make: string;
-  model: string;
-  year: string;
-  deviceDefinitionId: string;
-  vin?: string;
-  country: string;
-}
-
 export interface VehicleFilters {
   vehicleTokenIds?: string[];
   vehicleMakes?: string[];

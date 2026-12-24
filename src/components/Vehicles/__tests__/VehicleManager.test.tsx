@@ -2,17 +2,27 @@
 import React, { Suspense } from 'react';
 import { render, screen } from '@testing-library/react';
 
+const OWNER = '0x00000000000000000000000000000000000000aa';
+const mockSetUiState = vi.fn();
 const mockCreds: Record<string, unknown> = {};
 vi.mock('../../../context/DevCredentialsContext', () => ({
   useDevCredentials: () => mockCreds,
 }));
 vi.mock('../../../context/UIManagerContext', () => ({
-  useUIManager: () => ({ setComponentData: vi.fn() }),
+  useUIManager: () => ({ setComponentData: vi.fn(), setUiState: mockSetUiState }),
+}));
+vi.mock('../../../context/AuthContext', () => ({
+  useAuthContext: () => ({ user: { smartContractAddress: OWNER } }),
 }));
 vi.mock('../SelectVehicles', () => ({ default: () => <p>v1 share</p> }));
 vi.mock('../v2/ShareRequest', () => ({ ShareRequest: () => <p>v2 share</p> }));
 
 import { VehicleManager } from '../VehicleManager';
+import {
+  markTeslaResumed,
+  resetTeslaFlow,
+  saveTeslaProgress,
+} from '../../../utils/teslaFlow';
 
 const ON = {
   REACT_APP_ORG_HOST_URL: 'https://org-host.example',
@@ -57,4 +67,30 @@ it('keeps an app DID off v2 without the config', async () => {
   delete process.env.REACT_APP_DID_DIRECTORY_URL;
   renderManager({ clientId: APP, entryState: 'VEHICLE_MANAGER', permissions: '1' });
   expect(await screen.findByText('v1 share')).toBeInTheDocument();
+});
+
+describe('a Tesla left half connected', () => {
+  const clientId = '0x2222222222222222222222222222222222222222';
+  beforeEach(resetTeslaFlow);
+
+  it('goes on with the Tesla step, with the list behind it', () => {
+    saveTeslaProgress({ owner: OWNER, clientId }, { tokenId: 42 });
+    renderManager({ clientId, permissions: '1' });
+    expect(mockSetUiState).toHaveBeenCalledWith('CONNECT_TESLA', { setBack: true });
+    expect(screen.queryByText('v1 share')).not.toBeInTheDocument();
+  });
+
+  it('stays on the list after Back from it', async () => {
+    saveTeslaProgress({ owner: OWNER, clientId }, { tokenId: 42 });
+    markTeslaResumed();
+    renderManager({ clientId, permissions: '1' });
+    expect(await screen.findByText('v1 share')).toBeInTheDocument();
+    expect(mockSetUiState).not.toHaveBeenCalled();
+  });
+
+  it('is nothing to another account or app', async () => {
+    saveTeslaProgress({ owner: OWNER, clientId: '0xother' }, { tokenId: 42 });
+    renderManager({ clientId, permissions: '1' });
+    expect(await screen.findByText('v1 share')).toBeInTheDocument();
+  });
 });

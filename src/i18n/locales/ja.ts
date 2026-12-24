@@ -576,6 +576,9 @@ const ja: LocaleResources = {
   'license.error': '開発者ライセンスの設定を完了できませんでした。',
 
   'add.title': '車両を追加',
+  'add.tesla': 'Teslaを接続',
+  'add.tesla_body': 'Teslaアカウントでサインインします。アダプターは不要です。',
+  'add.other': 'ほかの車両',
   'add.tabs_label': '車両の指定方法',
   'add.tab.make_model': 'メーカー・車種・年式',
   'add.tab.vin': 'VIN',
@@ -602,15 +605,12 @@ const ja: LocaleResources = {
   'device.open_app': 'DIMOアプリを開く',
   'device.shop': 'アダプターを購入',
   'device.later': 'あとで',
-  'mint.creating': '車両を作成しています…',
-  'mint.failed.title': '車両を追加できませんでした',
-  'mint.failed.body':
-    '車両の一覧からもう一度お試しいただくか、DIMOアプリで追加してください。',
-  'mint.failed.cta': '車両の一覧に戻る',
 
-  'tesla.authorize.title': 'Teslaアカウントを認証',
-  'tesla.needs_access':
-    '{{appName}}がサービスを提供するには、Teslaの車両データへのアクセスが必要です。',
+  // Connecting a Tesla
+  'tesla.sign_in.title': 'Teslaを接続',
+  'tesla.sign_in.body':
+    'Teslaにサインインして、DIMOによる車両データの読み取りを許可してください。{{appName}}に何を共有するかは、接続後に選べます。',
+  'tesla.sign_in.asks': 'Teslaで許可を求められる項目',
   'tesla.perm.info': '車両情報',
   'tesla.perm.location': '車両の位置情報',
   'tesla.perm.profile': 'プロフィール',
@@ -619,22 +619,95 @@ const ja: LocaleResources = {
   'tesla.required': '必須',
   'tesla.recommended': '推奨',
   'tesla.authorize.cta': 'Teslaに進む',
-  'tesla.key.title': 'バーチャルキーを追加',
+  'tesla.price':
+    'Teslaのデータを利用するにはDIMOのプランが必要です。{{days}}日間は無料、その後は月額{{price}}です。プランは車両の接続後に開始します。チリと日本ではプランは不要です。',
+  'tesla.price_unknown':
+    'Teslaのデータを利用するにはDIMOのプランが必要です。料金はお支払いの前に表示されます。',
+  'tesla.notice.refused':
+    'Teslaへのサインインが完了しなかったため、何も接続されていません。',
+  'tesla.notice.missing_scopes':
+    'DIMOには車両情報と車両の位置情報が必要です。Teslaの画面で両方を許可してください。',
+  'tesla.notice.code_used':
+    'このTeslaのサインインは使用済みか、期限切れです。もう一度Teslaにサインインしてください。',
+  'tesla.notice.login_again':
+    'Teslaのサインインの期限が切れました。もう一度サインインすると、ここから続けられます。',
+  'tesla.notice.other_account':
+    '{{vehicle}}はそのTeslaアカウントにありません。車両が登録されているアカウントでサインインしてください。',
+  'tesla.cars.title': 'Teslaを選択',
+  'tesla.cars.body': 'まず1台を接続します。ほかの車両は後から追加できます。',
+  'tesla.cars.vin': 'VINの末尾 {{end}}',
+  'tesla.cars.new': '接続できます',
+  'tesla.cars.disconnected': '未接続',
+  'tesla.cars.connected': '接続済み',
+  'tesla.cars.elsewhere': '別のDIMOアカウントにも接続されています',
+  'tesla.cars.connect': 'この車両を接続',
+  'tesla.cars.none.title': 'このTeslaアカウントには車両がありません',
+  'tesla.cars.none.body': '車両が登録されているTeslaアカウントでサインインしてください。',
+  'tesla.other_account': '別のTeslaアカウントを使う',
+  'tesla.to_vehicles': '車両の一覧に戻る',
+  'tesla.go_on': 'データなしで続ける',
+  'tesla.key.title': 'DIMOのバーチャルキーを追加',
   'tesla.key.body':
-    'バーチャルキーを使うと、データがエンドツーエンドで暗号化され、更新の頻度が上がり、スマートフォンからコマンドを送れるようになります。',
-  'tesla.key.remove': 'Teslaアプリからいつでも削除できます。<learn>詳しく見る</learn>',
-  'tesla.key.vin': 'VIN {{vin}}',
-  'tesla.key.cta': 'バーチャルキーを設定',
-  'tesla.waiting.title': 'バーチャルキーを待っています',
-  'tesla.waiting.body':
-    'Teslaアプリでキーの追加を完了してから、この画面に戻ってください。',
-  'tesla.waiting.cta': 'バーチャルキーを追加しました',
-  'tesla.done.title': '設定が完了しました',
-  'tesla.done.body':
-    'Teslaが接続されました。{{appName}}で車両のデータとコマンドを利用できます。',
-  'tesla.done.cta': '完了',
-  'tesla.checking': 'Teslaの権限を確認しています…',
-  'tesla.finalizing': '設定を完了しています…',
+    '車両は、バーチャルキーを追加したアプリにのみデータを送信します。Teslaアプリで追加してから、この画面に戻ってください。',
+  'tesla.key.cta': 'Teslaアプリを開く',
+  'tesla.key.phone':
+    'この端末にTeslaアプリがない場合は、スマートフォンで<link>{{url}}</link>を開いてください。',
+  'tesla.toggle.title': '車両からのデータ送信を許可',
+  'tesla.toggle.body':
+    '車両の画面で「安全」を開き、「サードパーティアプリのデータストリーミングを許可」をオンにしてから、もう一度確認してください。',
+  'tesla.firmware.title': '車両のソフトウェアを更新',
+  'tesla.firmware.body':
+    'バージョン2025.20以降でデータを送信できます。更新をインストールしてから、もう一度確認してください。',
+  'tesla.check_again': 'もう一度確認',
+  'tesla.unchanged': 'まだ車両に反映されていません。1分ほどかかることがあります。',
+  'tesla.later': '後で行う',
+  'tesla.later_note':
+    '後で行う場合、それまで車両のデータは送信されません。DIMOアプリで完了するか、ここでもう一度車両を選んでください。',
+  'tesla.plan.title': 'DIMOのプランを開始',
+  'tesla.plan.body':
+    '{{vehicle}}が接続されました。データを利用するにはプランを開始してください。',
+  'tesla.plan.trial': '{{days}}日間無料、その後は月額{{price}}',
+  'tesla.plan.no_trial': '月額{{price}}',
+  'tesla.plan.country': 'お住まいの国',
+  'tesla.plan.stripe':
+    'お支払いはStripeの安全なページで行います。DIMOアプリからいつでも解約できます。',
+  'tesla.plan.start_trial': '無料トライアルを開始',
+  'tesla.plan.pay': 'お支払いに進む',
+  'tesla.plan.not_now': '今はしない',
+  'tesla.plan.cancelled': 'プランは開始されていません',
+  'tesla.plan.not_charged': '料金は発生していません。',
+  'tesla.unconfirmed.title': 'プランはまだ確認できていません',
+  'tesla.unconfirmed.body':
+    'お支払いページの手続きは完了しましたが、確認がまだ届いていません。1分ほどしてからもう一度確認してください。二重に請求されることはありません。',
+  'tesla.working.cars': 'Teslaから車両を取得しています…',
+  'tesla.working.checking': '車両を確認しています…',
+  'tesla.working.creating': '車両を接続しています…',
+  'tesla.working.finishing': 'もうすぐ完了します…',
+  'tesla.working.plan': 'プランを確認しています…',
+  'tesla.working.confirming': 'プランの開始を確認しています…',
+  'tesla.working.starting': '車両のデータを開始しています…',
+  'tesla.working.keep_open':
+    '数分かかることがあります。この画面を開いたままにしてください。',
+  'tesla.failed.connect_title': 'Teslaを接続できませんでした',
+  'tesla.failed.data_title': '車両のデータを開始できませんでした',
+  'tesla.failed.network': 'インターネット接続を確認して、もう一度お試しください。',
+  'tesla.failed.tesla_down':
+    '現在Teslaから応答がありません。数分後にもう一度お試しください。',
+  'tesla.failed.unsupported': 'このTeslaアカウントの車両は、まだDIMOで読み取れません。',
+  'tesla.failed.not_connectable':
+    'この車両は現在接続できません。数分後にもう一度お試しください。',
+  'tesla.failed.too_many_apps':
+    'この車両のデータを利用しているアプリが多すぎます。Teslaアカウントで1つ削除してから、もう一度お試しください。',
+  'tesla.failed.mint_failed':
+    '車両は作成されませんでした。料金は発生していないため、安心してもう一度お試しください。',
+  'tesla.failed.mint_slow':
+    '通常より時間がかかっていますが、まだ完了する可能性があります。もう一度試すと、現在の状況を確認できます。',
+  'tesla.failed.confirm': 'ご本人の確認が必要です。もう一度お試しください。',
+  'tesla.failed.unknown': 'DIMO側で問題が発生しました。数分後にもう一度お試しください。',
+  'tesla.connected.title': '{{vehicle}}が接続されました',
+  'tesla.connected.data': 'データが届くまで数分かかることがあります。',
+  'tesla.connected.no_data':
+    'まだデータがありません。DIMOアプリで設定を完了するか、ここでもう一度追加してください。',
 
   'app.powered_by': 'Powered by DIMO',
 

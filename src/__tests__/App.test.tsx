@@ -355,7 +355,7 @@ describe('embedded', () => {
   );
 
   it('stops a signing screen reached from a sign-in', () => {
-    mockApp.uiState = 'MINT_VEHICLE' as UiStates;
+    mockApp.uiState = 'CONNECT_TESLA' as UiStates;
     render(<App />);
     expect(
       screen.getByRole('heading', { name: 'Continue in a new window' }),
