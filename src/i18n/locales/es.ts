@@ -550,7 +550,7 @@ const es: PluralLocaleResources = {
   'connected_nodes.unchecked.records':
     'No pudimos comprobar los registros públicos de todos tus vehículos. Vuelve a abrir esta página más tarde.',
   'connected_nodes.sent_before': 'Es posible que {{host}} aún tenga lo que recibió.',
-  'connected_nodes.find': 'Buscar vehículos conectados en otro navegador',
+  'connected_nodes.find': 'Buscar vehículos de otro navegador',
   'connected_nodes.find.none': 'Ningún otro vehículo tuyo ha enviado datos a un nodo.',
   'erase_sent.action': 'Borrar los datos enviados',
   'erase_sent.title': 'Borrar los datos enviados de {{vehicle}}',
