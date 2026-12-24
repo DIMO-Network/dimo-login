@@ -44,6 +44,7 @@ vi.mock('../../../context/AuthContext', () => ({
     emailFormIntent: mockEmailForm.intent,
     clearEmailFormIntent: mockEmailForm.clear,
     openEmailForm: mockEmailForm.open,
+    forgetPhone: vi.fn(),
     signInWithPasskeySession: mockPasskeySignIn,
   }),
 }));
@@ -67,6 +68,7 @@ vi.mock('../../../services/walletLoader', () => ({
 const mockUi = {
   uiState: 'EMAIL_INPUT',
   componentData: null,
+  setComponentData: vi.fn(),
   error: null,
   setError: vi.fn(),
   altTitle: false,

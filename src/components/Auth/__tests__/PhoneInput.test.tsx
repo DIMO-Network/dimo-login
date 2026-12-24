@@ -17,6 +17,7 @@ vi.mock('../../../services/v2/phoneCode', async (importOriginal) => ({
 
 import { PhoneInput } from '../PhoneInput';
 import { UiStates } from '../../../enums';
+import { usePhoneProof } from '../../../hooks/usePhoneProof';
 import {
   PhoneCodeError,
   type PhoneCodeFailure,
@@ -30,6 +31,8 @@ const SENT: SentPhoneCode = {
   sentAt: 1,
 };
 const onUseEmail = vi.fn();
+const onSending = vi.fn();
+const props = { onUseEmail, onSending };
 const field = () => screen.getByLabelText('Phone number');
 const send = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Text me a code' }));
@@ -41,7 +44,7 @@ beforeEach(() => {
 });
 
 it('asks for a US or Canada number, with the telephone keypad and autofill', () => {
-  render(<PhoneInput onUseEmail={onUseEmail} />);
+  render(<PhoneInput {...props} />);
   expect(field()).toHaveAttribute('type', 'tel');
   expect(field()).toHaveAttribute('inputmode', 'tel');
   expect(field()).toHaveAttribute('autocomplete', 'tel-national');
@@ -53,7 +56,7 @@ it('asks for a US or Canada number, with the telephone keypad and autofill', () 
 
 it('texts the code, then goes to the code screen, which Back leads from', async () => {
   mockSend.mockResolvedValue(SENT);
-  render(<PhoneInput onUseEmail={onUseEmail} />);
+  render(<PhoneInput {...props} />);
   type('(212) 555-0123');
   send();
   await waitFor(() =>
@@ -63,13 +66,71 @@ it('texts the code, then goes to the code screen, which Back leads from', async 
   );
   expect(mockSend.mock.calls).toEqual([['(212) 555-0123']]);
   expect(mockUi.setComponentData).toHaveBeenCalledWith({
-    phoneCode: { ...SENT, typed: '(212) 555-0123' },
+    phoneCode: { ...SENT, typed: '(212) 555-0123', flow: expect.any(Number) },
   });
+  // The code is of the flow under way.
+  const { flow } = mockUi.setComponentData.mock.calls[0][0].phoneCode;
+  expect(usePhoneProof().isCurrent(flow)).toBe(true);
+});
+
+it('while a code is on its way the number can’t change, and the screen around knows', async () => {
+  let answer = (_sent: SentPhoneCode) => {};
+  mockSend.mockReturnValue(
+    new Promise<SentPhoneCode>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  render(<PhoneInput {...props} />);
+  expect(field()).not.toHaveAttribute('readonly');
+  type('2125550123');
+  send();
+  expect(field()).toHaveAttribute('readonly');
+  expect(onSending).toHaveBeenLastCalledWith(true);
+  await act(async () => answer(SENT));
+  expect(field()).not.toHaveAttribute('readonly');
+  expect(onSending).toHaveBeenLastCalledWith(false);
+});
+
+it('leaving while a code is on its way ends the wait for the screen around', () => {
+  mockSend.mockReturnValue(new Promise(() => {}));
+  const { unmount } = render(<PhoneInput {...props} />);
+  type('2125550123');
+  send();
+  unmount();
+  expect(onSending).toHaveBeenLastCalledWith(false);
+});
+
+it('sends nothing while another sign-in runs beside it', () => {
+  render(<PhoneInput {...props} blocked />);
+  type('2125550123');
+  send();
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  expect(mockSend).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Text me a code' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+});
+
+it('an answer that comes after another sign-in started leads nowhere, though the form still shows', async () => {
+  let answer = (_sent: SentPhoneCode) => {};
+  mockSend.mockReturnValue(
+    new Promise<SentPhoneCode>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  render(<PhoneInput {...props} />);
+  type('2125550123');
+  send();
+  usePhoneProof().drop();
+  await act(async () => answer(SENT));
+  expect(mockUi.setUiState).not.toHaveBeenCalled();
+  expect(mockUi.setComponentData).not.toHaveBeenCalled();
 });
 
 it('sends on Enter, and once while a code is on its way', async () => {
   mockSend.mockReturnValue(new Promise(() => {}));
-  render(<PhoneInput onUseEmail={onUseEmail} />);
+  render(<PhoneInput {...props} />);
   type('2125550123');
   fireEvent.keyDown(field(), { key: 'Enter' });
   fireEvent.keyDown(field(), { key: 'Enter' });
@@ -79,12 +140,12 @@ it('sends on Enter, and once while a code is on its way', async () => {
 
 it('keeps the number typed before, to correct it', () => {
   mockUi.componentData = { phoneCode: { ...SENT, typed: '212 555 0132' } };
-  render(<PhoneInput onUseEmail={onUseEmail} />);
+  render(<PhoneInput {...props} />);
   expect(field()).toHaveValue('212 555 0132');
 });
 
 it('goes back to the email', () => {
-  render(<PhoneInput onUseEmail={onUseEmail} />);
+  render(<PhoneInput {...props} />);
   fireEvent.click(screen.getByRole('button', { name: 'Use email' }));
   expect(onUseEmail).toHaveBeenCalledTimes(1);
 });
@@ -96,7 +157,7 @@ it('leaves the person where they went when the answer comes late', async () => {
       answer = resolve;
     }),
   );
-  const { unmount } = render(<PhoneInput onUseEmail={onUseEmail} />);
+  const { unmount } = render(<PhoneInput {...props} />);
   type('2125550123');
   send();
   // Cancelled, say, or signed in with a passkey.
@@ -109,7 +170,7 @@ it('leaves the person where they went when the answer comes late', async () => {
 describe('each state', () => {
   const failWith = async (kind: PhoneCodeFailure, retryAfterSeconds?: number) => {
     mockSend.mockRejectedValue(new PhoneCodeError(kind, undefined, retryAfterSeconds));
-    render(<PhoneInput onUseEmail={onUseEmail} />);
+    render(<PhoneInput {...props} />);
     type('415 555');
     send();
     return screen.findByRole('alert');

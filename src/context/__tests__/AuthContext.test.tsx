@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { captureException } from '@sentry/react';
 
 import { AuthProvider, useAuthContext } from '../AuthContext';
@@ -68,6 +68,8 @@ const expectFixedReport = () => {
   expect(reported.message).not.toContain('deadbeef-secret');
 };
 
+/** The number held, as any screen sees it. */
+const phoneProof = () => renderHook(() => usePhoneProof()).result.current;
 let auth: ReturnType<typeof useAuthContext>;
 const Probe = () => {
   auth = useAuthContext();
@@ -151,6 +153,7 @@ const stepsWith = (
 
 let setUiState: Mock;
 let setError: Mock;
+let setComponentData: Mock;
 let signer: ReturnType<typeof deferred<SignInSteps>>;
 
 /** What a code sign-in's v2 session gives, for the account it was asked for. */
@@ -172,6 +175,7 @@ beforeEach(() => {
   localStorage.clear();
   setUiState = vi.fn();
   setError = vi.fn();
+  setComponentData = vi.fn();
   signer = deferred<SignInSteps>();
   (useDevCredentials as Mock).mockReturnValue({
     clientId: '0xc',
@@ -181,6 +185,7 @@ beforeEach(() => {
   (useUIManager as Mock).mockReturnValue({
     setUiState,
     setError,
+    setComponentData,
     entryState: 'EMAIL_INPUT',
   });
   (signInStepsWithSigner as Mock).mockReturnValue(signer.promise);
@@ -670,6 +675,7 @@ describe('AuthContext per-account wallet sessions', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     localStorage.setItem('turnkey_session_sub-b', apiKeySession());
@@ -742,6 +748,7 @@ describe('AuthContext sign-up', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     renderProvider();
@@ -820,6 +827,7 @@ describe('AuthContext passkey offer', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
@@ -1044,6 +1052,7 @@ describe('AuthContext passkey sign-in', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
   });
@@ -1134,6 +1143,9 @@ describe('AuthContext phone sign-in', () => {
     code: '481234',
     encryptionTarget: 'target',
   };
+  /** A code texted now, as the number's form starts one. */
+  const texted = () => ({ ...TEXTED, flow: phoneProof().start() });
+  const hold = () => phoneProof().hold(phoneProof().start(), PROOF);
   const PROOF = { phone: '+12125550199', codeId: 'phone-code-0' } as PhoneCodeProof;
   const opened = (hasPasskey: boolean) => ({
     account: {
@@ -1152,7 +1164,8 @@ describe('AuthContext phone sign-in', () => {
   const signInByText = async () => {
     renderProvider();
     signer.resolve(stepsWith());
-    await act(() => auth.completePhoneLogin(TEXTED));
+    const code = texted();
+    await act(() => auth.completePhoneLogin(code));
   };
 
   beforeEach(() => {
@@ -1161,7 +1174,7 @@ describe('AuthContext phone sign-in', () => {
     // The account would be offered a phone after an emailed code.
     mockDecidePhone.mockResolvedValue(true);
   });
-  afterEach(() => usePhoneProof().drop());
+  afterEach(() => phoneProof().drop());
 
   it('offers a passkey to an account with none', async () => {
     vi.mocked(phoneCodeSession).mockResolvedValue(opened(false));
@@ -1178,11 +1191,86 @@ describe('AuthContext phone sign-in', () => {
     expect(sendSignInNotice).not.toHaveBeenCalled();
   });
 
-  it('forgets a number proven before this one, which another account may have', async () => {
-    usePhoneProof().hold(PROOF);
-    vi.mocked(phoneCodeSession).mockResolvedValue(opened(true));
-    await signInByText();
-    expect(usePhoneProof().held()).toBeNull();
+  /** Verify pressed, and accounts yet to answer. */
+  const verifying = async () => {
+    const answer = deferred<Awaited<ReturnType<typeof phoneCodeSession>>>();
+    vi.mocked(phoneCodeSession).mockReturnValue(answer.promise);
+    renderProvider();
+    signer.resolve(stepsWith());
+    const code = texted();
+    let done!: Promise<void>;
+    await act(async () => {
+      done = auth.completePhoneLogin(code);
+    });
+    expect(phoneCodeSession).toHaveBeenCalledWith(TEXTED, expect.anything());
+    return async (result: Awaited<ReturnType<typeof phoneCodeSession>>) => {
+      answer.resolve(result);
+      await act(() => done);
+    };
+  };
+
+  it('holds the number of an answer in time', async () => {
+    const answer = await verifying();
+    await answer({ proof: PROOF });
+    expect(phoneProof().held()).toBe(PROOF);
+    expect(setUiState).toHaveBeenLastCalledWith(UiStates.PHONE_EMAIL, expect.anything());
+  });
+
+  it.each([
+    ['a number on no account', () => ({ proof: PROOF })],
+    ['a number on an account', () => opened(true)],
+  ])(
+    'an answer for %s that comes after another sign-in started changes nothing',
+    async (_, result) => {
+      const answer = await verifying();
+      // The same number asked again: accounts answers with the same code ID.
+      phoneProof().drop();
+      phoneProof().start();
+      await answer(result());
+      expect(phoneProof().held()).toBeNull();
+      expect(setUiState).not.toHaveBeenCalled();
+      expect(auth.jwt).toBe('');
+      expect(auth.user.subOrganizationId).toBe('');
+    },
+  );
+
+  it('a passkey’s sign-in drops the number held as it starts, before the prompt is answered', async () => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    hold();
+    act(() => {
+      void auth.signInWithPasskeySession(new Promise(() => {}));
+    });
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it.each([
+    ['one that can’t sign in silently', 'sub-unknown'],
+    ['one with no account ID', null],
+  ])('picking a remembered account drops the number held: %s', async (_, sub) => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    hold();
+    await act(() =>
+      auth.resumeAccount({
+        email: 'a@x.co',
+        subOrganizationId: sub,
+        lastUsedAt: 1,
+      } as never),
+    );
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it('resetUser forgets the number typed too, and nothing else kept there', () => {
+    renderProvider();
+    hold();
+    act(() => auth.resetUser());
+    expect(phoneProof().held()).toBeNull();
+    const [forget] = setComponentData.mock.lastCall!;
+    expect(forget({ phoneCode: { typed: '212 555 0123' }, vehicle: 1 })).toEqual({
+      vehicle: 1,
+    });
+    expect(forget(null)).toBeNull();
   });
 });
 
@@ -1300,6 +1388,7 @@ describe('a v2 share request from an app DID', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     renderProvider();

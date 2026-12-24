@@ -19,6 +19,7 @@ import { ActionBar, Button, buttonClassName, DoneHeader, Notice, Screen } from '
 import { cn } from '../ui/cn';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
 import { PhoneErrorBox, SEND_ERRORS, type PhoneErrorCopy } from './PhoneErrorBox';
+import type { PhoneCodeData } from './PhoneInput';
 
 /** accounts texts a number at most once a minute. */
 const RESEND_GAP_MS = 60_000;
@@ -65,8 +66,9 @@ const failureOf = (error: unknown): Failure => {
 export const PhoneCode: React.FC = () => {
   const t = useT();
   const { completePhoneLogin, openEmailForm, resetUser } = useAuthContext();
-  const { componentData, setBusy, setUiState } = useUIManager();
-  const [sent, setSent] = useState<SentPhoneCode | undefined>(componentData?.phoneCode);
+  const { componentData, setBusy, setComponentData, setUiState } = useUIManager();
+  const [first] = useState<PhoneCodeData | undefined>(componentData?.phoneCode);
+  const [sent, setSent] = useState<SentPhoneCode | undefined>(first);
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [wrongTries, setWrongTries] = useState(0);
   const [verifying, setVerifying] = useState(false);
@@ -83,11 +85,12 @@ export const PhoneCode: React.FC = () => {
     if (!sent) setUiState(UiStates.PHONE_INPUT);
   }, [sent, setUiState]);
 
-  if (!sent) return null;
+  if (!first || !sent) return null;
 
   const used = wrongTries >= TRIES;
   const code = digits.join('');
-  const ready = code.length === CODE_LENGTH && !used && !verifying;
+  // Not while a new code is on its way: the old one failing would cost the new one a try.
+  const ready = code.length === CODE_LENGTH && !used && !verifying && !sending;
   const wait = Math.max(0, Math.ceil((sent.sentAt + RESEND_GAP_MS - now) / 1000));
   const shownFailure: Failure | null = used ? { kind: 'used' } : failure;
 
@@ -99,7 +102,9 @@ export const PhoneCode: React.FC = () => {
     setResent(false);
     try {
       const { phone, codeId, encryptionTarget } = sent;
-      await completePhoneLogin({ phone, codeId, code, encryptionTarget });
+      // A new code is still the same person's try: the flow of the first.
+      const { flow } = first;
+      await completePhoneLogin({ phone, codeId, code, encryptionTarget, flow });
     } catch (error) {
       const next = failureOf(error);
       if (next.kind === 'code') setWrongTries((tries) => tries + 1);
@@ -130,6 +135,8 @@ export const PhoneCode: React.FC = () => {
 
   const anotherNumber = () => {
     resetUser();
+    // The one reset that keeps the number typed: it's to be corrected.
+    setComponentData(componentData);
     setUiState(UiStates.PHONE_INPUT);
   };
   const emailInstead = () => {

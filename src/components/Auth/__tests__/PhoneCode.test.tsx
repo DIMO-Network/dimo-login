@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 const mockUi = {
   componentData: null as unknown,
   setBusy: vi.fn(),
+  setComponentData: vi.fn(),
   setUiState: vi.fn(),
 };
 vi.mock('../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
@@ -45,7 +46,7 @@ const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: START });
   localStorage.clear();
-  mockUi.componentData = { phoneCode: { ...SENT, typed: '212 555 0123' } };
+  mockUi.componentData = { phoneCode: { ...SENT, typed: '212 555 0123', flow: 7 } };
 });
 afterEach(() => vi.useRealTimers());
 
@@ -97,6 +98,7 @@ it('signs in with the code, hiding Back meanwhile', async () => {
         codeId: 'code-1',
         code: '481234',
         encryptionTarget: 'target-1',
+        flow: 7,
       },
     ],
   ]);
@@ -243,15 +245,50 @@ describe('a new code', () => {
     enter();
     await verify();
     expect(mockAuth.completePhoneLogin).toHaveBeenCalledWith(
-      expect.objectContaining({ codeId: 'code-2', encryptionTarget: 'target-2' }),
+      expect.objectContaining({
+        codeId: 'code-2',
+        encryptionTarget: 'target-2',
+        flow: 7,
+      }),
     );
+  });
+
+  it('while it is on its way the old one can’t be tried, so it takes none of the new one’s tries', async () => {
+    let answer = (_sent: typeof SENT) => {};
+    mockSend.mockReturnValue(
+      new Promise<typeof SENT>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<PhoneCode />);
+    enter('111111');
+    await pass(60_000);
+    await act(async () => {
+      fireEvent.click(button('Send a new code'));
+    });
+    expect(button('Verify')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button('Verify'));
+    fireEvent.keyDown(boxes()[5], { key: 'Enter' });
+    expect(mockAuth.completePhoneLogin).not.toHaveBeenCalled();
+
+    await act(async () => answer({ ...SENT, codeId: 'code-2', sentAt: START + 60_000 }));
+    // All three tries are the new code's.
+    await verifyFails(wrong());
+    await verifyFails(wrong());
+    expect(screen.getByRole('alert')).toHaveTextContent('That code didn’t work.');
+    expect(button('Verify')).not.toHaveAttribute('aria-disabled');
   });
 });
 
-it('Use another number goes back to the number, forgetting who was signing in', () => {
+it('Use another number goes back to the number, to correct it, forgetting who was signing in', () => {
   render(<PhoneCode />);
   fireEvent.click(button('Use another number'));
   expect(mockAuth.resetUser).toHaveBeenCalled();
+  // resetUser forgets the number; this keeps it.
+  expect(mockUi.setComponentData).toHaveBeenCalledWith(mockUi.componentData);
+  expect(mockUi.setComponentData.mock.invocationCallOrder[0]).toBeGreaterThan(
+    mockAuth.resetUser.mock.invocationCallOrder[0],
+  );
   expect(mockUi.setUiState).toHaveBeenCalledWith(UiStates.PHONE_INPUT);
 });
 

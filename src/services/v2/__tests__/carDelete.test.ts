@@ -259,6 +259,9 @@ describe('previewFailure', () => {
     ['deleted-soft', { kind: 'already', mode: 'soft' }],
     ['deleted-hard', { kind: 'already', mode: 'hard' }],
     ['sold', { kind: 'not_controlled' }],
+    // SDK 0.9 read both as sold.
+    ['moved', { kind: 'not_controlled' }],
+    ['incoming', { kind: 'not_controlled' }],
     ['unfinished', { kind: 'failed' }],
   ] as const)('reads a %s car', (state, failure) => {
     expect(previewFailure({ state, priorErasRetained: [], priorErasErased: [] })).toEqual(

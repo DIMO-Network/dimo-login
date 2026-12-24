@@ -72,9 +72,13 @@ interface AuthContextProps {
   /**
    * Signs in with a code texted to a number (PHONE_CODE): the account that has
    * it, or, when none does, on to the person's email with the number proven
-   * (usePhoneProof). Rejects as phoneCode does, or as a deploy.
+   * (usePhoneProof). `flow`: the one the code was sent in; an answer that
+   * comes once it's over changes nothing. Rejects as phoneCode does, or as a
+   * deploy.
    */
-  completePhoneLogin: (args: PhoneCodeArgs) => Promise<void>;
+  completePhoneLogin: (args: PhoneCodeArgs & { flow: number }) => Promise<void>;
+  /** Forgets the phone number typed or proven here: another sign-in goes on. */
+  forgetPhone: () => void;
   /**
    * Opens the wallet session. Without one it goes to the sign-in screen itself and
    * answers null; `beforeSignIn` runs right before that, while this screen is still up.
@@ -159,7 +163,7 @@ export const AuthProvider = ({
   const [user, setUser] = useState<UserObject>(defaultUser);
   const [jwt, setJwt] = useState<string>('');
   const { clientId, redirectUri, utm, prompt, loginHint } = useDevCredentials();
-  const { setUiState, setError, entryState } = useUIManager();
+  const { setUiState, setError, entryState, setComponentData } = useUIManager();
   const {
     draft: signUpDraft,
     clearDraft,
@@ -188,14 +192,24 @@ export const AuthProvider = ({
     passkeyRecovery.current = true;
   };
 
+  // Another sign-in, or another person: the number is never theirs. What was
+  // typed is in componentData, for Back to the number's form.
+  const forgetPhone = () => {
+    phoneProof.drop();
+    setComponentData((data: { phoneCode?: unknown } | null) => {
+      if (!data?.phoneCode) return data;
+      const { phoneCode, ...rest } = data;
+      return rest;
+    });
+  };
+
   const resetUser = () => {
     setUser(defaultUser);
     clearDraft();
     passkeyOffer.drop();
     passkeyRecovery.current = false;
     codeLogin.current = null;
-    // Another person may come next: this number is never theirs.
-    phoneProof.drop();
+    forgetPhone();
   };
 
   const [emailFormIntent, setEmailFormIntent] = useState(false);
@@ -356,6 +370,7 @@ export const AuthProvider = ({
     started: Promise<KeySession>,
     expected: ExpectedAccount = {},
   ): Promise<UserObject> => {
+    forgetPhone();
     const keySession = await started;
     const steps = await signInStepsWithSigner();
     const account = await steps.passkeyAccount(keySession.session, expected);
@@ -438,17 +453,20 @@ export const AuthProvider = ({
    * As completeOTPLogin, for a code texted to a number. A number on no account
    * keeps its proof, in memory only, and asks for the email.
    */
-  const completePhoneLogin = async (args: PhoneCodeArgs) => {
-    // A number proven before this one is no part of this sign-in.
-    phoneProof.drop();
+  const completePhoneLogin = async ({
+    flow,
+    ...args
+  }: PhoneCodeArgs & { flow: number }) => {
     const steps = await signInStepsWithSigner();
     let login =
       codeLogin.current?.codeId === args.codeId ? codeLogin.current.login : null;
     if (!login) {
       const { phoneCodeSession } = await import('../services/v2/phoneCode');
       const opened = await phoneCodeSession(args, steps);
+      // Another sign-in started meanwhile: only that one goes on.
+      if (!phoneProof.isCurrent(flow)) return;
       if ('proof' in opened) {
-        phoneProof.hold(opened.proof);
+        phoneProof.hold(flow, opened.proof);
         // Back from the email leads to the number: this code is done with.
         setUiState(UiStates.PHONE_EMAIL, { setBack: true, removeCurrent: true });
         return;
@@ -545,6 +563,8 @@ export const AuthProvider = ({
   };
 
   const resumeAccount = async (account: RememberedAccount) => {
+    // Picked, whether or not it can sign in silently.
+    forgetPhone();
     // The app wants a fresh sign-in: the person passes the passkey or code step.
     if (accountRequest.prompt === 'login') return false;
     const { subOrganizationId } = account;
@@ -599,6 +619,7 @@ export const AuthProvider = ({
         setJwt,
         completeOTPLogin,
         completePhoneLogin,
+        forgetPhone,
         validateSession,
         resetUser,
         resumeAccount,

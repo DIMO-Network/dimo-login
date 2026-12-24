@@ -21,6 +21,7 @@ import { useUIManager } from '../../context/UIManagerContext';
 import { usePasskeyAutofill } from '../../hooks/usePasskeyAutofill';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
 import { usePhoneLink } from '../../hooks/usePhoneLink';
+import { usePhoneProof } from '../../hooks/usePhoneProof';
 import { UiStates } from '../../enums';
 import { PhoneInput } from '../../screens';
 import { passkeySignInOffered } from '../../utils/passkeySignIn';
@@ -78,7 +79,9 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     emailFormIntent,
     clearEmailFormIntent,
     openEmailForm,
+    forgetPhone,
   } = useAuthContext();
+  const phoneProof = usePhoneProof();
   const [accounts, setAccounts] = useState<RememberedAccount[]>(() =>
     getRememberedAccounts(clientId),
   );
@@ -96,6 +99,8 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   );
   // The person swapped the field here, so they go on typing in the new one.
   const [swapped, setSwapped] = useState(false);
+  // A code is being texted: the passkey waits, as the text does for a passkey.
+  const [texting, setTexting] = useState(false);
   const armed = useRef(false);
   const passkeyFirst = passkeySignInOffered();
   // "Sign in with a passkey" running: one at a time, a double click included.
@@ -113,6 +118,12 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   useEffect(() => {
     if (emailFormIntent) clearEmailFormIntent();
   }, [emailFormIntent, clearEmailFormIntent]);
+
+  // Back at the start, by whatever way: a number proven before is over. What
+  // was typed stays, to be corrected.
+  useEffect(() => {
+    if (uiState !== UiStates.PHONE_EMAIL) phoneProof.drop();
+  }, [uiState, phoneProof]);
 
   const handleSuccessfulEmailSubmission = async (email: string) => {
     // A browser takes one passkey request at a time, and the next screen may
@@ -172,7 +183,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   // The field's passkey request ends first (a browser takes one at a time),
   // without awaiting anything, so the prompt still opens inside the click.
   const handlePasskeySignIn = async () => {
-    if (passkeyPrompt.current) return;
+    if (passkeyPrompt.current || texting) return;
     passkeyPrompt.current = true;
     setError(null);
     autofill.abort();
@@ -184,13 +195,16 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     }
   };
 
-  const handleCancel = () =>
+  const handleCancel = () => {
+    forgetPhone();
     sendErrorToParent('User cancelled sign-in', redirectUri, utm, setUiState);
+  };
 
   const handleProviderAuth = (provider: AuthProvider) => {
     const url = constructOAuthUrl(provider);
     if (!url) return setError(message('signin.error.storage'));
     autofill.abort();
+    forgetPhone();
     window.location.href = url;
   };
 
@@ -244,6 +258,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   };
 
   const showAccounts = () => {
+    forgetPhone();
     setOtherAccount(false);
     if (byPhone) setUiState(UiStates.EMAIL_INPUT);
   };
@@ -324,7 +339,12 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
           <>
             {byPhone ? (
               <Suspense fallback={<Loader />}>
-                <PhoneInput onUseEmail={showEmail} focusField={swapped} />
+                <PhoneInput
+                  onUseEmail={showEmail}
+                  focusField={swapped}
+                  blocked={passkey.busy}
+                  onSending={setTexting}
+                />
               </Suspense>
             ) : (
               <>
@@ -374,6 +394,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
                   onClick={handlePasskeySignIn}
                   icon={<KeyIcon className="size-5" aria-hidden="true" />}
                   text={t('signin.passkey')}
+                  disabled={texting}
                 />
               )}
             </div>

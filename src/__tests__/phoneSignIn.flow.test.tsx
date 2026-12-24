@@ -7,7 +7,14 @@
  * it's for), the wallet signer and DIMO's challenge server.
  */
 import React from 'react';
-import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  configure,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 const mocks = vi.hoisted(() => {
   const TOKEN_EXP = Math.floor(Date.now() / 1000) + 7200;
@@ -24,6 +31,8 @@ const mocks = vi.hoisted(() => {
     sentry: [] as unknown[][],
     /** What the app is told. */
     messages: [] as unknown[][],
+    /** Passkey prompts opened; each waits for approve(). */
+    prompts: [] as { approve: () => void }[],
   };
 });
 
@@ -94,6 +103,24 @@ vi.mock('../services/passkeyEnrollment', () => ({
   enrollPasskey: vi.fn(),
 }));
 
+// The passkey's prompt, which waits for the person; what follows it is real.
+vi.mock('../services/signInSteps', async (importOriginal) => {
+  const { generateP256KeyPair } = await import('@turnkey/crypto');
+  return {
+    ...(await importOriginal<typeof import('../services/signInSteps')>()),
+    conditionalMediationAvailable: async () => false,
+    startPasskeySession: () => {
+      const key = generateP256KeyPair();
+      let approve!: () => void;
+      const picked = new Promise<void>((resolve) => {
+        approve = resolve;
+      });
+      mocks.prompts.push({ approve });
+      return { picked, session: picked.then(() => ({ key, session: 'passkey-jwt' })) };
+    },
+  };
+});
+
 import App from '../App';
 import { AuthProvider } from '../context/AuthContext';
 import { UIManagerProvider } from '../context/UIManagerContext';
@@ -113,6 +140,8 @@ vi.setConfig({ testTimeout: 30_000 });
 beforeAll(() => configure({ asyncUtilTimeout: 10_000 }));
 afterAll(() => configure({ asyncUtilTimeout: 1_000 }));
 
+/** The number held, as any screen sees it. */
+const phoneProof = () => renderHook(() => usePhoneProof()).result.current;
 const API = 'https://accounts.dev.dimo.org/api/v2';
 const CODE = '481234';
 const JUN = { email: 'jun@x.co', sub: 'sub-jun', phone: '+12125550123' };
@@ -124,6 +153,8 @@ let loginFailures: number[];
 let deployFailures: number[];
 let deployed: boolean;
 let hasPasskey: boolean;
+/** While set, texts are slow: POST /phone-codes waits for it. */
+let texting: Promise<void> | undefined;
 
 const passkeys = () => ({ hasPasskey, credentialIds: hasPasskey ? ['cred-1'] : [] });
 const me = () =>
@@ -141,6 +172,8 @@ const refuse = (status: number, code: string) =>
 const answers: Record<string, (body: Body) => Response> = {
   'GET /phone-codes': () => json(200, { signIn: 'on', offers: false, country: 'US' }),
   'POST /phone-codes': () => json(202, { codeId: 'code-1', encryptionTarget: 'target' }),
+  // A passkey's sign-in tells accounts itself; a texted code's never does.
+  'POST /me/sign-ins': () => json(202, {}),
   'POST /phone-codes/verify': ({ encryptedOtpBundle }) =>
     json(200, { verificationToken: tokenFor(sealedFor(encryptedOtpBundle)) }),
   'POST /login/phone': ({ phone, sessionPublicKey }) => {
@@ -171,15 +204,19 @@ const consoleCalls: unknown[][] = [];
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  usePhoneProof().drop();
+  phoneProof().drop();
   mocks.sentry = [];
   mocks.messages = [];
+  mocks.prompts = [];
   consoleCalls.length = 0;
   requests = [];
   loginFailures = [];
   deployFailures = [];
   deployed = true;
   hasPasskey = true;
+  texting = undefined;
+  // Passkey sign-in is set up.
+  vi.stubEnv('REACT_APP_TURNKEY_PARENT_ORG_ID', 'parent-org');
   setEmailRequest('none');
   vi.stubGlobal(
     'fetch',
@@ -187,6 +224,7 @@ beforeEach(() => {
       const line = `${init.method ?? 'GET'} ${String(input).replace(API, '')}`;
       const body = JSON.parse(String(init.body ?? '{}'));
       requests.push({ line, body });
+      if (line === 'POST /phone-codes') await texting;
       return answers[line]?.(body) ?? json(599, { error: `unexpected ${line}` });
     }),
   );
@@ -205,6 +243,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -212,7 +251,7 @@ const lines = () =>
   requests.map(({ line }) => line).filter((l) => l !== 'GET /phone-codes');
 const button = (name: string) => screen.findByRole('button', { name });
 
-const enterNumber = async (number: string) => {
+const typeNumber = async (number: string) => {
   render(
     <UIManagerProvider>
       <AuthProvider>
@@ -224,6 +263,9 @@ const enterNumber = async (number: string) => {
   fireEvent.change(await screen.findByLabelText('Phone number'), {
     target: { value: number },
   });
+};
+const enterNumber = async (number: string) => {
+  await typeNumber(number);
   fireEvent.click(await button('Text me a code'));
   await screen.findByRole('heading', { name: 'Enter the code we texted you' });
 };
@@ -308,14 +350,14 @@ it('a number on no account keeps the proof and asks for the email', async () => 
   await enterNumber('212 555 0199');
   await enterCode();
   expect(await screen.findByLabelText('Email')).toBeInTheDocument();
-  expect(usePhoneProof().held()).toMatchObject({
+  expect(phoneProof().held()).toMatchObject({
     phone: '+12125550199',
     codeId: 'code-1',
     sessionKey: { privateKey: expect.any(String) },
   });
   expect(mocks.messages).toEqual([]);
   // In memory only.
-  const { verificationToken, sessionKey } = usePhoneProof().held()!;
+  const { verificationToken, sessionKey } = phoneProof().held()!;
   expect(keptOrTold()).not.toContain(verificationToken);
   expect(keptOrTold()).not.toContain(sessionKey.privateKey);
   expectNoNumberOrCode();
@@ -325,14 +367,149 @@ it('a number on no account keeps the proof and asks for the email', async () => 
   expect(await screen.findByLabelText('Phone number')).toHaveValue('212 555 0199');
 });
 
-it('another account’s sign-in starts without the number held for this one', async () => {
-  await enterNumber('212 555 0199');
-  await enterCode();
-  await screen.findByLabelText('Email');
-  fireEvent.click(await button('Back'));
-  fireEvent.click(await button('Use email'));
-  await screen.findByLabelText('Email');
-  expect(usePhoneProof().held()).toBeNull();
+describe('a passkey and a text never sign in at once', () => {
+  const codeScreen = () =>
+    screen.queryByRole('heading', { name: 'Enter the code we texted you' });
+
+  it('while a text is on its way, the passkey waits', async () => {
+    let sent = () => {};
+    texting = new Promise((resolve) => {
+      sent = resolve;
+    });
+    await typeNumber('212 555 0199');
+    fireEvent.click(await button('Text me a code'));
+    const passkey = await button('Sign in with a passkey');
+    expect(passkey).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(passkey);
+    expect(mocks.prompts).toEqual([]);
+    sent();
+    await waitFor(() => expect(codeScreen()).toBeInTheDocument());
+  });
+
+  it('while the passkey’s prompt is open, no text is sent, and the passkey signs in alone', async () => {
+    await typeNumber('212 555 0199');
+    fireEvent.click(await button('Sign in with a passkey'));
+    await waitFor(() => expect(mocks.prompts).toHaveLength(1));
+
+    const send = await button('Text me a code');
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(send);
+    fireEvent.keyDown(screen.getByLabelText('Phone number'), { key: 'Enter' });
+    expect(lines()).toEqual([]);
+    expect(requests.filter(({ line }) => line === 'POST /phone-codes')).toEqual([]);
+
+    mocks.prompts[0].approve();
+    await signedIn();
+    expect(codeScreen()).toBeNull();
+    expect(phoneProof().held()).toBeNull();
+  });
+});
+
+describe('a number proven and then left is never held for the next sign-in', () => {
+  const REMEMBERED = 'kim@x.co';
+  /** PHONE_EMAIL, a number on no account held; with accounts remembered, past the chooser. */
+  const proven = async ({ remembered = false } = {}) => {
+    if (remembered) {
+      localStorage.setItem(
+        'dimo_accounts',
+        JSON.stringify([
+          { email: REMEMBERED, subOrganizationId: 'sub-kim', lastUsedAt: 1 },
+        ]),
+      );
+    }
+    const typed = typeNumber('212 555 0199');
+    if (remembered) fireEvent.click(await button('Use another account'));
+    await typed;
+    fireEvent.click(await button('Text me a code'));
+    await screen.findByRole('heading', { name: 'Enter the code we texted you' });
+    await enterCode();
+    if (remembered) await button('Use another account');
+    else await screen.findByLabelText('Email');
+    expect(phoneProof().held()).toMatchObject({ phone: '+12125550199' });
+  };
+  const forgotten = () => waitFor(() => expect(phoneProof().held()).toBeNull());
+
+  it('a passkey', async () => {
+    await proven();
+    fireEvent.click(await button('Sign in with a passkey'));
+    await waitFor(() => expect(mocks.prompts).toHaveLength(1));
+    mocks.prompts[0].approve();
+    await signedIn();
+    await forgotten();
+  });
+
+  it.each(['Continue with Google', 'Continue with Apple'])('%s', async (name) => {
+    await proven();
+    fireEvent.click(await button(name));
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it('Cancel', async () => {
+    await proven();
+    fireEvent.click(await button('Cancel'));
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it('Back to the start, which keeps the number typed, to correct it', async () => {
+    await proven();
+    fireEvent.click(await button('Back'));
+    expect(await screen.findByLabelText('Phone number')).toHaveValue('212 555 0199');
+    await forgotten();
+  });
+
+  it('a remembered account', async () => {
+    await proven({ remembered: true });
+    // The chooser takes no click in its first half second.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    fireEvent.click(await button(`Continue as ${REMEMBERED}`));
+    await forgotten();
+  });
+
+  it('“Back to accounts”', async () => {
+    await proven({ remembered: true });
+    fireEvent.click(await button('Use another account'));
+    fireEvent.click(await button('Back to accounts'));
+    await screen.findByRole('heading', { name: 'Choose an account' });
+    await forgotten();
+  });
+});
+
+describe('the number typed', () => {
+  const again = async () => {
+    fireEvent.click(await button('Use phone number'));
+    return screen.findByLabelText('Phone number');
+  };
+
+  it('is kept for “Use another number”', async () => {
+    await enterNumber('212 555 0199');
+    fireEvent.click(await button('Use another number'));
+    expect(await screen.findByLabelText('Phone number')).toHaveValue('212 555 0199');
+  });
+
+  it('is gone for whoever comes after “Use email instead”', async () => {
+    await enterNumber('212 555 0199');
+    fireEvent.click(await button('Use email instead'));
+    await screen.findByLabelText('Email');
+    expect(await again()).toHaveValue('');
+  });
+
+  it('is gone after “Back to accounts” and “Use another account”', async () => {
+    localStorage.setItem(
+      'dimo_accounts',
+      JSON.stringify([
+        { email: 'kim@x.co', subOrganizationId: 'sub-kim', lastUsedAt: 1 },
+      ]),
+    );
+    const typed = typeNumber('212 555 0199');
+    fireEvent.click(await button('Use another account'));
+    await typed;
+    fireEvent.click(await button('Text me a code'));
+    await screen.findByRole('heading', { name: 'Enter the code we texted you' });
+    fireEvent.click(await button('Back'));
+    fireEvent.click(await button('Back to accounts'));
+    fireEvent.click(await button('Use another account'));
+    expect(await again()).toHaveValue('');
+  });
 });
 
 it('after a 503 at sign-in, Verify sends the proven code again, not the code', async () => {
