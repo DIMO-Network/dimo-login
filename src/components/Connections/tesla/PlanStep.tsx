@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 
+import { useAppName } from '../../../hooks/useAppName';
 import type { TeslaConnect } from '../../../hooks/useTeslaConnect';
 import { useLanguage, useT } from '../../../i18n';
 import { formatPrice } from '../../../i18n/format';
@@ -9,6 +10,9 @@ import { NativeSelect, Notice } from '../../ui';
 import { useVehicleName } from '../../Vehicles/VehicleRow';
 import { TeslaScreen } from './TeslaScreen';
 
+// Where DIMO has no plans. Only for what this screen says: the backend decides.
+const NO_PLAN_COUNTRIES = ['CHL', 'JPN'];
+
 /** The car is connected; its data needs a plan. Stripe's page takes the payment. */
 export const PlanStep: React.FC<{
   tesla: TeslaConnect;
@@ -17,27 +21,35 @@ export const PlanStep: React.FC<{
 }> = ({ tesla, plan, cancelled }) => {
   const t = useT();
   const language = useLanguage();
+  const appName = useAppName();
   const vehicleName = useVehicleName();
-  // Some countries need no plan, so it's asked when DIMO doesn't know it.
   const [country, setCountry] = useState('');
   const countries = useMemo(
     () => (plan.countryKnown ? [] : getCountryOptions(language)),
     [plan.countryKnown, language],
   );
   const price = formatPrice(plan.price, plan.currency);
-  const trial = plan.trialDays > 0;
+  const count = plan.trialDays;
+  const exempt = NO_PLAN_COUNTRIES.includes(country);
+  const unanswered = !plan.countryKnown && !country;
+
+  const action = () => {
+    if (exempt) return t('common.continue');
+    return count > 0 ? t('tesla.plan.start_trial') : t('tesla.plan.pay');
+  };
 
   return (
     <TeslaScreen
       title={t('tesla.plan.title')}
       storageBlocked={tesla.storageBlocked}
       primary={{
-        label: trial ? t('tesla.plan.start_trial') : t('tesla.plan.pay'),
+        label: action(),
         onClick: () => tesla.pay(country || undefined),
         loading: tesla.leaving,
-        disabled: !plan.countryKnown && !country,
+        disabled: unanswered,
       }}
       secondary={{ label: t('tesla.plan.not_now'), onClick: tesla.leave }}
+      hint={unanswered ? t('tesla.plan.country_hint') : undefined}
     >
       {cancelled && (
         <Notice role="status" title={t('tesla.plan.cancelled')}>
@@ -45,12 +57,10 @@ export const PlanStep: React.FC<{
         </Notice>
       )}
       <p className="text-body-sm text-fg">
-        {t('tesla.plan.body', { vehicle: tesla.car ? vehicleName(tesla.car) : 'Tesla' })}
-      </p>
-      <p className="rounded-card bg-card px-4 py-4 text-card-title text-ink">
-        {trial
-          ? t('tesla.plan.trial', { days: plan.trialDays, price })
-          : t('tesla.plan.no_trial', { price })}
+        {t('tesla.plan.body', {
+          vehicle: tesla.car ? vehicleName(tesla.car) : 'Tesla',
+          appName,
+        })}
       </p>
       {!plan.countryKnown && (
         <NativeSelect
@@ -61,7 +71,23 @@ export const PlanStep: React.FC<{
           onChange={(event) => setCountry(event.target.value)}
         />
       )}
-      <p className="text-body-sm text-muted">{t('tesla.plan.stripe')}</p>
+      <div aria-live="polite" className="flex flex-col gap-4">
+        <p className="rounded-card bg-card px-4 py-4 text-card-title text-ink">
+          {exempt
+            ? t('tesla.plan.not_needed')
+            : count > 0
+              ? t('tesla.plan.trial', { count, price })
+              : t('tesla.plan.no_trial', { price })}
+        </p>
+        {!exempt && (
+          <p className="text-body-sm text-muted">
+            {count > 0
+              ? t('tesla.plan.stripe_trial', { count, price })
+              : t('tesla.plan.stripe_pay')}{' '}
+            {t('tesla.plan.cancel')}
+          </p>
+        )}
+      </div>
     </TeslaScreen>
   );
 };

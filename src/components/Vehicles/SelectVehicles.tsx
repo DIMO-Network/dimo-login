@@ -51,9 +51,9 @@ import {
   narrowRequest,
   needsPermissionUpdate,
 } from '../../utils/permissions';
-import { getConnectedCar } from '../../utils/teslaFlow';
+import { clearConnectedCar, getConnectedCar } from '../../utils/teslaFlow';
 import { getRedirectHost } from '../../utils/urlHelpers';
-import { keepLaterExpiration } from '../../utils/vehicles';
+import { appTakesTeslas, keepLaterExpiration } from '../../utils/vehicles';
 import { LegalNotice } from '../Shared/LegalNotice';
 import { ActionBar, Button, ErrorBox, Notice, Screen, ScreenHeader } from '../ui';
 import { AccessItem, emailItem, fileItems, permissionItem } from './access';
@@ -205,7 +205,7 @@ export const SelectVehicles: React.FC = () => {
   const isSelectable = (vehicle: Vehicle) => !vehicle.shared || needsUpdate(vehicle);
   const outdated = vehicles.filter(needsUpdate);
   // The Tesla just connected here is what the person came to share.
-  const connectedCar = getConnectedCar();
+  const connectedCar = getConnectedCar(user.smartContractAddress);
   const justConnected = vehicles.filter(
     (v) => !v.shared && v.tokenId === connectedCar?.tokenId,
   );
@@ -327,6 +327,7 @@ export const SelectVehicles: React.FC = () => {
       clearDeclined();
       // Approving the request approves its email item too.
       emailRequest.commit();
+      clearConnectedCar();
       finishShareVehicles(results, skipped);
     } catch (err) {
       captureException(err);
@@ -455,16 +456,20 @@ export const SelectVehicles: React.FC = () => {
 
       {connectedCar && (
         <Notice
-          tone="positive"
+          tone={connectedCar.data ? 'positive' : 'warning'}
           role="status"
           title={t('tesla.connected.title', { vehicle: name(connectedCar) })}
         >
-          {connectedCar.data ? t('tesla.connected.data') : t('tesla.connected.no_data')}
+          {connectedCar.data
+            ? t('tesla.connected.data')
+            : t('tesla.connected.no_data', { appName })}
         </Notice>
       )}
 
       {noVehicles ? (
-        <EmptyState>{addVehicle}</EmptyState>
+        <EmptyState canConnect={Boolean(addVehicle) && appTakesTeslas(credentials)}>
+          {addVehicle}
+        </EmptyState>
       ) : (
         <section className="flex flex-col gap-2.5" aria-labelledby={`${hintId}-vehicles`}>
           <div className="flex min-h-8 items-center justify-between gap-2">

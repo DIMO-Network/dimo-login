@@ -154,7 +154,7 @@ const fakeFetch = async (input: string, init: RequestInit = {}) => {
   calls.push({ route, body, auth });
   const handler = routes[route];
   if (!handler) throw new Error(`Nothing answers ${route}`);
-  const reply = handler({ body, query: url.searchParams, auth }) as Reply;
+  const reply = (await handler({ body, query: url.searchParams, auth })) as Reply;
   if (reply === 'offline') throw new TypeError('Failed to fetch');
   return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
 };
@@ -168,6 +168,8 @@ const settle = async (ms = 0) => {
 
 /** Comes back from Tesla or the checkout, as DevCredentialsContext reads it. */
 const comeBackWith = (query: string) => {
+  // Leaving always saves how far it got.
+  if (!readTeslaProgress(WHO)) saveTeslaProgress(WHO, {});
   const flowRef = saveFlowSnapshot({ clientId: CLIENT_ID });
   const state = encodeURIComponent(JSON.stringify({ provider: 'tesla', flowRef }));
   window.history.replaceState(null, '', `/v1?${query}&state=${state}`);
@@ -214,7 +216,10 @@ describe('before Tesla', () => {
     expect(heading()).toBe('Connect your Tesla');
     expect(screen.getByText('Vehicle location')).toBeInTheDocument();
     expect(
-      screen.getByText(/free for 14 days, then \$8\.99 a month/),
+      screen.getByText(/\$8\.99 a month per car, after 14 free days/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/You can leave out the recommended ones/),
     ).toBeInTheDocument();
 
     await press('Continue to Tesla');
@@ -322,13 +327,38 @@ describe('back from Tesla', () => {
   it.each([
     [refuse(424, 'vin_not_supported'), /can’t read any car/],
     [refuse(502), /Tesla isn’t answering/],
-    ['offline' as const, /internet connection/],
+    ['offline' as const, /DIMO didn’t answer/],
   ])('explains a list that doesn’t come (%j)', async (reply, text) => {
     routes['POST /v1/vehicles'] = () => reply;
     comeBackWith('code=c');
     await open();
     expect(heading()).toBe('Couldn’t connect your Tesla');
     expect(screen.getByRole('alert')).toHaveTextContent(text);
+  });
+
+  it('asks Tesla again, not with the used code, when the list didn’t come', async () => {
+    routes['POST /v1/vehicles'] = () => 'offline';
+    comeBackWith('code=c');
+    await open();
+    await press('Try again');
+    expect(heading()).toBe('Connect your Tesla');
+    expect(callsTo('POST /v1/vehicles')).toHaveLength(1);
+  });
+
+  it('offers another account when DIMO can’t read any car on this one', async () => {
+    routes['POST /v1/vehicles'] = () => refuse(424, 'vin_not_supported');
+    comeBackWith('code=c');
+    await open();
+    await press('Use another Tesla account');
+    expect(vi.mocked(goTo).mock.calls[0][0]).toContain('prompt=login');
+  });
+
+  it('is nothing to whoever signs in next', async () => {
+    comeBackWith('code=c');
+    mockAuth.user = { email: 'kai@example.com', smartContractAddress: '0xsomeone' };
+    await open();
+    expect(heading()).toBe('Connect your Tesla');
+    expect(callsTo('POST /v1/vehicles')).toEqual([]);
   });
 
   it('lists several cars with where each stands, and picks none itself', async () => {
@@ -355,10 +385,9 @@ describe('back from Tesla', () => {
     expect(option(/Model 3.*Already connected/)).toBeInTheDocument();
     expect(option(/Model S.*Disconnected/)).toBeInTheDocument();
     expect(option(/Model X.*another DIMO account/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Connect this car' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    const connect = screen.getByRole('button', { name: 'Connect this car' });
+    expect(connect).toHaveAttribute('aria-disabled', 'true');
+    expect(connect).toHaveAccessibleDescription('Choose a car to connect.');
   });
 
   it('picks the car looked up before leaving', async () => {
@@ -403,6 +432,8 @@ describe('creating the car', () => {
       ok({ statuses: [{ vin: VIN, status: 'Pending' }] });
     await chooseCar();
     expect(heading()).toBe('Connecting your car…');
+    // The heading changes in place, so the status is what tells.
+    expect(screen.getByRole('status')).toHaveTextContent('Connecting your car…');
     expect(screen.getByRole('status')).toHaveTextContent('Keep this window open');
     expect(mockUi.setBusy).toHaveBeenLastCalledWith(true);
   });
@@ -443,13 +474,24 @@ describe('creating the car', () => {
     routes['GET /v1/vehicle/mint/status'] = () =>
       ok({ statuses: [{ vin: VIN, status: 'Pending' }] });
     await chooseCar(6 * 60_000 + 1_000);
+    expect(heading()).toBe('Still connecting your Tesla');
     expect(screen.getByRole('alert')).toHaveTextContent('may still finish');
 
     routes['POST /v1/vehicle/verify'] = () =>
       ok({ statuses: [{ vin: VIN, status: 'Success', details: 'Ready to finalize' }] });
-    await press('Try again');
+    await press('Check again');
     expect(heading()).toBe('Start your DIMO plan');
     expect(mockSign).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the wallet before asking anything, while the click still counts', async () => {
+    comeBackWith('code=c');
+    await open();
+    const before = calls.length;
+    mockAuth.validateSession.mockReturnValue(new Promise(() => {}));
+    await press('Connect this car');
+    expect(mockAuth.validateSession).toHaveBeenCalled();
+    expect(calls).toHaveLength(before);
   });
 
   it('reports the car connected when the answer to finalize is lost', async () => {
@@ -457,12 +499,15 @@ describe('creating the car', () => {
       'offline',
       refuse(403, 'tesla_login_required'),
     );
-    let asked = 0;
-    routes['POST /v1/disconnected'] = () =>
-      asked++
-        ? ok({ active: [{ vin: VIN, vehicleTokenId: 42 }], disconnected: [], new: [] })
-        : ok({ active: [], disconnected: [], new: [VIN] });
-    await chooseCar();
+    // Asked for the list, before connecting, and after the refusal.
+    const isNew = ok({ active: [], disconnected: [], new: [VIN] });
+    routes['POST /v1/disconnected'] = inTurn(
+      isNew,
+      isNew,
+      isNew,
+      ok({ active: [{ vin: VIN, vehicleTokenId: 42 }], disconnected: [], new: [] }),
+    );
+    await chooseCar(12_000);
     expect(heading()).toBe('Start your DIMO plan');
   });
 
@@ -542,9 +587,44 @@ describe('what the car needs', () => {
     await press('Connect this car');
     await press('Do this later', 6_000);
     expect(toList()).toBe(true);
-    expect(getConnectedCar()).toMatchObject({ tokenId: 42, data: false });
+    expect(getConnectedCar(OWNER)).toMatchObject({ tokenId: 42, data: false });
     expect(callsTo('GET /login-with-dimo/tesla/42/plan')).toEqual([]);
     expect(callsTo('POST /v1/telemetry/42/start')).toEqual([]);
+  });
+
+  it('says it isn’t there yet only of what was just asked for', async () => {
+    routes['GET /v1/virtual-key'] = inTurn(
+      needing('open_tesla_deeplink')(),
+      needing('prompt_toggle')(),
+    );
+    comeBackWith('code=c');
+    await open();
+    await press('Connect this car');
+    await press('Check again');
+    expect(heading()).toBe('Let your car send data');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('asks again for Tesla’s key page when it didn’t come the first time', async () => {
+    routes['GET /v1/settings'] = inTurn(
+      'offline',
+      defaults()['GET /v1/settings']({} as never) as Reply,
+    );
+    routes['GET /v1/virtual-key'] = needing('open_tesla_deeplink');
+    comeBackWith('code=c');
+    await open();
+    await press('Connect this car');
+    expect(screen.getByRole('link', { name: /Open the Tesla app/ })).toBeInTheDocument();
+  });
+
+  it('says what putting it off means for the app', async () => {
+    routes['GET /v1/virtual-key'] = needing('open_tesla_deeplink');
+    comeBackWith('code=c');
+    await open();
+    await press('Connect this car');
+    expect(
+      screen.getByText(/still connected to DIMO now.*so Acme gets none/),
+    ).toBeInTheDocument();
   });
 
   it('connects the car anyway when Tesla can’t say what it needs', async () => {
@@ -577,7 +657,14 @@ describe('a car that’s already connected', () => {
     await press('Continue');
     expect(mockSign).not.toHaveBeenCalled();
     expect(toList()).toBe(true);
-    expect(getConnectedCar()).toMatchObject({ tokenId: 42, data: true });
+    expect(getConnectedCar(OWNER)).toMatchObject({ tokenId: 42, data: true });
+  });
+
+  it('asks for the permissions its Tesla sign-in lacks', async () => {
+    routes['GET /v1/42/status'] = () => ok({ action: 'missing_scopes' });
+    saveTeslaProgress(WHO, connected);
+    await open();
+    expect(screen.getByRole('alert')).toHaveTextContent('Allow both on Tesla’s page');
   });
 
   it('gives it the new Tesla sign-in when its own ended', async () => {
@@ -620,7 +707,14 @@ describe('the plan', () => {
 
   it('shows the trial and leaves for Stripe, with the login’s own token', async () => {
     await openPlan();
-    expect(screen.getByText('Free for 14 days, then $8.99 a month')).toBeInTheDocument();
+    expect(
+      screen.getByText('Free for 14 days, then $8.99 a month for this car'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /asks for a card.*After 14 days it charges \$8\.99 a month.*until you cancel\. Cancel anytime at account\.dimo\.org/,
+      ),
+    ).toBeInTheDocument();
     await press('Start free trial');
     const [checkout] = callsTo('POST /login-with-dimo/tesla/42/checkout');
     expect(checkout.auth).toBe('Bearer login-token');
@@ -635,7 +729,8 @@ describe('the plan', () => {
 
   it('shows only the price once the trial was used', async () => {
     await openPlan({ ...PLAN, trialDays: 0 });
-    expect(screen.getByText('$8.99 a month')).toBeInTheDocument();
+    expect(screen.getByText('$8.99 a month for this car')).toBeInTheDocument();
+    expect(screen.getByText(/You pay on Stripe’s secure page today/)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Continue to payment' }),
     ).toBeInTheDocument();
@@ -645,18 +740,25 @@ describe('the plan', () => {
     routes['POST /login-with-dimo/tesla/42/checkout'] = () =>
       ok({ live: true, checkoutUrl: null });
     await openPlan({ ...PLAN, countryKnown: false });
-    const start = () => screen.getByRole('button', { name: 'Start free trial' });
-    expect(start()).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.change(screen.getByLabelText('Where do you live?'), {
-      target: { value: 'JPN' },
-    });
-    await press('Start free trial');
+    const start = screen.getByRole('button', { name: 'Start free trial' });
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+    expect(start).toHaveAccessibleDescription(/Choose your country to continue/);
+    const live = (country: string) =>
+      fireEvent.change(screen.getByLabelText('Where do you live?'), {
+        target: { value: country },
+      });
+    live('DEU');
+    expect(start).not.toHaveAttribute('aria-disabled', 'true');
+    live('JPN');
+    expect(screen.getByText('You don’t need a plan where you live.')).toBeInTheDocument();
+    expect(screen.queryByText(/Stripe|\$8\.99/)).not.toBeInTheDocument();
+    await press('Continue');
     expect(callsTo('POST /login-with-dimo/tesla/42/checkout')[0].body.countryCode).toBe(
       'JPN',
     );
     expect(goTo).not.toHaveBeenCalled();
     expect(callsTo('POST /v1/telemetry/42/start')).toHaveLength(1);
-    expect(getConnectedCar()).toMatchObject({ data: true });
+    expect(getConnectedCar(OWNER)).toMatchObject({ data: true });
   });
 
   it('skips the plan where none is needed', async () => {
@@ -669,7 +771,7 @@ describe('the plan', () => {
     await openPlan();
     await press('Not now');
     expect(toList()).toBe(true);
-    expect(getConnectedCar()).toMatchObject({ tokenId: 42, data: false });
+    expect(getConnectedCar(OWNER)).toMatchObject({ tokenId: 42, data: false });
     expect(callsTo('POST /v1/telemetry/42/start')).toEqual([]);
   });
 
@@ -678,6 +780,8 @@ describe('the plan', () => {
     saveTeslaProgress(WHO, connected);
     await open();
     expect(heading()).toBe('Couldn’t start your car’s data');
+    expect(screen.getByText(/Model Y is still connected/)).toBeInTheDocument();
+    expect(screen.queryByText(/already set up its plan/)).not.toBeInTheDocument();
     expect(mockAuth.switchAccount).not.toHaveBeenCalled();
     await press('Continue without its data');
     expect(toList()).toBe(true);
@@ -696,8 +800,29 @@ describe('back from Stripe', () => {
     expect(heading()).toBe('Confirming your plan…');
     await settle(2_000);
     expect(callsTo('POST /v1/telemetry/42/start')).toHaveLength(1);
-    expect(getConnectedCar()).toMatchObject({ data: true });
+    expect(getConnectedCar(OWNER)).toMatchObject({ data: true });
     expect(callsTo('POST /login-with-dimo/tesla/42/checkout')).toEqual([]);
+  });
+
+  it('says the plan goes on when its data can’t start', async () => {
+    routes['GET /login-with-dimo/tesla/42/plan'] = () => ok({ ...PLAN, live: true });
+    routes['POST /v1/telemetry/42/start'] = () => refuse(500);
+    saveTeslaProgress(WHO, connected);
+    comeBackWith('checkout=success');
+    await open();
+    expect(heading()).toBe('Couldn’t start your car’s data');
+    expect(
+      screen.getByText(/won’t pay again.*until you cancel it.*account\.dimo\.org/),
+    ).toBeInTheDocument();
+  });
+
+  it('still counts after hours on the checkout page', async () => {
+    routes['GET /login-with-dimo/tesla/42/plan'] = () => ok({ ...PLAN, live: true });
+    saveTeslaProgress(WHO, connected);
+    vi.setSystemTime(Date.now() + 20 * 60 * 60 * 1000);
+    comeBackWith('checkout=success');
+    await open();
+    expect(getConnectedCar(OWNER)).toMatchObject({ tokenId: 42, data: true });
   });
 
   it('never offers a second checkout while the first isn’t confirmed, a reload included', async () => {
@@ -706,6 +831,7 @@ describe('back from Stripe', () => {
     const first = await open();
     await settle(30_000);
     expect(heading()).toBe('Your plan isn’t confirmed yet');
+    expect(screen.getByText(/the plan goes on until you cancel it/)).toBeInTheDocument();
     const saved = readTeslaProgress(WHO)!;
     first.unmount();
 
@@ -769,6 +895,18 @@ describe('leaving and coming back', () => {
     expect(heading()).toBe('Start your DIMO plan');
   });
 
+  it('makes no second car when the page was reloaded while the first was finishing', async () => {
+    routes['POST /v1/disconnected'] = () =>
+      ok({ active: [{ vin: VIN, vehicleTokenId: 42 }], disconnected: [], new: [] });
+    saveTeslaProgress(WHO, { car: savedCar });
+    await open();
+    expect(callsTo('POST /v1/vehicle/verify')).toEqual([]);
+    expect(callsTo('POST /v1/vehicle/mint')).toEqual([]);
+    expect(mockSign).not.toHaveBeenCalled();
+    expect(heading()).toBe('Start your DIMO plan');
+    expect(readTeslaProgress(WHO)).toMatchObject({ tokenId: 42 });
+  });
+
   it('signs in again and comes back here when the DIMO sign-in ran out', async () => {
     routes['GET /v1/42/status'] = () => refuse(401);
     saveTeslaProgress(WHO, connected);
@@ -787,6 +925,43 @@ describe('leaving and coming back', () => {
     expect(mockAuth.switchAccount).not.toHaveBeenCalled();
     unmount();
     expect(shouldResumeTesla(WHO)).toBe(true);
+  });
+
+  it('does the same when that screen comes before the answer', async () => {
+    let answer: (session: null) => void = () => {};
+    mockAuth.validateSession.mockReturnValue(new Promise((done) => (answer = done)));
+    saveTeslaProgress(WHO, connected);
+    const { unmount } = await open();
+    unmount();
+    answer(null);
+    await settle();
+    expect(shouldResumeTesla(WHO)).toBe(true);
+  });
+
+  it('forgets the step after Back while the wallet was opening', async () => {
+    let answer: (session: boolean) => void = () => {};
+    mockAuth.validateSession.mockReturnValue(new Promise((done) => (answer = done)));
+    saveTeslaProgress(WHO, connected);
+    const { unmount } = await open();
+    unmount();
+    answer(true);
+    await settle();
+    expect(readTeslaProgress(WHO)).toBeNull();
+  });
+
+  it('keeps nothing of an answer that comes after Back', async () => {
+    let finish: (reply: Reply) => void = () => {};
+    routes['POST /v1/vehicle/verify'] = () =>
+      ok({ statuses: [{ vin: VIN, status: 'Success', details: 'Ready to finalize' }] });
+    routes['POST /v1/vehicle/finalize'] = () => new Promise((done) => (finish = done));
+    saveTeslaProgress(WHO, { car: savedCar });
+    const { unmount } = await open();
+    expect(callsTo('POST /v1/vehicle/finalize')).toHaveLength(1);
+    unmount();
+    finish(ok({ vehicles: [{ vin: VIN, vehicleTokenId: 42 }] }));
+    await settle();
+    expect(readTeslaProgress(WHO)).toBeNull();
+    expect(callsTo('GET /v1/42/status')).toEqual([]);
   });
 
   it('forgets the step after Back', async () => {

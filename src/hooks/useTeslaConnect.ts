@@ -61,6 +61,7 @@ import {
   setConnectedCar,
   type TeslaProgress,
 } from '../utils/teslaFlow';
+import type { VehicleToAdd } from '../types';
 import type { MintPayload } from '../utils/teslaMintPayload';
 import { takeTeslaReturn } from '../utils/teslaReturn';
 import {
@@ -91,11 +92,14 @@ export type TeslaFailure =
 
 export type ListedCar = TeslaCar & CarStatus;
 
+/** What the person does in Tesla's app or the car. The others are a new sign-in. */
+export type ShownNeed = Exclude<CarNeed, 'login' | 'scopes'>;
+
 export type TeslaStep =
   | { name: 'sign_in'; notice?: SignInNotice }
   | { name: 'working'; on: Working }
   | { name: 'cars'; cars: ListedCar[] }
-  | { name: 'need'; need: Exclude<CarNeed, 'login'>; again: boolean }
+  | { name: 'need'; need: ShownNeed; again: boolean }
   | { name: 'plan'; plan: CarPlan; cancelled: boolean }
   | { name: 'unconfirmed' }
   | { name: 'failed'; failure: TeslaFailure };
@@ -157,6 +161,7 @@ export const useTeslaConnect = () => {
   const latest = useRef(progress);
   const lastTask = useRef<() => Promise<void>>(async () => {});
   const signingInAgain = useRef(false);
+  const openingSession = useRef(false);
 
   const keep = (next: TeslaProgress) => {
     latest.current = next;
@@ -204,7 +209,20 @@ export const useTeslaConnect = () => {
   };
 
   const openSession = async () => {
-    if (!(await validateSession())) throw new Error(INVALID_SESSION_ERROR);
+    // Without a session, validateSession goes to the sign-in screen by itself, and
+    // this one is gone before it answers. What was kept has to outlive that.
+    openingSession.current = true;
+    const open = await validateSession().finally(() => {
+      openingSession.current = false;
+    });
+    if (!open) {
+      signingInAgain.current = true;
+      resumeTeslaAfterSignIn();
+      throw new Error(INVALID_SESSION_ERROR);
+    }
+    // Left with Back in the meantime.
+    if (signal.current.aborted) clearTeslaProgress();
+    still(null);
     return signInStepsWithSigner();
   };
 
@@ -220,8 +238,9 @@ export const useTeslaConnect = () => {
   /** To the vehicle list, with the car ticked. */
   const finish = (data: boolean) => {
     const { car, tokenId } = latest.current;
-    if (tokenId) {
+    if (tokenId && who.owner) {
       setConnectedCar({
+        owner: who.owner,
         tokenId,
         make: car?.make ?? 'Tesla',
         model: car?.model ?? '',
@@ -241,26 +260,30 @@ export const useTeslaConnect = () => {
       // Something changed since it was checked.
       const need = still(await getCarNeed(tokenId, jwt));
       if (!need) throw error;
-      return showNeed(need, false);
+      return showNeed(need);
     }
     still(null);
     finish(true);
   };
 
-  const showNeed = (need: CarNeed, again: boolean) => {
+  /** `asked`: what it needed when the person last looked. */
+  const showNeed = (need: CarNeed, asked?: ShownNeed) => {
     if (need === 'login') throw new TeslaOracleError('tesla_login_expired');
-    setStep({ name: 'need', need, again });
+    if (need === 'scopes') throw new TeslaOracleError('missing_scopes');
+    // The key step is no use without Tesla's page to add it on.
+    if (need === 'key' && !settings) loadSettings();
+    setStep({ name: 'need', need, again: need === asked });
   };
 
   /** The car is on DIMO. What's left: what it needs, its plan, its data. */
   const setUpData = async (
     tokenId: number,
-    { again = false, cancelled = false } = {},
+    { asked, cancelled = false }: { asked?: ShownNeed; cancelled?: boolean } = {},
   ) => {
     if (latest.current.later) return finish(false);
     working('checking');
     const need = still(await getCarNeed(tokenId, jwt));
-    if (need) return showNeed(need, again);
+    if (need) return showNeed(need, asked);
     working('plan');
     await openSession();
     const plan = still(await getCarPlan(tokenId, signal.current));
@@ -276,11 +299,20 @@ export const useTeslaConnect = () => {
     await startData(tokenId);
   };
 
-  const connect = async (
-    car: NonNullable<TeslaProgress['car']>,
-    { again = false } = {},
-  ) => {
+  const connect = async (car: TeslaCar, { asked }: { asked?: ShownNeed } = {}) => {
     working('checking');
+    // First, as a browser may open a passkey prompt only right after a click.
+    await openSession();
+    // It may have been connected since: the last step can finish without this page,
+    // and nothing after it would stop a second car from being made.
+    const now = still(await getCarStatuses([car.vin], jwt))[car.vin];
+    const connectedAs = (tokenId: number) => {
+      keep({ ...latest.current, car, tokenId });
+      // Connecting used up the Tesla sign-in, so a retry starts from here.
+      lastTask.current = () => setUpData(tokenId);
+      return setUpData(tokenId);
+    };
+    if (now.status === 'connected') return connectedAs(now.tokenId);
     if (!latest.current.later) {
       const need = await getNeedBeforeConnecting(car.vin, jwt).catch((error: unknown) => {
         // Not being able to tell is no reason to stop: it's asked again once
@@ -290,38 +322,30 @@ export const useTeslaConnect = () => {
         throw error;
       });
       still(null);
-      if (need) return showNeed(need, again);
+      if (need) return showNeed(need, asked);
     }
-    const tokenId = await createCar({
+    const created = await createCar({
       vin: car.vin,
-      vehicleTokenId: car.tokenId,
+      vehicleTokenId: now.status === 'disconnected' ? now.tokenId : undefined,
       owner: user.smartContractAddress!,
       jwt,
       sign,
       signal: signal.current,
       onPhase: (phase) => working(WORKING_ON[phase]),
     });
-    keep({ ...latest.current, car, tokenId });
-    // Connecting used up the Tesla sign-in, so a retry starts from here.
-    lastTask.current = () => setUpData(tokenId);
-    await setUpData(tokenId);
+    return connectedAs(still(created));
   };
 
-  /** Tesla's code is good once, so a retry of this ends in a new sign-in. */
   const tradeSignIn = async (code: string) => {
     working('cars');
+    // The code is good once: until there's something to go on from, trying again
+    // means signing in to Tesla again.
+    lastTask.current = async () => setStep({ name: 'sign_in' });
     const { car, tokenId } = latest.current;
     if (tokenId) {
       // The car only needed a new sign-in.
-      const cars = await reauthenticateTesla(code, getTeslaRedirectUri(), jwt).catch(
-        (error: unknown) => {
-          // The sign-in is stored all the same (its README says when).
-          if (teslaReason(error) === 'vin_not_supported') return null;
-          throw error;
-        },
-      );
-      still(null);
-      if (cars && car && !cars.some(({ vin }) => vin === car.vin)) {
+      const cars = still(await reauthenticateTesla(code, getTeslaRedirectUri(), jwt));
+      if (car && !cars.some(({ vin }) => vin === car.vin)) {
         return setStep({ name: 'sign_in', notice: 'other_account' });
       }
       lastTask.current = () => setUpData(tokenId);
@@ -353,12 +377,18 @@ export const useTeslaConnect = () => {
     return undefined;
   };
 
+  /** Without them the sign-in button asks again itself, and says so if it fails. */
+  const loadSettings = () => void getTeslaSettings(jwt).then(setSettings, () => {});
+
   const begin = () => {
     markTeslaResumed();
-    const answer = takeTeslaReturn();
-    latest.current = readTeslaProgress(who) ?? {};
+    const saved = readTeslaProgress(who);
+    // Leaving always saves progress, so an answer without any is another account's.
+    const returned = takeTeslaReturn();
+    const answer = saved && returned;
+    latest.current = saved ?? {};
     setProgress(latest.current);
-    getTeslaSettings(jwt).then(setSettings, () => {});
+    loadSettings();
     getTeslaPrice().then(setPrice, () => {});
 
     const { tokenId } = latest.current;
@@ -399,7 +429,9 @@ export const useTeslaConnect = () => {
       window.removeEventListener('pageshow', onShow);
       setBusy(false);
       // Left for good: Back, or done. A reload doesn't come through here.
-      if (begun && !signingInAgain.current) clearTeslaProgress();
+      if (begun && !signingInAgain.current && !openingSession.current) {
+        clearTeslaProgress();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -425,8 +457,7 @@ export const useTeslaConnect = () => {
     const flowRef = saveFlow();
     if (!flowRef) return;
     // The car looked up on Add a vehicle, to have it picked on the way back.
-    const lookedUp = componentData?.vehicleToAdd as
-      { vin?: string; deviceDefinitionId?: string } | undefined;
+    const lookedUp = componentData?.vehicleToAdd as VehicleToAdd | undefined;
     keep({
       ...latest.current,
       ...(lookedUp && {
@@ -449,23 +480,22 @@ export const useTeslaConnect = () => {
   };
 
   const choose = (car: ListedCar) => {
-    const { status, ...rest } = car;
-    const { vin, definitionId, make, model, year } = rest;
+    const { vin, definitionId, make, model, year } = car;
     const chosen = { vin, definitionId, make, model, year };
     if (car.status === 'connected') {
       const { tokenId } = car;
       keep({ car: chosen, tokenId });
       return void run(() => setUpData(tokenId));
     }
-    const known = car.status === 'disconnected' ? { tokenId: car.tokenId } : {};
-    keep({ car: { ...chosen, ...known } });
-    void run(() => connect({ ...chosen, ...known }));
+    keep({ car: chosen });
+    void run(() => connect(chosen));
   };
 
   const checkAgain = () => {
     const { car, tokenId } = latest.current;
-    if (tokenId) void run(() => setUpData(tokenId, { again: true }));
-    else if (car) void run(() => connect(car, { again: true }));
+    const asked = step.name === 'need' ? step.need : undefined;
+    if (tokenId) void run(() => setUpData(tokenId, { asked }));
+    else if (car) void run(() => connect(car, { asked }));
   };
 
   const later = () => {
@@ -503,6 +533,8 @@ export const useTeslaConnect = () => {
     step,
     car: progress.car,
     connected: progress.tokenId !== undefined,
+    /** The checkout was completed, so a plan is running or about to. */
+    paid: Boolean(progress.paid),
     wanted: progress.wanted,
     price,
     keyUrl: settings ? teslaKeyUrl(settings.virtualKeyUrl) : null,

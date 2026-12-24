@@ -94,7 +94,7 @@ Adding a vehicle does this: the lookup on `ADD_VEHICLE` hands what was typed to 
 
 ```tsx
 const { setComponentData, setUiState } = useUIManager();
-setComponentData({ makeModel, modelYear, vinNumber, country });
+setComponentData({ vinNumber, country });
 setUiState(UiStates.COMPATIBILITY_CHECK, { setBack: true });
 ```
 
@@ -102,7 +102,7 @@ The next screen reads it:
 
 ```tsx
 const { componentData } = useUIManager();
-const { makeModel, modelYear, vinNumber, country } = componentData;
+const { vinNumber, country } = componentData;
 ```
 
 `componentData` lives in memory, so it doesn't survive a sign-in at another site (Google, Apple, Tesla) or a reload.

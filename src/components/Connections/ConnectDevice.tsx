@@ -8,6 +8,7 @@ import { IOS_URL, SHOP_DIMO_URL } from '../../utils/constants';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useT } from '../../i18n';
 import { ActionBar, Button, Screen, ScreenHeader } from '../ui';
+import type { VehicleToAdd } from '../../types';
 import { useAppName } from '../../hooks/useAppName';
 
 /** A vehicle that needs a DIMO adapter, which is set up in the mobile app. */
@@ -16,16 +17,7 @@ export const ConnectDevice: FC = () => {
   const { componentData, goBack } = useUIManager();
   const { redirectUri } = useDevCredentials();
   const appName = useAppName();
-  // The compatibility check hands over only `vehicleToAdd`; a make, model and
-  // year typed on Add a vehicle are the fallback.
-  const toAdd = componentData?.vehicleToAdd;
-  const vehicle = (
-    toAdd
-      ? [toAdd.year, toAdd.make, toAdd.model]
-      : [componentData?.modelYear, componentData?.makeModel]
-  )
-    .filter(Boolean)
-    .join(' ');
+  const { name: vehicle } = componentData?.vehicleToAdd as VehicleToAdd;
 
   return (
     <Screen

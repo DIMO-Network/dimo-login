@@ -5,8 +5,14 @@ import { buttonClassName } from '../ui';
 import { useT } from '../../i18n';
 import { APK_URL, IOS_URL } from '../../utils/constants';
 
-/** No vehicles on the account yet: where to connect one. */
-export const EmptyState = ({ children }: { children?: React.ReactNode }) => {
+/** No vehicles on the account yet: where to connect one, here first when that works. */
+export const EmptyState = ({
+  canConnect = false,
+  children,
+}: {
+  canConnect?: boolean;
+  children?: React.ReactNode;
+}) => {
   const t = useT();
   return (
     <div className="flex flex-col gap-2">
@@ -16,8 +22,9 @@ export const EmptyState = ({ children }: { children?: React.ReactNode }) => {
         </span>
         <h2 className="text-card-title text-ink">{t('share.empty.title')}</h2>
         <p className="mb-2 max-w-[320px] text-body-sm text-muted">
-          {t('share.empty.body')}
+          {canConnect ? t('share.empty.body_connect') : t('share.empty.body')}
         </p>
+        {canConnect && <div className="mb-2 flex w-full flex-col">{children}</div>}
         <div className="flex flex-wrap justify-center gap-2">
           <a
             href={IOS_URL}
@@ -37,7 +44,7 @@ export const EmptyState = ({ children }: { children?: React.ReactNode }) => {
           </a>
         </div>
       </div>
-      {children}
+      {!canConnect && children}
     </div>
   );
 };

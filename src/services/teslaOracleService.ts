@@ -190,14 +190,14 @@ const query = (name: string, value: string) =>
  * What a car needs from the person before it can send data. Undefined: nothing,
  * or the oracle can't tell.
  */
-export type CarNeed = 'key' | 'toggle' | 'firmware' | 'login';
+export type CarNeed = 'key' | 'toggle' | 'firmware' | 'login' | 'scopes';
 
 const NEEDS: Record<string, CarNeed> = {
   open_tesla_deeplink: 'key',
   prompt_toggle: 'toggle',
   update_firmware: 'firmware',
   login_required: 'login',
-  missing_scopes: 'login',
+  missing_scopes: 'scopes',
 };
 
 /** What a car needs, before it's connected (it needs a current Tesla sign-in). */

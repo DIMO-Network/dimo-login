@@ -1,19 +1,20 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 
-import type { TeslaConnect } from '../../../hooks/useTeslaConnect';
+import { useAppName } from '../../../hooks/useAppName';
+import type { ShownNeed, TeslaConnect } from '../../../hooks/useTeslaConnect';
 import { Trans, useT } from '../../../i18n';
-import type { CarNeed } from '../../../services/teslaOracleService';
 import { buttonClassName, Notice } from '../../ui';
 import { TeslaScreen } from './TeslaScreen';
 
 /** What the car needs before it can send data. The person does it in Tesla's app or the car. */
 export const NeedStep: React.FC<{
   tesla: TeslaConnect;
-  need: Exclude<CarNeed, 'login'>;
+  need: ShownNeed;
   again: boolean;
 }> = ({ tesla, need, again }) => {
   const t = useT();
+  const appName = useAppName();
   const { checkAgain, keyUrl } = tesla;
 
   // Back from the Tesla app or its page: look without being asked. Once per
@@ -58,16 +59,18 @@ export const NeedStep: React.FC<{
             {t('tesla.key.cta')}
             <ArrowTopRightOnSquareIcon className="size-4" aria-hidden="true" />
           </a>
-          <p className="text-body-sm text-muted wrap-anywhere">
+          <p className="text-body-sm text-muted">
             <Trans
               k="tesla.key.phone"
               values={{ url: keyUrl.replace(/^https:\/\//, '') }}
-              components={{ link: <b className="font-medium text-ink" /> }}
+              components={{
+                url: <b className="block font-medium text-ink wrap-anywhere" />,
+              }}
             />
           </p>
         </>
       )}
-      <p className="text-body-sm text-muted">{t('tesla.later_note')}</p>
+      <p className="text-body-sm text-muted">{t('tesla.later_note', { appName })}</p>
     </TeslaScreen>
   );
 };

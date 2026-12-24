@@ -24,7 +24,14 @@ it('goes straight to connecting a Tesla, with the lookup for other makes below',
   fireEvent.click(screen.getByRole('button', { name: /connect a tesla/i }));
   expect(mockUi.setUiState).toHaveBeenCalledWith('CONNECT_TESLA', { setBack: true });
   expect(screen.getByRole('heading', { name: 'Another vehicle' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Check compatibility' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/VIN/), {
+    target: { value: '1FMEE5DP5MLA00000' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Check compatibility' }));
+  expect(mockUi.setComponentData).toHaveBeenCalledWith({
+    vinNumber: '1FMEE5DP5MLA00000',
+    country: 'USA',
+  });
 });
 
 it.each([

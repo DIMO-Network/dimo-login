@@ -7,7 +7,7 @@
  * read in teslaReturn.ts.
  */
 import type { TeslaCar } from '../services/teslaOracleService';
-import { hasTeslaReturn, takeTeslaReturn } from './teslaReturn';
+import { takeTeslaReturn } from './teslaReturn';
 
 /** Whose progress it is: the account, and the app it's for. */
 export interface TeslaFlowOwner {
@@ -18,8 +18,8 @@ export interface TeslaFlowOwner {
 export interface TeslaProgress {
   /** The car looked up on Add a vehicle, to pick in the list. */
   wanted?: { vin?: string; definitionId?: string };
-  /** The car chosen. `tokenId`: it's on DIMO already, disconnected. */
-  car?: TeslaCar & { tokenId?: number };
+  /** The car chosen. */
+  car?: TeslaCar;
   /** The car's vehicle token ID once it's connected. */
   tokenId?: number;
   /** Goes on without what the car still needs; its data starts later. */
@@ -29,7 +29,8 @@ export interface TeslaProgress {
 }
 
 const PROGRESS_KEY = 'dimo_login_tesla';
-const MAX_AGE_MS = 60 * 60 * 1000;
+// As long as a checkout page can stay open and still be paid.
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const ownerKey = ({ owner, clientId }: TeslaFlowOwner) =>
   owner && clientId ? `${owner}:${clientId}`.toLowerCase() : null;
@@ -74,11 +75,13 @@ export const clearTeslaProgress = (): void => {
 // Once per page: Back from the Tesla step has to stay on the vehicle list.
 let resumable = true;
 
-/** Whether the vehicle list should go on to the Tesla step it was left at. */
+/**
+ * Whether the vehicle list should go on to the Tesla step it was left at. An
+ * answer from Tesla alone isn't enough: leaving always saves progress, so without
+ * any the answer belongs to another account.
+ */
 export const shouldResumeTesla = (who: TeslaFlowOwner): boolean =>
-  resumable &&
-  ownerKey(who) !== null &&
-  (hasTeslaReturn() || readTeslaProgress(who) !== null);
+  resumable && readTeslaProgress(who) !== null;
 
 /** The Tesla step is on screen. */
 export const markTeslaResumed = (): void => {
@@ -92,6 +95,8 @@ export const resumeTeslaAfterSignIn = (): void => {
 
 /** The car just connected, for the vehicle list to tick and name. */
 export interface ConnectedCar {
+  /** Whose car it is: the next person on this page isn't told about it. */
+  owner: string;
   tokenId: number;
   make: string;
   model: string;
@@ -106,7 +111,15 @@ export const setConnectedCar = (car: ConnectedCar): void => {
   connectedCar = car;
 };
 
-export const getConnectedCar = (): ConnectedCar | null => connectedCar;
+export const getConnectedCar = (owner?: string | null): ConnectedCar | null =>
+  owner && connectedCar?.owner.toLowerCase() === owner.toLowerCase()
+    ? connectedCar
+    : null;
+
+/** Once it's shared there's nothing left to say about it. */
+export const clearConnectedCar = (): void => {
+  connectedCar = null;
+};
 
 /** Back to how a page load starts (tests). */
 export const resetTeslaFlow = (): void => {

@@ -25,7 +25,11 @@ afterEach(async () => {
 it('names the vehicle the compatibility check found', () => {
   // What CompatibilityCheck leaves in componentData before Add this vehicle.
   mockComponentData = {
-    vehicleToAdd: { make: 'Ford', model: 'Bronco', year: 2021, vin: '1FMEE5DP5MLA00000' },
+    vehicleToAdd: {
+      name: '2021 Ford Bronco',
+      vin: '1FMEE5DP5MLA00000',
+      deviceDefinitionId: 'ford_bronco_2021',
+    },
   };
   render(<ConnectDevice />);
   expect(
@@ -34,20 +38,12 @@ it('names the vehicle the compatibility check found', () => {
 });
 
 it('names it in Japanese too', async () => {
-  mockComponentData = { vehicleToAdd: { make: 'Ford', model: 'Bronco', year: 2021 } };
+  mockComponentData = { vehicleToAdd: { name: '2021 Ford Bronco' } };
   await act(async () => {
     await changeLanguage('ja');
   });
   render(<ConnectDevice />);
   expect(
     screen.getByRole('heading', { name: '2021 Ford Broncoを接続' }),
-  ).toBeInTheDocument();
-});
-
-it('falls back to the make, model and year typed on Add a vehicle', () => {
-  mockComponentData = { makeModel: 'Ford Bronco', modelYear: 2021 };
-  render(<ConnectDevice />);
-  expect(
-    screen.getByRole('heading', { name: 'Connect your 2021 Ford Bronco' }),
   ).toBeInTheDocument();
 });

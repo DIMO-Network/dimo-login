@@ -125,7 +125,7 @@ describe('requests', () => {
   it.each([
     ['open_tesla_deeplink', 'key'],
     ['login_required', 'login'],
-    ['missing_scopes', 'login'],
+    ['missing_scopes', 'scopes'],
     ['telemetry_configured', undefined],
   ])('reads %s as a connected car needing %s', async (action, need) => {
     answer({ action });

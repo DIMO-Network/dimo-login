@@ -1,11 +1,14 @@
 import { saveFlowSnapshot } from '../flowSnapshot';
 import {
+  clearConnectedCar,
   clearTeslaProgress,
+  getConnectedCar,
   markTeslaResumed,
   readTeslaProgress,
   resetTeslaFlow,
   resumeTeslaAfterSignIn,
   saveTeslaProgress,
+  setConnectedCar,
   shouldResumeTesla,
 } from '../teslaFlow';
 import { captureTeslaReturn, takeTeslaReturn } from '../teslaReturn';
@@ -74,7 +77,7 @@ describe('the answer Tesla or the checkout sent back', () => {
 });
 
 describe('progress', () => {
-  it('is kept for the same account and app, and for an hour', () => {
+  it('is kept for the same account and app, and for a day', () => {
     vi.useFakeTimers();
     saveTeslaProgress(JUN, { tokenId: 42 });
     expect(readTeslaProgress(JUN)).toEqual({ tokenId: 42 });
@@ -87,7 +90,7 @@ describe('progress', () => {
     expect(readTeslaProgress({ ...JUN, clientId: '0xOther' })).toBeNull();
     expect(readTeslaProgress({ owner: null, clientId: null })).toBeNull();
 
-    vi.advanceTimersByTime(60 * 60 * 1000);
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000);
     expect(readTeslaProgress(JUN)).toBeNull();
     vi.useRealTimers();
   });
@@ -121,10 +124,28 @@ describe('resuming', () => {
   });
 
   it('waits until it’s known who is signed in', () => {
-    returnTo('code=secret');
-    captureTeslaReturn();
+    saveTeslaProgress(JUN, {});
     expect(shouldResumeTesla({ owner: undefined, clientId: JUN.clientId })).toBe(false);
     expect(shouldResumeTesla(JUN)).toBe(true);
+  });
+
+  it('doesn’t take another account’s answer from Tesla as its own', () => {
+    returnTo('code=secret');
+    captureTeslaReturn();
+    expect(shouldResumeTesla(JUN)).toBe(false);
+  });
+});
+
+describe('the car just connected', () => {
+  const car = { tokenId: 42, make: 'Tesla', model: 'Model Y', year: 2025, data: true };
+
+  it('is told to its owner only, until it’s shared', () => {
+    setConnectedCar({ ...car, owner: JUN.owner });
+    expect(getConnectedCar(JUN.owner.toLowerCase())).toMatchObject(car);
+    expect(getConnectedCar('0xother')).toBeNull();
+    expect(getConnectedCar(undefined)).toBeNull();
+    clearConnectedCar();
+    expect(getConnectedCar(JUN.owner)).toBeNull();
   });
 });
 

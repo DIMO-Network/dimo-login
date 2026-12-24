@@ -27,7 +27,7 @@ const CarOption: React.FC<{
         name={group}
         checked={selected}
         onChange={onSelect}
-        className="size-[18px] shrink-0 accent-current"
+        className="m-0 size-[18px] shrink-0 cursor-pointer appearance-none rounded-full border border-control-border bg-sheet checked:border-[5px] checked:border-ink focus-visible:outline-hidden"
       />
       <VehicleTile make={car.make} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -35,9 +35,8 @@ const CarOption: React.FC<{
           {name(car)}
         </span>
         <span className="text-label font-normal text-muted">
-          {t('tesla.cars.vin', { end: car.vin.slice(-4) })}
-          <span aria-hidden="true"> · </span>
-          {t(`tesla.cars.${car.status}`)}
+          {t('tesla.cars.vin', { end: car.vin.slice(-4) })}{' '}
+          <span aria-hidden="true">·</span> {t(`tesla.cars.${car.status}`)}
         </span>
       </span>
     </label>
@@ -87,6 +86,7 @@ export const CarsStep: React.FC<{ tesla: TeslaConnect; cars: ListedCar[] }> = ({
         onClick: () => car && tesla.choose(car),
         disabled: !car || tesla.leaving,
       }}
+      hint={car ? undefined : t('tesla.cars.hint')}
     >
       {cars.length > 1 && <p className="text-body-sm text-fg">{t('tesla.cars.body')}</p>}
       <div

@@ -38,9 +38,6 @@ export const captureTeslaReturn = (): void => {
   window.history.replaceState(null, '', `${window.location.pathname}?${state}`);
 };
 
-/** Whether an answer is waiting to be taken. */
-export const hasTeslaReturn = (): boolean => returned !== null;
-
 /** The answer this page came back with, once. */
 export const takeTeslaReturn = (): TeslaReturn | null => {
   const answer = returned;

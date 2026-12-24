@@ -63,6 +63,7 @@ export const SignInStep: React.FC<{ tesla: TeslaConnect; notice?: SignInNotice }
             </li>
           ))}
         </ul>
+        <p className="text-body-sm text-muted">{t('tesla.perm.optional_note')}</p>
       </div>
       {!connected && (
         <p className="text-body-sm text-muted">

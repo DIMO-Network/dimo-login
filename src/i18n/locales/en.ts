@@ -315,6 +315,8 @@ const en = {
   'share.load_error.body': 'Check your connection and try again.',
   'share.empty.title': 'No vehicles connected yet',
   'share.empty.body': 'Connect a vehicle in the DIMO app, then come back to share it.',
+  'share.empty.body_connect':
+    'Connect a Tesla here with its Tesla account. Other vehicles are connected in the DIMO app.',
   'share.all_shared.title': 'All your vehicles are already shared',
   'share.all_shared.body':
     'There’s nothing new to share. You can manage each vehicle below.',
@@ -615,16 +617,12 @@ const en = {
   'add.tabs_label': 'Find the vehicle by',
   'add.tab.make_model': 'Make, model, year',
   'add.tab.vin': 'VIN',
-  'add.make_model': 'Make and model',
-  'add.make_model_placeholder': 'Ford Bronco',
-  'add.year': 'Model year',
   'add.country': 'Country where the vehicle is',
   'add.vin': 'VIN (vehicle identification number)',
   'add.vin_placeholder': '1N6AD0EVXCC459517',
   'add.check': 'Check compatibility',
   'compat.checking': 'Checking compatibility…',
   'compat.supported': 'Your {{vehicle}} is supported',
-  'compat.unsupported': 'Your {{vehicle}} isn’t supported',
   'compat.unsupported_generic': 'This vehicle isn’t supported',
   'compat.supported_body': 'Connect it next, then share it with {{appName}}.',
   'compat.unsupported_body': 'DIMO can’t connect this vehicle yet. Try another one.',
@@ -650,13 +648,14 @@ const en = {
   'tesla.perm.charging': 'Charging management',
   'tesla.required': 'Required',
   'tesla.recommended': 'Recommended',
+  'tesla.perm.optional_note':
+    'You can leave out the recommended ones. Vehicle commands and charging management let DIMO, and apps you share control with, do things like unlock your car or start charging.',
   'tesla.authorize.cta': 'Continue to Tesla',
   'tesla.price':
-    'A Tesla’s data needs a DIMO plan: free for {{days}} days, then {{price}} a month. You start it once your car is connected. Chile and Japan need no plan.',
+    'A Tesla’s data needs a DIMO plan: {{price}} a month per car, after {{days}} free days for a car new to DIMO. You start it once your car is connected. You don’t need one if you live in Chile or Japan.',
   'tesla.price_unknown':
     'A Tesla’s data needs a DIMO plan. You see the price before you pay.',
-  'tesla.notice.refused':
-    'You didn’t finish signing in to Tesla, so nothing was connected.',
+  'tesla.notice.refused': 'You didn’t finish signing in to Tesla. Nothing has changed.',
   'tesla.notice.missing_scopes':
     'DIMO needs your vehicle’s information and location. Allow both on Tesla’s page.',
   'tesla.notice.code_used':
@@ -671,8 +670,9 @@ const en = {
   'tesla.cars.new': 'Ready to connect',
   'tesla.cars.disconnected': 'Disconnected',
   'tesla.cars.connected': 'Already connected',
-  'tesla.cars.elsewhere': 'Connected to another DIMO account too',
+  'tesla.cars.elsewhere': 'On another DIMO account. You can still connect it.',
   'tesla.cars.connect': 'Connect this car',
+  'tesla.cars.hint': 'Choose a car to connect.',
   'tesla.cars.none.title': 'No cars on this Tesla account',
   'tesla.cars.none.body': 'Sign in with the Tesla account your car is on.',
   'tesla.other_account': 'Use another Tesla account',
@@ -680,28 +680,41 @@ const en = {
   'tesla.go_on': 'Continue without its data',
   'tesla.key.title': 'Add DIMO’s virtual key',
   'tesla.key.body':
-    'Your car only sends data to an app whose virtual key you’ve added. Add it in the Tesla app, then come back here.',
+    'Your car only sends data to an app whose virtual key you’ve added. Add it in the Tesla app, then come back here. You can remove it in the Tesla app anytime.',
   'tesla.key.cta': 'Open the Tesla app',
   'tesla.key.phone':
-    'No Tesla app on this device? Open <link>{{url}}</link> on your phone.',
+    'No Tesla app on this device? On your phone, open: <url>{{url}}</url>',
   'tesla.toggle.title': 'Let your car send data',
   'tesla.toggle.body':
     'On your car’s screen, open Safety and turn on “Allow Third-Party App Data Streaming”. Then check again.',
   'tesla.firmware.title': 'Update your car’s software',
   'tesla.firmware.body':
-    'Your car can send data from version 2025.20 on. Install the update, then check again.',
+    'Your car needs software version 2025.20 or later to send data. Look under Controls > Software on your car’s screen, install the update, then check again.',
   'tesla.check_again': 'Check again',
   'tesla.unchanged': 'Your car doesn’t show it yet. It can take a minute.',
   'tesla.later': 'Do this later',
   'tesla.later_note':
-    'If you leave it for later, your car sends no data until then. You can finish in the DIMO app, or by choosing the car here again.',
+    'If you do this later, your car is still connected to DIMO now, but it sends no data until you finish, so {{appName}} gets none. You can finish in the DIMO app, or by choosing the car here again.',
   'tesla.plan.title': 'Start your DIMO plan',
-  'tesla.plan.body': 'Your {{vehicle}} is connected. Start a plan to get its data.',
-  'tesla.plan.trial': 'Free for {{days}} days, then {{price}} a month',
-  'tesla.plan.no_trial': '{{price}} a month',
+  'tesla.plan.body':
+    'Your {{vehicle}} is connected, but it sends no data without a plan. If you skip this, {{appName}} gets no data from it.',
+  'tesla.plan.trial_one': 'Free for {{count}} day, then {{price}} a month for this car',
+  'tesla.plan.trial_other':
+    'Free for {{count}} days, then {{price}} a month for this car',
+  'tesla.plan.no_trial': '{{price}} a month for this car',
+  'tesla.plan.not_needed': 'You don’t need a plan where you live.',
   'tesla.plan.country': 'Where do you live?',
-  'tesla.plan.stripe':
-    'You pay on Stripe’s secure page and can cancel anytime in the DIMO app.',
+  'tesla.plan.country_hint':
+    'Choose your country to continue. In some countries you don’t need a plan.',
+  'tesla.plan.stripe_trial_one':
+    'Stripe’s secure page asks for a card. You pay nothing today. After {{count}} day it charges {{price}} a month, plus any tax, until you cancel.',
+  'tesla.plan.stripe_trial_other':
+    'Stripe’s secure page asks for a card. You pay nothing today. After {{count}} days it charges {{price}} a month, plus any tax, until you cancel.',
+  'tesla.plan.stripe_pay':
+    'You pay on Stripe’s secure page today, then every month until you cancel. Any tax is added there.',
+  'tesla.plan.cancel': 'Cancel anytime at account.dimo.org.',
+  'tesla.plan.running':
+    'You’ve already set up its plan, so you won’t pay again. If you stop here, the plan goes on until you cancel it.',
   'tesla.plan.start_trial': 'Start free trial',
   'tesla.plan.pay': 'Continue to payment',
   'tesla.plan.not_now': 'Not now',
@@ -720,7 +733,11 @@ const en = {
   'tesla.working.keep_open': 'This can take a few minutes. Keep this window open.',
   'tesla.failed.connect_title': 'Couldn’t connect your Tesla',
   'tesla.failed.data_title': 'Couldn’t start your car’s data',
-  'tesla.failed.network': 'Check your internet connection and try again.',
+  'tesla.failed.slow_title': 'Still connecting your Tesla',
+  'tesla.failed.still_connected':
+    'Your {{vehicle}} is still connected. Only its data is missing.',
+  'tesla.failed.network':
+    'DIMO didn’t answer. Check your connection and try again. If your connection is fine, try in a few minutes.',
   'tesla.failed.tesla_down':
     'Tesla isn’t answering right now. Try again in a few minutes.',
   'tesla.failed.unsupported': 'DIMO can’t read any car on this Tesla account yet.',
@@ -729,15 +746,15 @@ const en = {
   'tesla.failed.too_many_apps':
     'Too many apps already get data from this car. Remove one in your Tesla account, then try again.',
   'tesla.failed.mint_failed':
-    'The car wasn’t created. Nothing was charged, and it’s safe to try again.',
+    'Your car wasn’t connected. You weren’t charged, and it’s safe to try again.',
   'tesla.failed.mint_slow':
-    'It’s taking longer than usual and may still finish. Try again to see where it stands.',
+    'It’s taking longer than usual and may still finish. Check again to see where it stands.',
   'tesla.failed.confirm': 'We need you to confirm it’s you. Try again.',
   'tesla.failed.unknown': 'Something went wrong on our side. Try again in a few minutes.',
   'tesla.connected.title': 'Your {{vehicle}} is connected',
   'tesla.connected.data': 'Its data can take a few minutes to arrive.',
   'tesla.connected.no_data':
-    'It has no data yet. Finish setting it up in the DIMO app, or by adding it here again.',
+    'It sends no data yet, so {{appName}} gets none until you finish setting it up, in the DIMO app or by adding it here again.',
 
   // Connecting a Tesla
 

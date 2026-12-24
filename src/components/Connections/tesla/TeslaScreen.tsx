@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 import { useDevCredentials } from '../../../context/DevCredentialsContext';
 import { useT } from '../../../i18n';
@@ -17,16 +17,19 @@ export const TeslaScreen: React.FC<{
   title: string;
   primary?: Action;
   secondary?: Action;
+  /** Why the main action can't be taken yet. */
+  hint?: string;
   storageBlocked?: boolean;
   children?: React.ReactNode;
-}> = ({ title, primary, secondary, storageBlocked, children }) => {
+}> = ({ title, primary, secondary, hint, storageBlocked, children }) => {
   const t = useT();
+  const hintId = useId();
   const { redirectUri } = useDevCredentials();
   return (
     <Screen
       actions={
         (primary || secondary) && (
-          <ActionBar className="[&>div]:flex-col">
+          <ActionBar className="[&>div]:flex-col" hint={hint} hintId={hintId}>
             {primary && (
               <Button
                 fullWidth
@@ -34,6 +37,7 @@ export const TeslaScreen: React.FC<{
                 loading={primary.loading}
                 loadingLabel={primary.label}
                 disabled={primary.disabled}
+                disabledReasonId={hint && hintId}
               >
                 {primary.label}
               </Button>
