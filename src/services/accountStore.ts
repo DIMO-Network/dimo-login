@@ -15,7 +15,7 @@ import {
   getUserFromLocalStorage,
   storeUserInLocalStorage,
 } from './storageService';
-import { NODE_RELAY_CLIENT_ID } from '../utils/connectNodePage';
+import { NODE_RELAY_CLIENT_ID, nodeCarsKey } from '../utils/connectNodePage';
 import { isValidEmail } from '../utils/emailUtils';
 
 export type RememberedAccount = {
@@ -193,7 +193,8 @@ export const rememberAccount = (user: UserObject, now: number = Date.now()): voi
 /**
  * Removes the account from this device: from the list, its wallet session, and
  * every app on this browser signed in as it (token cookie, stored user, logged
- * email), so no app reopens as it or offers it again.
+ * email), so no app reopens as it or offers it again. What the connect page
+ * remembers of its cars goes too.
  */
 export const forgetAccount = (email: string): void => {
   const target = email.trim().toLowerCase();
@@ -219,7 +220,14 @@ export const forgetAccount = (email: string): void => {
       }
     }
   }
-  subOrganizationIds.forEach((subOrganizationId) => endWalletSession(subOrganizationId));
+  for (const subOrganizationId of new Set(subOrganizationIds)) {
+    endWalletSession(subOrganizationId);
+    if (!subOrganizationId) continue;
+    const cars = nodeCarsKey(subOrganizationId);
+    storageKeys()
+      .filter((key) => key.startsWith(cars))
+      .forEach(removeKey);
+  }
   sweepWalletSessions(remaining);
 };
 

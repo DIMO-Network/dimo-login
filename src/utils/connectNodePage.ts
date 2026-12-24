@@ -21,6 +21,10 @@ export const NODE_RELAY_CLIENT_ID = 'node-relay';
 export const onConnectNodePage = (): boolean =>
   window.location.pathname.replace(/\/$/, '') === CONNECT_NODE_PATH;
 
+/** What this browser remembers of an account's cars there (nodeBook.ts): the start of each key. */
+export const nodeCarsKey = (subOrganizationId: string): string =>
+  `dimo-login.node-cars:${subOrganizationId}:`;
+
 export type ConnectLink = { node: string; code: string };
 
 // A node id as the relay takes one, and a code of the characters node-control

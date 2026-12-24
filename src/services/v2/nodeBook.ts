@@ -4,8 +4,11 @@
  * What this browser remembers of the person's cars for /connect-node, one
  * localStorage entry each, so tabs don't write over each other's. The relay
  * knows a car's DID only while it's linked, and nothing else ties an NFT to it.
- * DIDs and hostnames only: no code, no key, nothing that signs.
+ * DIDs and hostnames only: no code, no key, nothing that signs. They go when the
+ * account is removed from this device (accountStore's forgetAccount), since a
+ * token id beside its DID is the person's own business.
  */
+import { nodeCarsKey } from '../../utils/connectNodePage';
 import type { V2User } from './accountsV2';
 
 /**
@@ -21,11 +24,9 @@ export type Remembered = {
 /** By token id, and the DIDs that belong to no token any more but may have something left. */
 export type Book = { cars: Record<string, Remembered>; aside: Remembered[] };
 
-const PREFIX = 'dimo-login.node-cars:';
 const DID = /^did:dimo:[a-z2-7]{24}$/;
 
-const keyOf = (user: V2User, rest: string) =>
-  `${PREFIX}${user.subOrganizationId}:${rest}`;
+const keyOf = (user: V2User, rest: string) => nodeCarsKey(user.subOrganizationId) + rest;
 
 const read = (key: string): Remembered | null => {
   try {

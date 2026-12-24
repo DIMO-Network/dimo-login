@@ -146,6 +146,19 @@ describe('accountStore', () => {
     expect(localStorage.getItem('turnkey_session_sub-a')).toBeNull();
   });
 
+  it('forgets which cars the account connected to nodes, and only its own', () => {
+    rememberAccount(A, 1);
+    rememberAccount(B, 2);
+    const cars = (sub: string) =>
+      ['7', 'stop-7', 'did:dimo:x'].map((rest) => `dimo-login.node-cars:${sub}:${rest}`);
+    [...cars('sub-a'), ...cars('sub-b')].forEach((key) =>
+      localStorage.setItem(key, '{}'),
+    );
+    forgetAccount('alice@x.co');
+    const left = Object.keys(localStorage).filter((key) => key.includes('node-cars'));
+    expect(left.sort()).toEqual(cars('sub-b').sort());
+  });
+
   it('forgets an account everywhere on this device, leaving other accounts alone', () => {
     rememberAccount(A, 1);
     rememberAccount(B, 2);
