@@ -109,8 +109,12 @@ export const ConnectedNodes = ({
       });
     }
     for (const [id, { did, relay, open }] of Object.entries(book.cars)) {
-      // Without a relay it was never connected: nothing of it is anywhere.
-      if (!relay || data.connected.some((v) => v.tokenId === Number(id))) continue;
+      // Without a relay it was never connected: nothing of it is anywhere. And one
+      // begun here may be another vehicle's by now, taken up in another browser.
+      const elsewhere = data.connected.some(
+        (v) => v.tokenId === Number(id) || v.vehicleDid === did,
+      );
+      if (!relay || elsewhere) continue;
       others.push({ tokenId: Number(id), did, relay, open });
     }
     for (const { did, relay, open } of book.aside) {

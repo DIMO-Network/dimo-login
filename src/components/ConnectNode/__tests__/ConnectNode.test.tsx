@@ -1060,6 +1060,32 @@ describe('one car, one DID, in another browser too', () => {
     expect(world.links.get(7)!.vehicleDid).not.toBe(did);
   });
 
+  it('Remove never touches a car that another vehicle sends under', async () => {
+    // Begun here for the Ford, and taken up in another browser for the Kia.
+    world.hang('relay PUT');
+    const view = open();
+    await connect();
+    await waitFor(() => expect(world.grants()).toBe(1));
+    view.unmount();
+    releaseLocks();
+    world.mend();
+    const here = { ...localStorage };
+    localStorage.clear();
+    open();
+    await connect('2024 Kia EV6');
+    await screen.findByRole('heading', { name: 'Connected' });
+    cleanup();
+    expect(world.links.get(8)!.vehicleDid).toBe(car());
+    localStorage.clear();
+    Object.entries(here).forEach(([key, value]) => localStorage.setItem(key, value));
+
+    open('');
+    expect(await screen.findByText('2024 Kia EV6')).toBeInTheDocument();
+    await world.idle();
+    expect(screen.queryByText('2021 Ford Bronco')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Remove what’s left/ })).toBeNull();
+  });
+
   it('two tabs that connect two vehicles at once take up different ones', async () => {
     world.hang('relay PUT');
     const view = open();
