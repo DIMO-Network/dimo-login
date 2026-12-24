@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import { captureException } from '@sentry/react';
 
 import { useAuthContext } from '../../context/AuthContext';
@@ -9,9 +10,11 @@ import { useConnectedApps, type AppAccess } from '../../hooks/useConnectedApps';
 import { message, useT } from '../../i18n';
 import { formatDate } from '../../i18n/format';
 import { revokeAppAccess, waitForRevocation } from '../../services/connectedAppsRevoke';
+import { CONNECT_NODE_PATH } from '../../utils/connectNodePage';
 import { grantEndOf } from '../../utils/dateUtils';
 import { isEmbed } from '../../utils/isEmbed';
 import { backToThirdParty } from '../../utils/messageHandler';
+import { connectNodeAllowed } from '../../utils/v2CarsGate';
 import { ErrorContent } from '../Shared/ErrorScreen';
 import { Loader } from '../Shared/Loader';
 import { ActionBar, Button, ErrorBox, Notice, Screen, ScreenHeader } from '../ui';
@@ -32,7 +35,8 @@ const Section = ({ label, children }: { label: string; children: React.ReactNode
  * The account's connected apps: those that can access its data (on-chain
  * grants, which it can end by signing) and the other apps signed in as it on
  * this browser (which it can sign out here). The app that opened the page is
- * told nothing: no token, no list; Back returns with only the redirect.
+ * told nothing: no token, no list; Back returns with only the redirect. What
+ * cars send to nodes is stopped on another page, which this one links to.
  */
 const ConnectedAppsPage = () => {
   const t = useT();
@@ -212,6 +216,30 @@ const ConnectedAppsPage = () => {
             ))}
           </ul>
         </Section>
+      )}
+
+      {/* A page of DIMO's own with a sign-in of its own, so in a tab of its own:
+          the app that opened this one still waits for its answer. */}
+      {connectNodeAllowed() && (
+        <a
+          href={CONNECT_NODE_PATH}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-w-0 items-center gap-3 rounded-control bg-card px-3 py-2.5 hover:bg-control"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-body-sm font-medium text-ink">
+              {t('connected_nodes.title')}
+            </span>
+            <span className="text-label font-normal text-muted">
+              {t('connected_nodes.intro')}
+            </span>
+          </span>
+          <ArrowTopRightOnSquareIcon
+            className="size-4 shrink-0 text-muted"
+            aria-hidden="true"
+          />
+        </a>
       )}
 
       <RevokeDialog

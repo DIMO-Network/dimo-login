@@ -313,3 +313,30 @@ it('refuses to show embedded', () => {
   // Nothing is read for a page that isn't shown.
   expect(mockHookCalls).toBe(0);
 });
+
+describe('Connected nodes', () => {
+  const SETTINGS = [
+    'REACT_APP_ORG_HOST_URL',
+    'REACT_APP_DAUTH_URL',
+    'REACT_APP_DID_DIRECTORY_URL',
+    'REACT_APP_NODE_RELAY_URL',
+  ];
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('links to the page where a car’s data is stopped, in a tab of its own', () => {
+    SETTINGS.forEach((name) => vi.stubEnv(name, 'https://service.example'));
+    render(<ConnectedApps />);
+    const link = screen.getByRole('link', { name: /^Connected nodes/ });
+    expect(link).toHaveAttribute('href', '/connect-node');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it.each(SETTINGS)('isn’t there while that page is off: no %s', (missing) => {
+    SETTINGS.forEach((name) =>
+      vi.stubEnv(name, name === missing ? '' : 'https://service.example'),
+    );
+    render(<ConnectedApps />);
+    expect(screen.queryByText('Connected nodes')).toBeNull();
+  });
+});
