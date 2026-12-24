@@ -53,6 +53,9 @@ const nextCar = () => `did:dimo:car${String(++n).padStart(21, 'b')}`;
 const WEEKEND = { name: 'Weekend car', make: 'Ford', model: 'Bronco', year: 2021 };
 const SOFT = 'Keep history for apps I shared with';
 const HARD = 'Delete everything';
+// Only the car's DID goes: a vehicle that's also in the DIMO app is a record of its own.
+const APP =
+  'If the vehicle is also in the DIMO app, the data DIMO has of it there isn’t touched, and apps you shared it with there keep their access.';
 
 const deletion = (
   car: string,
@@ -132,7 +135,7 @@ describe('choosing', () => {
       'Apps you shared this vehicle with keep its data up to the deletion. Their live access stops.',
     );
     expect(screen.getByRole('radio', { name: HARD })).toHaveAccessibleDescription(
-      'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
+      `Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased. ${APP}`,
     );
     expect(
       screen.getByText(/Data from before you owned this vehicle isn’t affected/),
@@ -196,7 +199,7 @@ describe('each mode', () => {
 
     expect(
       await screen.findByText(
-        'No one can reach its data from your ownership, and the stored data will be erased.',
+        `No one can reach its data from your ownership, and the stored data will be erased. ${APP}`,
       ),
     ).toBeInTheDocument();
   });
@@ -336,7 +339,7 @@ describe('the preview', () => {
 
   it.each([
     ['deleted-soft', 'It was deleted with its history kept for apps you shared it with.'],
-    ['deleted-hard', 'Everything from your ownership was deleted.'],
+    ['deleted-hard', `Everything from your ownership was deleted. ${APP}`],
   ] as const)('says a %s car was already deleted, and how', async (state, how) => {
     vi.mocked(previewCarDelete).mockResolvedValue({
       state,
@@ -440,7 +443,7 @@ describe('errors', () => {
 
   it.each([
     ['soft', 'It was deleted with its history kept for apps you shared it with.'],
-    ['hard', 'Everything from your ownership was deleted.'],
+    ['hard', `Everything from your ownership was deleted. ${APP}`],
   ] as const)(
     'says the car was already deleted (%s) when another deletion won',
     async (applied, how) => {
@@ -906,7 +909,7 @@ describe('erasing what nodes received (Connected nodes)', () => {
     expect(screen.queryByRole('radio')).toBeNull();
     for (const words of [
       /Every node this car sent to through DIMO erases what it received/,
-      /The car stays in the DIMO app, and apps you shared it with there keep their access/,
+      /What DIMO itself has of this car, there and in its APIs, isn’t touched, and apps you shared it with there keep their access/,
       /If you connect the car again later, it starts empty/,
     ]) {
       expect(screen.getByText(words)).toBeInTheDocument();
@@ -914,6 +917,7 @@ describe('erasing what nodes received (Connected nodes)', () => {
     fireEvent.click(screen.getByRole('button', { name: ERASE }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Erase the sent data of Weekend car?');
+    expect(dialog).toHaveTextContent(/the data that DIMO itself has of it stay/);
     expect(dialog).toHaveTextContent('This can’t be undone.');
     expect(previewCarDelete).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
     expect(sdkDeleteCar).not.toHaveBeenCalled();
@@ -927,6 +931,9 @@ describe('erasing what nodes received (Connected nodes)', () => {
     vi.mocked(sdkDeleteCar).mockResolvedValue(deletion(car, 'hard'));
     await erase();
     await screen.findByRole('heading', { name: 'The sent data is being erased' });
+    expect(
+      screen.getByText(/the data that DIMO itself has of it stay/),
+    ).toBeInTheDocument();
     expect(sdkDeleteCar).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
     expect(document.body).not.toHaveTextContent(/delete/i);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));

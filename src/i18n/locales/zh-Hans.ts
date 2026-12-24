@@ -471,16 +471,16 @@ const zhHans: LocaleResources = {
   'erase_sent.goes':
     '此车辆通过 DIMO 发送过数据的每个节点都会在数日内清除其收到的数据。从现在起，包括你在内，任何人都无法再在那里读取这些数据。你允许在那里读取数据的应用将失去该访问权限，发送也会停止。',
   'erase_sent.stays':
-    '车辆仍保留在 DIMO 应用中，你在那里共享过此车辆的应用仍可访问。他人已从节点复制的数据不会被清除，DIMO 的目录仍会显示此车辆使用过哪些节点。',
+    '车辆及其数据仍保留在 DIMO 应用中。DIMO 自身在应用和 API 中保留的此车辆数据不受影响，你在那里共享过此车辆的应用仍可访问。他人已从节点复制的数据不会被清除，DIMO 的目录仍会显示此车辆使用过哪些节点。',
   'erase_sent.note': '此操作无法撤销。如果你以后再次连接此车辆，数据将从空白开始。',
   'erase_sent.confirm.title': '要清除{{vehicle}}已发送的数据吗？',
   'erase_sent.confirm.body':
-    '此车辆发送过数据的每个节点都会清除其收到的数据。车辆仍保留在 DIMO 应用中。此操作无法撤销。',
+    '此车辆发送过数据的每个节点都会清除其收到的数据。车辆以及 DIMO 自身保留的此车辆数据仍在 DIMO 应用中。此操作无法撤销。',
   'erase_sent.confirm.keep': '保留数据',
   'erase_sent.erasing': '正在清除…',
   'erase_sent.done.title': '正在清除已发送的数据',
   'erase_sent.done.body':
-    '任何人都无法再读取节点从此车辆收到的数据，节点会在数日内将其清除。车辆仍保留在 DIMO 应用中，你在那里共享过此车辆的应用仍可访问。如果你再次连接，数据将从空白开始。',
+    '任何人都无法再读取节点从此车辆收到的数据，节点会在数日内将其清除。车辆以及 DIMO 自身保留的此车辆数据仍在 DIMO 应用中，你在那里共享过此车辆的应用仍可访问。如果你再次连接，数据将从空白开始。',
   'erase_sent.already.title': '已经清除',
   'erase_sent.already.body': '任何人都无法再读取节点从此车辆收到的数据。',
   'erase_sent.already.kept':
@@ -506,7 +506,7 @@ const zhHans: LocaleResources = {
     '你共享过此车辆的应用会保留截至删除时的数据。它们的实时访问将停止。',
   'car_delete.hard.title': '删除全部',
   'car_delete.hard.body':
-    '所有应用和你都将无法再访问此车辆在你拥有期间的数据，已存储的数据会被清除。',
+    '所有应用和你都将无法再访问此车辆在你拥有期间的数据，已存储的数据会被清除。如果此车辆也在 DIMO 应用中，DIMO 在那里保留的数据不受影响，你在那里共享过此车辆的应用仍可访问。',
   'car_delete.note':
     '你拥有此车辆之前的数据不受影响。删除无法撤销，选择保留历史后也无法再改为删除全部。',
   'car_delete.prior_eras':
@@ -522,11 +522,12 @@ const zhHans: LocaleResources = {
   'car_delete.done.title': '车辆已删除',
   'car_delete.done.soft': '你共享过的应用会保留截至现在的历史。它们的实时访问已停止。',
   'car_delete.done.hard':
-    '任何人都无法再访问它在你拥有期间的数据，已存储的数据将被清除。',
+    '任何人都无法再访问它在你拥有期间的数据，已存储的数据将被清除。如果此车辆也在 DIMO 应用中，DIMO 在那里保留的数据不受影响，你在那里共享过此车辆的应用仍可访问。',
   'car_delete.done_action': '完成',
   'car_delete.already.title': '此车辆已被删除',
   'car_delete.already.soft': '它在删除时为你共享过的应用保留了历史。',
-  'car_delete.already.hard': '你拥有期间的所有数据都已删除。',
+  'car_delete.already.hard':
+    '你拥有期间的所有数据都已删除。如果此车辆也在 DIMO 应用中，DIMO 在那里保留的数据不受影响，你在那里共享过此车辆的应用仍可访问。',
   'car_delete.not_controlled.title': '无法在此删除此车辆',
   'car_delete.not_controlled.body': '它已不再属于你：已被售出或转让。',
   'car_delete.incomplete.title': '删除尚未确认',

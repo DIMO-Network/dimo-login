@@ -500,7 +500,9 @@ describe('Connected nodes', () => {
     it('deletes the DID for good, never the vehicle, then takes the connection away', async () => {
       await openNodes();
       await openErase();
-      expect(screen.getByText(/The car stays in the DIMO app/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/The car and its data stay in the DIMO app/),
+      ).toBeInTheDocument();
       // Nothing to choose: a deletion that keeps the history erases nothing.
       expect(screen.queryByRole('radio')).toBeNull();
       await confirm();

@@ -530,17 +530,17 @@ const en = {
   'erase_sent.goes':
     'Every node this car sent to through DIMO erases what it received, within days. From now on nobody can read it there, you included. Apps you let read it there lose that access, and sending stops.',
   'erase_sent.stays':
-    'The car stays in the DIMO app, and apps you shared it with there keep their access. What somebody already copied from a node isn’t erased, and DIMO’s directory keeps showing which nodes the car used.',
+    'The car and its data stay in the DIMO app. What DIMO itself has of this car, there and in its APIs, isn’t touched, and apps you shared it with there keep their access. What somebody already copied from a node isn’t erased, and DIMO’s directory keeps showing which nodes the car used.',
   'erase_sent.note':
     'This can’t be undone. If you connect the car again later, it starts empty.',
   'erase_sent.confirm.title': 'Erase the sent data of {{vehicle}}?',
   'erase_sent.confirm.body':
-    'Every node this car sent to erases what it received. The car stays in the DIMO app. This can’t be undone.',
+    'Every node this car sent to erases what it received. The car and the data that DIMO itself has of it stay in the DIMO app. This can’t be undone.',
   'erase_sent.confirm.keep': 'Keep the data',
   'erase_sent.erasing': 'Erasing…',
   'erase_sent.done.title': 'The sent data is being erased',
   'erase_sent.done.body':
-    'Nobody can read what nodes received from this car any more, and they erase it within days. The car stays in the DIMO app, and apps you shared it with there keep their access. If you connect it again, it starts empty.',
+    'Nobody can read what nodes received from this car any more, and they erase it within days. The car and the data that DIMO itself has of it stay in the DIMO app, and apps you shared it with there keep their access. If you connect it again, it starts empty.',
   'erase_sent.already.title': 'Already erased',
   'erase_sent.already.body':
     'Nobody can read what nodes received from this car any more.',
@@ -567,7 +567,7 @@ const en = {
     'Apps you shared this vehicle with keep its data up to the deletion. Their live access stops.',
   'car_delete.hard.title': 'Delete everything',
   'car_delete.hard.body':
-    'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased.',
+    'Every app, and you, lose all access to this vehicle’s data from your ownership, and the stored data is erased. If the vehicle is also in the DIMO app, the data DIMO has of it there isn’t touched, and apps you shared it with there keep their access.',
   'car_delete.note':
     'Data from before you owned this vehicle isn’t affected. Deleting can’t be undone, and keeping history can’t be changed to deleting everything later.',
   'car_delete.prior_eras':
@@ -584,12 +584,13 @@ const en = {
   'car_delete.done.soft':
     'Apps you shared it with keep its history up to now. Their live access has stopped.',
   'car_delete.done.hard':
-    'No one can reach its data from your ownership, and the stored data will be erased.',
+    'No one can reach its data from your ownership, and the stored data will be erased. If the vehicle is also in the DIMO app, the data DIMO has of it there isn’t touched, and apps you shared it with there keep their access.',
   'car_delete.done_action': 'Done',
   'car_delete.already.title': 'This vehicle was already deleted',
   'car_delete.already.soft':
     'It was deleted with its history kept for apps you shared it with.',
-  'car_delete.already.hard': 'Everything from your ownership was deleted.',
+  'car_delete.already.hard':
+    'Everything from your ownership was deleted. If the vehicle is also in the DIMO app, the data DIMO has of it there isn’t touched, and apps you shared it with there keep their access.',
   'car_delete.not_controlled.title': 'This vehicle can’t be deleted here',
   'car_delete.not_controlled.body':
     'It isn’t yours any more: it was sold or transferred.',

@@ -557,17 +557,17 @@ const es: PluralLocaleResources = {
   'erase_sent.goes':
     'Cada nodo al que este vehículo envió datos a través de DIMO borra lo que recibió, en unos días. Desde ahora nadie puede leerlo ahí, tú tampoco. Las apps a las que permitiste leerlo ahí pierden ese acceso, y el envío se detiene.',
   'erase_sent.stays':
-    'El vehículo sigue en la app DIMO, y las apps con las que lo compartiste ahí conservan su acceso. Lo que alguien ya haya copiado de un nodo no se borra, y el directorio de DIMO sigue mostrando qué nodos usó el vehículo.',
+    'El vehículo y sus datos siguen en la app DIMO. Lo que la propia DIMO tiene de este vehículo, ahí y en sus API, no se toca, y las apps con las que lo compartiste ahí conservan su acceso. Lo que alguien ya haya copiado de un nodo no se borra, y el directorio de DIMO sigue mostrando qué nodos usó el vehículo.',
   'erase_sent.note':
     'Esto no se puede deshacer. Si vuelves a conectar el vehículo más adelante, empieza vacío.',
   'erase_sent.confirm.title': '¿Borrar los datos enviados de {{vehicle}}?',
   'erase_sent.confirm.body':
-    'Cada nodo al que este vehículo envió datos borra lo que recibió. El vehículo sigue en la app DIMO. Esto no se puede deshacer.',
+    'Cada nodo al que este vehículo envió datos borra lo que recibió. El vehículo y los datos que la propia DIMO tiene de él siguen en la app DIMO. Esto no se puede deshacer.',
   'erase_sent.confirm.keep': 'Conservar los datos',
   'erase_sent.erasing': 'Borrando…',
   'erase_sent.done.title': 'Los datos enviados se están borrando',
   'erase_sent.done.body':
-    'Ya nadie puede leer lo que los nodos recibieron de este vehículo, y lo borran en unos días. El vehículo sigue en la app DIMO, y las apps con las que lo compartiste ahí conservan su acceso. Si vuelves a conectarlo, empieza vacío.',
+    'Ya nadie puede leer lo que los nodos recibieron de este vehículo, y lo borran en unos días. El vehículo y los datos que la propia DIMO tiene de él siguen en la app DIMO, y las apps con las que lo compartiste ahí conservan su acceso. Si vuelves a conectarlo, empieza vacío.',
   'erase_sent.already.title': 'Ya se había borrado',
   'erase_sent.already.body':
     'Ya nadie puede leer lo que los nodos recibieron de este vehículo.',
@@ -595,7 +595,7 @@ const es: PluralLocaleResources = {
     'Las apps con las que compartiste este vehículo conservan sus datos hasta la eliminación. Su acceso en vivo termina.',
   'car_delete.hard.title': 'Eliminar todo',
   'car_delete.hard.body':
-    'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran.',
+    'Todas las apps, y tú también, pierden el acceso a los datos de este vehículo de tu periodo como propietario, y los datos guardados se borran. Si el vehículo también está en la app DIMO, los datos que DIMO tiene de él ahí no se tocan, y las apps con las que lo compartiste ahí conservan su acceso.',
   'car_delete.note':
     'Los datos de antes de que fueras propietario de este vehículo no se ven afectados. La eliminación no se puede deshacer, y conservar el historial no se puede cambiar después a eliminar todo.',
   'car_delete.prior_eras':
@@ -612,12 +612,13 @@ const es: PluralLocaleResources = {
   'car_delete.done.soft':
     'Las apps con las que lo compartiste conservan su historial hasta ahora. Su acceso en vivo terminó.',
   'car_delete.done.hard':
-    'Nadie puede acceder a sus datos de tu periodo como propietario, y los datos guardados se borrarán.',
+    'Nadie puede acceder a sus datos de tu periodo como propietario, y los datos guardados se borrarán. Si el vehículo también está en la app DIMO, los datos que DIMO tiene de él ahí no se tocan, y las apps con las que lo compartiste ahí conservan su acceso.',
   'car_delete.done_action': 'Listo',
   'car_delete.already.title': 'Este vehículo ya estaba eliminado',
   'car_delete.already.soft':
     'Se eliminó conservando su historial para las apps con las que lo compartiste.',
-  'car_delete.already.hard': 'Se eliminó todo lo de tu periodo como propietario.',
+  'car_delete.already.hard':
+    'Se eliminó todo lo de tu periodo como propietario. Si el vehículo también está en la app DIMO, los datos que DIMO tiene de él ahí no se tocan, y las apps con las que lo compartiste ahí conservan su acceso.',
   'car_delete.not_controlled.title': 'Este vehículo no se puede eliminar aquí',
   'car_delete.not_controlled.body': 'Ya no es tuyo: se vendió o se transfirió.',
   'car_delete.incomplete.title': 'La eliminación aún no está confirmada',
