@@ -425,6 +425,8 @@ const zhHans: LocaleResources = {
   'connected_nodes.intro': '查看你的车辆将数据发送到哪里，并可在此停止。',
   'connected_nodes.empty': '你没有向节点发送数据的车辆。',
   'connected_nodes.sending': '正在发送',
+  'connected_nodes.starting': '即将开始',
+  'connected_nodes.soon': '已连接。DIMO 会在一分钟内开始发送。',
   'connected_nodes.not_sending': '未发送',
   'connected_nodes.last_sent': '上次发送：{{date}}',
   'connected_nodes.never_sent': '尚未发送任何数据',

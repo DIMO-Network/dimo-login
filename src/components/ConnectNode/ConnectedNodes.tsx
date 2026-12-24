@@ -41,6 +41,11 @@ type Row = {
   open?: Remembered['open'];
 };
 
+// The relay reads the directory every few seconds, so it can list a car that was
+// just connected as waiting. The page asks again, for a minute.
+const ASK_AGAIN_MS = 5_000;
+const ASK_AGAIN_TIMES = 12;
+
 const HTTPS = 'https://';
 const hostOf = (address: string) => address.slice(HTTPS.length);
 
@@ -90,6 +95,7 @@ export const ConnectedNodes = ({
   /** The car whose link the relay just deleted, while another tab holds up the rest. */
   const [unlinked, setUnlinked] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [askedAgain, setAskedAgain] = useState(0);
   const running = useRef(false);
   const closeDialog = useCallback(() => setAsking(null), []);
 
@@ -151,6 +157,22 @@ export const ConnectedNodes = ({
     };
   }, [wanted, data]);
 
+  /** Connected in full, by the car's own document; the relay is about to see it. */
+  const isStarting = ({ link, did }: Row): boolean =>
+    !!link?.hostname &&
+    (link.state === 'waiting-address' || link.state === 'elsewhere') &&
+    published[did] === HTTPS + link.hostname &&
+    askedAgain < ASK_AGAIN_TIMES;
+  const starting = shown.some(isStarting) && stopping === null;
+  useEffect(() => {
+    if (!starting) return undefined;
+    const timer = setTimeout(() => {
+      setAskedAgain((times) => times + 1);
+      void reload();
+    }, ASK_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [starting, data, reload]);
+
   /** The address that Stop or Remove takes away: the one the row names. */
   const addressOf = ({ link, open, did }: Row): string | null => {
     const known = link?.hostname ? HTTPS + link.hostname : (open?.address ?? null);
@@ -201,6 +223,7 @@ export const ConnectedNodes = ({
         ? t('connected_nodes.last_sent', { date: formatDate(link.lastSentAt) })
         : t('connected_nodes.never_sent');
     }
+    if (isStarting(row)) return t('connected_nodes.soon');
     const why = link?.reason && t(REASON[link.reason]);
     const named = published[did];
     let record: string | undefined;
@@ -221,9 +244,11 @@ export const ConnectedNodes = ({
     const { link, tokenId, did } = row;
     const vehicle = vehicleOf(row);
     // Nothing goes out for the others: they're cleared away without asking.
-    const live = link?.state === 'sending';
+    const soon = isStarting(row);
+    const live = link?.state === 'sending' || soon;
     // The relay deleted its link since the list was read.
     const sends = live && unlinked !== did;
+    const status = soon ? 'connected_nodes.starting' : 'connected_nodes.sending';
     const checked = live || did in published;
     const address = addressOf(row);
     return (
@@ -242,16 +267,22 @@ export const ConnectedNodes = ({
           )}
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label font-normal text-muted">
             <StatusChip
-              tone={sends ? 'ok' : link?.state === 'waiting-address' ? 'pending' : 'off'}
+              tone={
+                sends && !soon
+                  ? 'ok'
+                  : soon || link?.state === 'waiting-address'
+                    ? 'pending'
+                    : 'off'
+              }
             >
-              {t(sends ? 'connected_nodes.sending' : 'connected_nodes.not_sending')}
+              {t(sends ? status : 'connected_nodes.not_sending')}
             </StatusChip>
             {(sends || !live) && <span className="wrap-anywhere">{about(row)}</span>}
           </span>
         </span>
         {checked && (
           <span className="flex flex-wrap gap-2">
-            {link?.state === 'waiting-address' && link.hostname && (
+            {!live && link?.state === 'waiting-address' && link.hostname && (
               <Button
                 variant="secondary"
                 size="sm"

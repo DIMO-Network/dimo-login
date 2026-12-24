@@ -507,6 +507,8 @@ const es: PluralLocaleResources = {
     'A dónde envían sus datos tus vehículos, y dónde puedes detenerlo.',
   'connected_nodes.empty': 'Ninguno de tus vehículos envía sus datos a un nodo.',
   'connected_nodes.sending': 'Enviando',
+  'connected_nodes.starting': 'Empezando',
+  'connected_nodes.soon': 'Conectado. DIMO empieza a enviar en menos de un minuto.',
   'connected_nodes.not_sending': 'Sin enviar',
   'connected_nodes.last_sent': 'Último envío: {{date}}',
   'connected_nodes.never_sent': 'Aún no se ha enviado nada',

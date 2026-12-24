@@ -430,6 +430,8 @@ const zhHant: LocaleResources = {
   'connected_nodes.intro': '查看你的車輛將資料傳送到哪裡，並可在此停止。',
   'connected_nodes.empty': '你沒有傳送資料至節點的車輛。',
   'connected_nodes.sending': '正在傳送',
+  'connected_nodes.starting': '即將開始',
+  'connected_nodes.soon': '已連接。DIMO 會在一分鐘內開始傳送。',
   'connected_nodes.not_sending': '未傳送',
   'connected_nodes.last_sent': '上次傳送：{{date}}',
   'connected_nodes.never_sent': '尚未傳送任何資料',

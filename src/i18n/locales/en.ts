@@ -481,6 +481,8 @@ const en = {
   'connected_nodes.intro': 'Where your cars send their data, and where you stop it.',
   'connected_nodes.empty': 'None of your cars sends its data to a node.',
   'connected_nodes.sending': 'Sending',
+  'connected_nodes.starting': 'Starting',
+  'connected_nodes.soon': 'Connected. DIMO starts sending within a minute.',
   'connected_nodes.not_sending': 'Not sending',
   'connected_nodes.last_sent': 'Last sent {{date}}',
   'connected_nodes.never_sent': 'Nothing sent yet',

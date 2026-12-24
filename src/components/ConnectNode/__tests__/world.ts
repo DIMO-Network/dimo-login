@@ -62,8 +62,11 @@ export const makeWorld = async () => {
 
   const addressOf = (did: string) =>
     logs.get(did)?.at(-1)?.services.dimo_storage?.endpoint ?? null;
+  // The relay reads the directory's feed every few seconds. Until then it goes by
+  // the address it knew: `late` holds that, by DID, until a test clears it.
+  const late = new Map<string, string | null>();
   const shown = ({ tokenId, vehicleDid, nodeId, over }: Link) => {
-    const address = addressOf(vehicleDid);
+    const address = late.has(vehicleDid) ? late.get(vehicleDid) : addressOf(vehicleDid);
     return {
       tokenId,
       vehicleDid,
@@ -71,7 +74,7 @@ export const makeWorld = async () => {
       hostname: hosts[nodeId] ?? '',
       relayDid: RELAY_DID,
       state:
-        address === null
+        address === null || address === undefined
           ? 'waiting-address'
           : address === `https://${hosts[nodeId]}`
             ? 'sending'
@@ -271,6 +274,7 @@ export const makeWorld = async () => {
     writes,
     reads,
     links,
+    late,
     logs,
     records,
     codes,

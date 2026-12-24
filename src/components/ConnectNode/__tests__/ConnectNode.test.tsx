@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -672,6 +673,65 @@ describe('Connected nodes', () => {
 });
 
 // The review's reproductions (review-p6-t11.md), and what goes with them.
+describe('Connected nodes right after connecting, before the relay saw the address', () => {
+  const SOON = 'Connected. DIMO starts sending within a minute.';
+  // The page waits a few seconds before it asks again; here it doesn't.
+  let again: (() => void)[];
+  beforeEach(() => {
+    again = [];
+    const later = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', ((run: () => void, ms?: number) =>
+      ms === 5_000 ? again.push(run) : later(run, ms)) as typeof setTimeout);
+  });
+  const askAgain = () => act(async () => again.splice(0).forEach((run) => run()));
+
+  it.each([
+    ['a first connection', null, LINK, HOST],
+    [
+      'a move',
+      `https://${HOST}`,
+      '?node=other&code=other-code-123',
+      'nodes.other.example',
+    ],
+  ])('%s: says that it starts, and then that it sends', async (_, before, link, host) => {
+    if (before) await connected().then(({ unmount }) => unmount());
+    open(link);
+    await connect();
+    await screen.findByRole('heading', { name: 'Connected' });
+    world.late.set(car(), before);
+    fireEvent.click(button('Connected nodes'));
+    expect(await screen.findByText(SOON)).toBeInTheDocument();
+    expect(screen.getByText(host)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is sent|Not sending/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Finish|Remove/ })).toBeNull();
+    // Undoing it asks first, as for one that sends.
+    world.writes.length = 0;
+    fireEvent.click(button('Stop sending the data of 2021 Ford Bronco'));
+    fireEvent.click(button('Keep sending'));
+    expect(world.writes).toEqual([]);
+
+    world.late.clear();
+    await askAgain();
+    expect(await screen.findByText('Sending')).toBeInTheDocument();
+    expect(screen.queryByText(SOON)).not.toBeInTheDocument();
+    expect(again).toEqual([]);
+  });
+
+  it('a relay that never sees it: after a minute the page says that nothing is sent', async () => {
+    await connected();
+    world.late.set(car(), null);
+    fireEvent.click(button('Connected nodes'));
+    await screen.findByText(SOON);
+    for (let i = 0; i < 12; i++) {
+      await waitFor(() => expect(again).toHaveLength(1));
+      await askAgain();
+    }
+    expect(await screen.findByText(/Nothing is sent/)).toBeInTheDocument();
+    expect(button(/Finish/)).toBeInTheDocument();
+    expect(again).toEqual([]);
+  });
+});
+
 describe('the relay’s yes comes right before the address, on every path', () => {
   /** The car as a tab closed after the link leaves it, and its Finish page open. */
   const finishing = async () => {

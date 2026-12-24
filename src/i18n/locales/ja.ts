@@ -465,6 +465,8 @@ const ja: LocaleResources = {
   'connected_nodes.intro': '車両のデータの送信先を確認し、送信を停止できます。',
   'connected_nodes.empty': 'ノードにデータを送信している車両はありません。',
   'connected_nodes.sending': '送信中',
+  'connected_nodes.starting': '開始待ち',
+  'connected_nodes.soon': '接続済みです。DIMOは1分以内に送信を開始します。',
   'connected_nodes.not_sending': '送信していません',
   'connected_nodes.last_sent': '最終送信：{{date}}',
   'connected_nodes.never_sent': 'まだ何も送信されていません',
