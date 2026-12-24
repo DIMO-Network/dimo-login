@@ -504,7 +504,7 @@ const en = {
   'connected_nodes.remove_label': 'Remove what’s left for {{vehicle}}',
   'connected_nodes.confirm.title': 'Stop sending the data of {{vehicle}}?',
   'connected_nodes.confirm.body':
-    'New data stops within a minute. Data already sent stays with {{host}}. To erase it there, delete the vehicle on this page and choose “{{choice}}”. Deleting it in the DIMO app doesn’t.',
+    'New data stops within a minute. Data already sent stays with {{host}} until you choose “{{action}}” on this page. Deleting the car in the DIMO app doesn’t erase it there.',
   'connected_nodes.confirm.keep': 'Keep sending',
   'connected_nodes.stopped.title': 'Sending stopped',
   'connected_nodes.stopped.body': '{{host}} gets no new data from {{vehicle}}.',
@@ -521,6 +521,43 @@ const en = {
   'connected_nodes.unchecked.body': 'DIMO’s relay didn’t answer. Try again in a minute.',
   'connected_nodes.unchecked.records':
     'We couldn’t check the public records of all your cars. Open this page again later.',
+  'connected_nodes.sent_before': '{{host}} may still have what it received.',
+  'connected_nodes.find': 'Look for cars connected in another browser',
+  'connected_nodes.find.none': 'No other car of yours has sent data to a node.',
+  // Erasing what nodes received from a car (Connected nodes)
+  'erase_sent.action': 'Erase sent data',
+  'erase_sent.title': 'Erase the sent data of {{vehicle}}',
+  'erase_sent.goes':
+    'Every node this car sent to through DIMO erases what it received, within days. From now on nobody can read it there, you included. Apps you let read it there lose that access, and sending stops.',
+  'erase_sent.stays':
+    'The car stays in the DIMO app, and apps you shared it with there keep their access. What somebody already copied from a node isn’t erased, and DIMO’s directory keeps showing which nodes the car used.',
+  'erase_sent.note':
+    'This can’t be undone. If you connect the car again later, it starts empty.',
+  'erase_sent.confirm.title': 'Erase the sent data of {{vehicle}}?',
+  'erase_sent.confirm.body':
+    'Every node this car sent to erases what it received. The car stays in the DIMO app. This can’t be undone.',
+  'erase_sent.confirm.keep': 'Keep the data',
+  'erase_sent.erasing': 'Erasing…',
+  'erase_sent.done.title': 'The sent data is being erased',
+  'erase_sent.done.body':
+    'Nobody can read what nodes received from this car any more, and they erase it within days. The car stays in the DIMO app, and apps you shared it with there keep their access. If you connect it again, it starts empty.',
+  'erase_sent.already.title': 'Already erased',
+  'erase_sent.already.body':
+    'Nobody can read what nodes received from this car any more.',
+  'erase_sent.already.kept':
+    'It was deleted before, or just now in another tab. If its history was kept then, that can’t be changed any more.',
+  'erase_sent.ended.title': 'This can’t be erased here',
+  'erase_sent.ended.body':
+    'The car is connected from another account or tool, or it was sold. Nothing was erased.',
+  'erase_sent.incomplete.title': 'Erasing isn’t confirmed yet',
+  'erase_sent.incomplete.body':
+    'It was sent but not confirmed, so the data may already be going. Try again to finish it.',
+  'erase_sent.stale.body': 'This request didn’t apply. Start again to check the car.',
+  'erase_sent.clock.body':
+    'Nothing was erased. Try again. If this keeps happening, check that your device’s date and time are set automatically.',
+  'erase_sent.error.title': 'Couldn’t erase the data',
+  'erase_sent.error.body': 'Nothing was erased. Check your connection and try again.',
+  'erase_sent.cancelled': 'Cancelled. Nothing was erased.',
   // Deleting a car on the org host
   'car_delete.action': 'Delete vehicle',
   'car_delete.title': 'Delete {{vehicle}}',

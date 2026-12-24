@@ -530,7 +530,7 @@ const es: PluralLocaleResources = {
   'connected_nodes.remove_label': 'Quitar lo que queda de {{vehicle}}',
   'connected_nodes.confirm.title': '¿Dejar de enviar los datos de {{vehicle}}?',
   'connected_nodes.confirm.body':
-    'Los datos nuevos dejan de enviarse en menos de un minuto. Los datos ya enviados se quedan en {{host}}. Para borrarlos de ahí, elimina el vehículo en esta página y elige «{{choice}}». Eliminarlo en la app DIMO no los borra.',
+    'Los datos nuevos dejan de enviarse en menos de un minuto. Los datos ya enviados se quedan en {{host}} hasta que elijas «{{action}}» en esta página. Eliminar el vehículo en la app DIMO no los borra de ahí.',
   'connected_nodes.confirm.keep': 'Seguir enviando',
   'connected_nodes.stopped.title': 'Envío detenido',
   'connected_nodes.stopped.body': '{{host}} no recibe datos nuevos de {{vehicle}}.',
@@ -549,6 +549,43 @@ const es: PluralLocaleResources = {
     'El servicio de envío de DIMO no respondió. Inténtalo de nuevo en un minuto.',
   'connected_nodes.unchecked.records':
     'No pudimos comprobar los registros públicos de todos tus vehículos. Vuelve a abrir esta página más tarde.',
+  'connected_nodes.sent_before': 'Es posible que {{host}} aún tenga lo que recibió.',
+  'connected_nodes.find': 'Buscar vehículos conectados en otro navegador',
+  'connected_nodes.find.none': 'Ningún otro vehículo tuyo ha enviado datos a un nodo.',
+  'erase_sent.action': 'Borrar los datos enviados',
+  'erase_sent.title': 'Borrar los datos enviados de {{vehicle}}',
+  'erase_sent.goes':
+    'Cada nodo al que este vehículo envió datos a través de DIMO borra lo que recibió, en unos días. Desde ahora nadie puede leerlo ahí, tú tampoco. Las apps a las que permitiste leerlo ahí pierden ese acceso, y el envío se detiene.',
+  'erase_sent.stays':
+    'El vehículo sigue en la app DIMO, y las apps con las que lo compartiste ahí conservan su acceso. Lo que alguien ya haya copiado de un nodo no se borra, y el directorio de DIMO sigue mostrando qué nodos usó el vehículo.',
+  'erase_sent.note':
+    'Esto no se puede deshacer. Si vuelves a conectar el vehículo más adelante, empieza vacío.',
+  'erase_sent.confirm.title': '¿Borrar los datos enviados de {{vehicle}}?',
+  'erase_sent.confirm.body':
+    'Cada nodo al que este vehículo envió datos borra lo que recibió. El vehículo sigue en la app DIMO. Esto no se puede deshacer.',
+  'erase_sent.confirm.keep': 'Conservar los datos',
+  'erase_sent.erasing': 'Borrando…',
+  'erase_sent.done.title': 'Los datos enviados se están borrando',
+  'erase_sent.done.body':
+    'Ya nadie puede leer lo que los nodos recibieron de este vehículo, y lo borran en unos días. El vehículo sigue en la app DIMO, y las apps con las que lo compartiste ahí conservan su acceso. Si vuelves a conectarlo, empieza vacío.',
+  'erase_sent.already.title': 'Ya se había borrado',
+  'erase_sent.already.body':
+    'Ya nadie puede leer lo que los nodos recibieron de este vehículo.',
+  'erase_sent.already.kept':
+    'Se eliminó antes, o ahora mismo en otra pestaña. Si entonces se conservó su historial, eso ya no se puede cambiar.',
+  'erase_sent.ended.title': 'Esto no se puede borrar aquí',
+  'erase_sent.ended.body':
+    'El vehículo está conectado desde otra cuenta o herramienta, o se vendió. No se borró nada.',
+  'erase_sent.incomplete.title': 'El borrado aún no está confirmado',
+  'erase_sent.incomplete.body':
+    'Se envió, pero no se confirmó, así que es posible que los datos ya se estén borrando. Inténtalo de nuevo para terminar.',
+  'erase_sent.stale.body':
+    'Esta solicitud no se aplicó. Empieza de nuevo para comprobar el vehículo.',
+  'erase_sent.clock.body':
+    'No se borró nada. Inténtalo de nuevo. Si sigue pasando, comprueba que la fecha y la hora de tu dispositivo se configuren automáticamente.',
+  'erase_sent.error.title': 'No se pudieron borrar los datos',
+  'erase_sent.error.body': 'No se borró nada. Revisa tu conexión e inténtalo de nuevo.',
+  'erase_sent.cancelled': 'Cancelado. No se borró nada.',
   // Deleting a car on the org host
   'car_delete.action': 'Eliminar vehículo',
   'car_delete.title': 'Eliminar {{vehicle}}',

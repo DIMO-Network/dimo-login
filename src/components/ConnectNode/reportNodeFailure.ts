@@ -9,7 +9,7 @@ import { reportOnce } from '../../utils/reportOnce';
  * car's DID, a token id or an address, which mustn't be kept beside a person.
  */
 export const reportNodeFailure = (
-  doing: 'load' | 'node' | 'connect' | 'stop',
+  doing: 'load' | 'node' | 'connect' | 'stop' | 'find',
   error: unknown,
 ): void => {
   const step = error instanceof VehicleConnectError ? ` at the ${error.step}` : '';

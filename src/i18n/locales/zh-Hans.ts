@@ -446,7 +446,7 @@ const zhHans: LocaleResources = {
   'connected_nodes.remove_label': '移除{{vehicle}}的剩余内容',
   'connected_nodes.confirm.title': '要停止发送{{vehicle}}的数据吗？',
   'connected_nodes.confirm.body':
-    '新数据会在一分钟内停止发送。已发送的数据仍由{{host}}保留。要将其清除，请在此页面删除车辆，并选择“{{choice}}”。在 DIMO 应用中删除车辆不会清除这些数据。',
+    '新数据会在一分钟内停止发送。已发送的数据仍由{{host}}保留，直到你在此页面选择“{{action}}”。在 DIMO 应用中删除车辆不会清除那里的数据。',
   'connected_nodes.confirm.keep': '继续发送',
   'connected_nodes.stopped.title': '已停止发送',
   'connected_nodes.stopped.body': '{{host}}不会再收到{{vehicle}}的新数据。',
@@ -463,6 +463,40 @@ const zhHans: LocaleResources = {
   'connected_nodes.unchecked.body': 'DIMO 的发送服务没有响应。请一分钟后重试。',
   'connected_nodes.unchecked.records':
     '我们无法检查你所有车辆的公开记录。请稍后再打开此页面。',
+  'connected_nodes.sent_before': '{{host}}可能仍保留其收到的数据。',
+  'connected_nodes.find': '查找在其他浏览器中连接的车辆',
+  'connected_nodes.find.none': '你没有其他向节点发送过数据的车辆。',
+  'erase_sent.action': '清除已发送的数据',
+  'erase_sent.title': '清除{{vehicle}}已发送的数据',
+  'erase_sent.goes':
+    '此车辆通过 DIMO 发送过数据的每个节点都会在数日内清除其收到的数据。从现在起，包括你在内，任何人都无法再在那里读取这些数据。你允许在那里读取数据的应用将失去该访问权限，发送也会停止。',
+  'erase_sent.stays':
+    '车辆仍保留在 DIMO 应用中，你在那里共享过此车辆的应用仍可访问。他人已从节点复制的数据不会被清除，DIMO 的目录仍会显示此车辆使用过哪些节点。',
+  'erase_sent.note': '此操作无法撤销。如果你以后再次连接此车辆，数据将从空白开始。',
+  'erase_sent.confirm.title': '要清除{{vehicle}}已发送的数据吗？',
+  'erase_sent.confirm.body':
+    '此车辆发送过数据的每个节点都会清除其收到的数据。车辆仍保留在 DIMO 应用中。此操作无法撤销。',
+  'erase_sent.confirm.keep': '保留数据',
+  'erase_sent.erasing': '正在清除…',
+  'erase_sent.done.title': '正在清除已发送的数据',
+  'erase_sent.done.body':
+    '任何人都无法再读取节点从此车辆收到的数据，节点会在数日内将其清除。车辆仍保留在 DIMO 应用中，你在那里共享过此车辆的应用仍可访问。如果你再次连接，数据将从空白开始。',
+  'erase_sent.already.title': '已经清除',
+  'erase_sent.already.body': '任何人都无法再读取节点从此车辆收到的数据。',
+  'erase_sent.already.kept':
+    '它此前已被删除，或刚刚在另一个标签页中被删除。如果当时保留了历史，则无法再更改。',
+  'erase_sent.ended.title': '无法在此清除',
+  'erase_sent.ended.body':
+    '此车辆是从另一个账号或工具连接的，或已被售出。未清除任何内容。',
+  'erase_sent.incomplete.title': '清除尚未确认',
+  'erase_sent.incomplete.body':
+    '清除请求已发送，但尚未确认，数据可能已在清除中。请重试以完成清除。',
+  'erase_sent.stale.body': '此次请求未生效。请重新开始以检查车辆。',
+  'erase_sent.clock.body':
+    '未清除任何内容。请重试。如果问题持续出现，请检查设备的日期和时间是否设为自动更新。',
+  'erase_sent.error.title': '无法清除数据',
+  'erase_sent.error.body': '未清除任何内容。请检查网络连接并重试。',
+  'erase_sent.cancelled': '已取消。未清除任何内容。',
   // Deleting a car on the org host
   'car_delete.action': '删除车辆',
   'car_delete.title': '删除{{vehicle}}',

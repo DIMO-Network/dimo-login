@@ -488,7 +488,7 @@ const ja: LocaleResources = {
   'connected_nodes.remove_label': '{{vehicle}}の残りを削除',
   'connected_nodes.confirm.title': '{{vehicle}}のデータ送信を停止しますか？',
   'connected_nodes.confirm.body':
-    '新しいデータの送信は1分以内に停止します。送信済みのデータは{{host}}に残ります。そこから消去するには、このページで車両を削除し、「{{choice}}」を選択してください。DIMOアプリで車両を削除しても消去されません。',
+    '新しいデータの送信は1分以内に停止します。送信済みのデータは、このページで「{{action}}」を選択するまで{{host}}に残ります。DIMOアプリで車両を削除しても、そこからは消去されません。',
   'connected_nodes.confirm.keep': '送信を続ける',
   'connected_nodes.stopped.title': '送信を停止しました',
   'connected_nodes.stopped.body': '{{host}}は{{vehicle}}の新しいデータを受け取りません。',
@@ -507,6 +507,45 @@ const ja: LocaleResources = {
     'DIMOの送信サービスから応答がありませんでした。1分ほど待ってから、もう一度お試しください。',
   'connected_nodes.unchecked.records':
     '一部の車両の公開記録を確認できませんでした。後でこのページをもう一度開いてください。',
+  'connected_nodes.sent_before':
+    '{{host}}に受信済みのデータが残っている可能性があります。',
+  'connected_nodes.find': '別のブラウザで接続した車両を探す',
+  'connected_nodes.find.none': 'ノードにデータを送信した車両はほかにありません。',
+  'erase_sent.action': '送信済みデータを消去',
+  'erase_sent.title': '{{vehicle}}の送信済みデータを消去',
+  'erase_sent.goes':
+    'この車両がDIMOを通じてデータを送信したすべてのノードで、受信済みのデータが数日以内に消去されます。今後は、あなたを含め誰もそこでデータを読み取れません。そこでの読み取りを許可したアプリはアクセスできなくなり、送信も停止します。',
+  'erase_sent.stays':
+    '車両はDIMOアプリに残り、そこで共有したアプリは引き続きアクセスできます。すでにノードからコピーされたデータは消去されません。また、車両が使用したノードはDIMOのディレクトリに引き続き表示されます。',
+  'erase_sent.note':
+    'この操作は元に戻せません。後で車両を再接続した場合は、データが空の状態から始まります。',
+  'erase_sent.confirm.title': '{{vehicle}}の送信済みデータを消去しますか？',
+  'erase_sent.confirm.body':
+    'この車両がデータを送信したすべてのノードで、受信済みのデータが消去されます。車両はDIMOアプリに残ります。この操作は元に戻せません。',
+  'erase_sent.confirm.keep': 'データを残す',
+  'erase_sent.erasing': '消去しています…',
+  'erase_sent.done.title': '送信済みデータを消去しています',
+  'erase_sent.done.body':
+    'ノードがこの車両から受信したデータは、もう誰も読み取れません。データは数日以内にノードから消去されます。車両はDIMOアプリに残り、そこで共有したアプリは引き続きアクセスできます。再接続した場合は、データが空の状態から始まります。',
+  'erase_sent.already.title': 'すでに消去されています',
+  'erase_sent.already.body':
+    'ノードがこの車両から受信したデータは、もう誰も読み取れません。',
+  'erase_sent.already.kept':
+    '以前に、またはたった今別のタブで削除されています。そのとき履歴を残した場合、後から変更することはできません。',
+  'erase_sent.ended.title': 'ここでは消去できません',
+  'erase_sent.ended.body':
+    'この車両は別のアカウントまたはツールから接続されているか、売却されています。何も消去されていません。',
+  'erase_sent.incomplete.title': '消去はまだ確認されていません',
+  'erase_sent.incomplete.body':
+    '消去は送信されましたが、確認できていません。データの消去がすでに始まっている可能性があります。再試行して完了してください。',
+  'erase_sent.stale.body':
+    'このリクエストは適用されませんでした。最初からやり直して、車両を確認してください。',
+  'erase_sent.clock.body':
+    '何も消去されていません。もう一度お試しください。繰り返し発生する場合は、デバイスの日付と時刻が自動設定になっているか確認してください。',
+  'erase_sent.error.title': 'データを消去できませんでした',
+  'erase_sent.error.body':
+    '何も消去されていません。接続を確認して、もう一度お試しください。',
+  'erase_sent.cancelled': 'キャンセルしました。何も消去されていません。',
   // Deleting a car on the org host
   'car_delete.action': '車両を削除',
   'car_delete.title': '{{vehicle}}を削除',

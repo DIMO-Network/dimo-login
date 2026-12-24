@@ -104,22 +104,55 @@ export const fetchOwned = async (owner: `0x${string}`): Promise<OwnedVehicle[]> 
   return owned;
 };
 
-/**
- * The node a car's DID document names now, from the directory's verified log:
- * null for none, undefined when it can't be read. Public, so it needs no sign-in.
- */
-export const publishedAddress = async (
-  did: string,
-): Promise<string | null | undefined> => {
+/** What the directory's verified log says of a car's DID. */
+export type PublicRecord = {
+  /** The node its document names now. */
+  address: string | null;
+  /** The last node it named, now or before: one that may have the car's data. */
+  last: string | null;
+  deleted: boolean;
+};
+
+/** Undefined when it can't be read. Public, so it needs no sign-in. */
+export const publicRecord = async (did: string): Promise<PublicRecord | undefined> => {
   try {
     const log = await new DirectoryClient(v2Config().directoryUrl).auditLog(did);
-    return carNodeAddress(log[log.length - 1].operation);
+    const named = log.map(({ operation }) => carNodeAddress(operation));
+    return {
+      address: named[named.length - 1],
+      last: named.filter((address) => address !== null).pop() ?? null,
+      deleted: log[log.length - 1].operation.type === 'plc_tombstone',
+    };
   } catch (error) {
     // Never submitted: there's no document to name anything.
     return (error as { code?: unknown } | null)?.code === 'did_not_found'
-      ? null
+      ? { address: null, last: null, deleted: false }
       : undefined;
   }
+};
+
+/** The node a car's DID document names now: null for none, undefined when it can't be read. */
+export const publishedAddress = async (did: string): Promise<string | null | undefined> =>
+  (await publicRecord(did))?.address;
+
+/**
+ * The person's own cars that a node once got data under, whatever browser or tool
+ * connected them: this browser remembers only its own. Needs the person's
+ * sign-in, as every car call does. Throws when one can't be read.
+ */
+export const carsSentBefore = async (
+  user: V2User,
+): Promise<{ did: string; record: PublicRecord }[]> => {
+  const own = await listCars(await openContext(user));
+  const read = await Promise.all(
+    own
+      .filter(({ state }) => state === 'active')
+      .map(async ({ did }) => ({ did, record: await publicRecord(did) })),
+  );
+  return read.flatMap(({ did, record }) => {
+    if (!record) throw new Error('A car’s public record couldn’t be read');
+    return record.last ? [{ did, record }] : [];
+  });
 };
 
 /** What the relay and the directory say of a vehicle at this moment. */

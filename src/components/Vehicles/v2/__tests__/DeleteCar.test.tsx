@@ -885,3 +885,92 @@ describe('setup errors', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('erasing what nodes received (Connected nodes)', () => {
+  const ERASE = 'Erase sent data';
+  const renderErase = (car = nextCar()) => {
+    const handlers = { onCancel: vi.fn(), onDone: vi.fn() };
+    render(
+      <DeleteCar user={USER} car={car} details={WEEKEND} purpose="erase" {...handlers} />,
+    );
+    return { car, ...handlers };
+  };
+  const erase = async () => {
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: ERASE }));
+  };
+
+  it('says what goes and what stays, offers no other way, and asks before it signs', async () => {
+    const { car } = renderErase();
+    expect(screen.queryByRole('radio')).toBeNull();
+    for (const words of [
+      /Every node this car sent to through DIMO erases what it received/,
+      /The car stays in the DIMO app, and apps you shared it with there keep their access/,
+      /If you connect the car again later, it starts empty/,
+    ]) {
+      expect(screen.getByText(words)).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Erase the sent data of Weekend car?');
+    expect(dialog).toHaveTextContent('This can’t be undone.');
+    expect(previewCarDelete).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
+    expect(sdkDeleteCar).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep the data' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sdkDeleteCar).not.toHaveBeenCalled();
+  });
+
+  it('deletes the DID hard, and never says that the vehicle is deleted', async () => {
+    const { car, onDone } = renderErase();
+    vi.mocked(sdkDeleteCar).mockResolvedValue(deletion(car, 'hard'));
+    await erase();
+    await screen.findByRole('heading', { name: 'The sent data is being erased' });
+    expect(sdkDeleteCar).toHaveBeenCalledWith(CTX, { car, mode: 'hard' });
+    expect(document.body).not.toHaveTextContent(/delete/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onDone).toHaveBeenCalledWith(true);
+  });
+
+  it('warns of what isn’t reached, before the confirmation is given', async () => {
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state: 'active',
+      priorErasRetained: [0],
+      priorErasErased: [],
+    });
+    renderErase();
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      /earlier ownership periods .* won’t be erased/,
+    );
+  });
+
+  it.each([
+    ['deleted-hard', 'Already erased', true],
+    // Can't become an erasure any more: never called one.
+    ['deleted-soft', 'This can’t be erased here', true],
+    ['sold', 'This can’t be erased here', false],
+  ] as const)('one that is %s: %s', async (state, title, deleted) => {
+    vi.mocked(previewCarDelete).mockResolvedValue({
+      state,
+      priorErasRetained: [],
+      priorErasErased: [],
+    });
+    const { onDone } = renderErase();
+    fireEvent.click(screen.getByRole('button', { name: ERASE }));
+    await screen.findByRole('heading', { name: title });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onDone).toHaveBeenCalledWith(deleted);
+  });
+
+  it('one that isn’t confirmed can be finished, without signing again', async () => {
+    const { car } = renderErase();
+    vi.mocked(sdkDeleteCar).mockRejectedValue(incomplete(car));
+    await erase();
+    expect(await screen.findByText('Erasing isn’t confirmed yet')).toBeInTheDocument();
+    vi.mocked(resumeCarDelete).mockResolvedValue(deletion(car, 'hard'));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('heading', { name: 'The sent data is being erased' });
+  });
+});

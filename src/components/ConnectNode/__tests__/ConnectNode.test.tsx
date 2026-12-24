@@ -67,7 +67,7 @@ const CONSENT =
 const PUBLIC =
   'This is public. DIMO’s directory will show that this car uses nodes.acme.com, and keeps that in its history after you stop.';
 const STOP =
-  'New data stops within a minute. Data already sent stays with nodes.acme.com. To erase it there, delete the vehicle on this page and choose “Delete everything”. Deleting it in the DIMO app doesn’t.';
+  'New data stops within a minute. Data already sent stays with nodes.acme.com until you choose “Erase sent data” on this page. Deleting the car in the DIMO app doesn’t erase it there.';
 
 let world: World;
 beforeEach(async () => {
@@ -480,48 +480,53 @@ describe('Connected nodes', () => {
     ).toBeInTheDocument();
   });
 
-  describe('deleting a vehicle', () => {
-    const openDelete = async () => {
-      fireEvent.click(button('Delete 2021 Ford Bronco'));
-      await screen.findByRole('heading', { name: 'Delete 2021 Ford Bronco' });
+  describe('erasing what was sent', () => {
+    const ERASE = 'Erase the sent data of 2021 Ford Bronco';
+    const openErase = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: ERASE }));
+      await screen.findByRole('heading', { name: ERASE });
     };
-    const confirm = async (choice: string) => {
-      fireEvent.click(screen.getByRole('radio', { name: choice }));
-      fireEvent.click(button('Continue'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
-      expect(world.writes).toEqual([]);
+    const confirm = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Erase sent data' }));
       const dialog = await screen.findByRole('alertdialog');
-      expect(dialog).toHaveTextContent(choice);
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete vehicle' }));
-      await screen.findByRole('heading', { name: 'Vehicle deleted' });
+      expect(world.writes).toEqual([]);
+      expect(dialog).toHaveTextContent(`${ERASE}?`);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Erase sent data' }));
     };
+    const erased = () =>
+      screen.findByRole('heading', { name: 'The sent data is being erased' });
     const last = () => world.logs.get(car())!.at(-1)!;
 
-    it.each([
-      ['Delete everything', 'hard'],
-      ['Keep history for apps I shared with', 'soft'],
-    ])('%s: deletes the DID, then takes the connection away', async (choice, mode) => {
+    it('deletes the DID for good, never the vehicle, then takes the connection away', async () => {
       await openNodes();
-      await openDelete();
-      expect(screen.getByRole('radio', { name: choice })).toHaveAccessibleDescription();
-      await confirm(choice);
+      await openErase();
+      expect(screen.getByText(/The car stays in the DIMO app/)).toBeInTheDocument();
+      // Nothing to choose: a deletion that keeps the history erases nothing.
+      expect(screen.queryByRole('radio')).toBeNull();
+      await confirm();
+      await erased();
+      expect(document.body).not.toHaveTextContent(/delete/i);
       expect(last()).toMatchObject({
         type: 'plc_tombstone',
-        services: { dimo_delete: { endpoint: mode } },
+        services: { dimo_delete: { endpoint: 'hard' } },
       });
       fireEvent.click(button('Done'));
       expect(await screen.findByText('Sending stopped')).toBeInTheDocument();
-      expect(world.links.size).toBe(0);
-      expect(world.grants()).toBe(0);
+      expect([world.links.size, world.grants()]).toEqual([0, 0]);
       expect(
         screen.getByText('None of your cars sends its data to a node.'),
       ).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: ERASE })).toBeNull();
+      cleanup();
+      open('');
+      await screen.findByText('None of your cars sends its data to a node.');
+      await world.idle();
+      expect(screen.queryByRole('button', { name: ERASE })).toBeNull();
     });
 
     it('cancelled, it changes nothing', async () => {
       await openNodes();
-      await openDelete();
+      await openErase();
       fireEvent.click(button('Cancel'));
       expect(await screen.findByText('Sending')).toBeInTheDocument();
       expect(world.writes).toEqual([]);
@@ -529,29 +534,119 @@ describe('Connected nodes', () => {
 
     it('one that isn’t confirmed leaves the connection as it is', async () => {
       await openNodes();
-      await openDelete();
-      fireEvent.click(screen.getByRole('radio', { name: 'Delete everything' }));
-      fireEvent.click(button('Continue'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete vehicle' }));
+      await openErase();
       world.fail('directory POST');
-      fireEvent.click(
-        within(await screen.findByRole('alertdialog')).getByRole('button', {
-          name: 'Delete vehicle',
-        }),
-      );
+      await confirm();
+      expect(await screen.findByText('Erasing isn’t confirmed yet')).toBeInTheDocument();
       fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
       expect(await screen.findByText('Sending')).toBeInTheDocument();
       expect(world.links.size).toBe(1);
     });
 
-    it('is still offered once the sending was stopped, for what was sent before', async () => {
+    it('a car that isn’t this account’s keeps its connection', async () => {
+      await openNodes();
+      for (const key of world.records.keys()) {
+        if (key.includes('vehicleControl')) world.records.delete(key);
+      }
+      await openErase();
+      fireEvent.click(button('Erase sent data'));
+      await screen.findByRole('heading', { name: 'This can’t be erased here' });
+      fireEvent.click(button('Done'));
+      expect(await screen.findByText('Sending')).toBeInTheDocument();
+      await world.idle();
+      expect(world.links.size).toBe(1);
+      expect(world.writes).toEqual([]);
+    });
+
+    it('is still offered after a stop, on a later visit too', async () => {
       await openNodes();
       await stop();
       await screen.findByText('Sending stopped');
+      cleanup();
+      open('');
+      expect(
+        await screen.findByText('nodes.acme.com may still have what it received.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('None of your cars sends its data to a node.'),
+      ).toBeInTheDocument();
       world.writes.length = 0;
-      await openDelete();
-      await confirm('Delete everything');
-      expect(last().type).toBe('plc_tombstone');
+      await openErase();
+      await confirm();
+      await erased();
+      expect(last()).toMatchObject({ services: { dimo_delete: { endpoint: 'hard' } } });
+      fireEvent.click(button('Done'));
+      await screen.findByText('None of your cars sends its data to a node.');
+      expect(screen.queryByRole('button', { name: ERASE })).toBeNull();
+      // There was no connection left to take away.
+      expect(world.writes).toEqual(['directory POST']);
+    });
+
+    describe('for a car that another browser connected', () => {
+      const FIND = 'Look for cars connected in another browser';
+      it('finds it once the person asks, by its public record', async () => {
+        await openNodes();
+        await stop();
+        await screen.findByText('Sending stopped');
+        cleanup();
+        localStorage.clear();
+        // Made for something else: no node ever had anything of it.
+        await addCar(world.ctx);
+        vi.mocked(openContext).mockClear();
+        world.writes.length = 0;
+        open('');
+        const find = await screen.findByRole('button', { name: FIND });
+        expect(openContext).not.toHaveBeenCalled();
+        fireEvent.click(find);
+        const erase = await screen.findByRole('button', {
+          name: /^Erase the sent data of did:/,
+        });
+        expect(
+          screen.getByText('nodes.acme.com may still have what it received.'),
+        ).toBeInTheDocument();
+        expect(world.writes).toEqual([]);
+        fireEvent.click(erase);
+        await screen.findByRole('heading', { name: /^Erase the sent data of did:/ });
+        fireEvent.click(button('Erase sent data'));
+        fireEvent.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', {
+            name: 'Erase sent data',
+          }),
+        );
+        await erased();
+        expect(last().type).toBe('plc_tombstone');
+        fireEvent.click(button('Done'));
+        await screen.findByText('None of your cars sends its data to a node.');
+        expect(screen.queryByRole('button', { name: /^Erase/ })).toBeNull();
+      });
+
+      it('says when there’s none, and when it couldn’t look', async () => {
+        await openNodes();
+        // No node ever had anything of this one.
+        await addCar(world.ctx);
+        world.fail('org host GET network.dimo.org.vehicleControl');
+        fireEvent.click(button(FIND));
+        expect(
+          await screen.findByText('Couldn’t load your cars and nodes'),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/No other car of yours/)).toBeNull();
+        world.mend();
+        fireEvent.click(button(FIND));
+        expect(
+          await screen.findByText('No other car of yours has sent data to a node.'),
+        ).toBeInTheDocument();
+      });
+
+      it('a passkey prompt that’s closed is no failure', async () => {
+        await openNodes();
+        mockAuth.validateSession.mockRejectedValue(
+          Object.assign(new Error('x'), { name: 'NotAllowedError' }),
+        );
+        fireEvent.click(button(FIND));
+        await world.idle();
+        expect(await screen.findByRole('button', { name: FIND })).toBeEnabled();
+        expect(screen.queryByText('Couldn’t load your cars and nodes')).toBeNull();
+      });
     });
 
     it('isn’t offered for one that is deleted', async () => {
@@ -560,7 +655,8 @@ describe('Connected nodes', () => {
       cleanup();
       open('');
       await screen.findByText('2021 Ford Bronco');
-      expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+      await world.idle();
+      expect(screen.queryByRole('button', { name: ERASE })).not.toBeInTheDocument();
     });
   });
 
