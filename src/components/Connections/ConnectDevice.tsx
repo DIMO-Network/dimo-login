@@ -17,7 +17,7 @@ export const ConnectDevice: FC = () => {
   const { componentData, goBack } = useUIManager();
   const { redirectUri } = useDevCredentials();
   const appName = useAppName();
-  const { name: vehicle } = componentData?.vehicleToAdd as VehicleToAdd;
+  const toAdd = componentData?.vehicleToAdd as VehicleToAdd | undefined;
 
   return (
     <Screen
@@ -42,7 +42,7 @@ export const ConnectDevice: FC = () => {
       }
     >
       <ScreenHeader
-        title={t('device.title', { vehicle })}
+        title={t('device.title', { vehicle: toAdd?.name ?? '' })}
         host={getRedirectHost(redirectUri)}
       />
       <p className="text-body-sm text-fg">{t('device.body', { appName })}</p>

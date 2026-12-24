@@ -20,8 +20,10 @@ export const TeslaScreen: React.FC<{
   /** Why the main action can't be taken yet. */
   hint?: string;
   storageBlocked?: boolean;
+  /** The car's plan was set up here. Stopping doesn't stop it, so say so. */
+  planRunning?: boolean;
   children?: React.ReactNode;
-}> = ({ title, primary, secondary, hint, storageBlocked, children }) => {
+}> = ({ title, primary, secondary, hint, storageBlocked, planRunning, children }) => {
   const t = useT();
   const hintId = useId();
   const { redirectUri } = useDevCredentials();
@@ -59,6 +61,11 @@ export const TeslaScreen: React.FC<{
       <ScreenHeader title={title} host={getRedirectHost(redirectUri)} />
       {storageBlocked && <ErrorBox title={t('signin.error.storage')} />}
       {children}
+      {planRunning && (
+        <p className="text-body-sm text-fg">
+          {t('tesla.plan.running')} {t('tesla.plan.cancel')}
+        </p>
+      )}
     </Screen>
   );
 };

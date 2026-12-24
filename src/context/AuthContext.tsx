@@ -67,7 +67,11 @@ interface AuthContextProps {
   jwt: string;
   setJwt: React.Dispatch<React.SetStateAction<string>>;
   completeOTPLogin: (args: OTPAuthArgs) => Promise<void>;
-  validateSession: () => Promise<null | boolean>;
+  /**
+   * Opens the wallet session. Without one it goes to the sign-in screen itself and
+   * answers null; `beforeSignIn` runs right before that, while this screen is still up.
+   */
+  validateSession: (beforeSignIn?: () => void) => Promise<null | boolean>;
   resetUser: () => void;
   /**
    * Sign in as a remembered account from its live email-code session, without a
@@ -408,15 +412,15 @@ export const AuthProvider = ({
     });
   };
 
-  const checkSession = async () => {
+  const checkSession = async (toSignIn: (screen: UiStates) => void) => {
     const { subOrganizationId } = user;
     if (!subOrganizationId) {
-      setUiState(UiStates.EMAIL_INPUT);
+      toSignIn(UiStates.EMAIL_INPUT);
       return null;
     }
     const turnkeySessionData = getWalletSession(subOrganizationId);
     if (!turnkeySessionData) {
-      setUiState(UiStates.EMAIL_INPUT);
+      toSignIn(UiStates.EMAIL_INPUT);
       return null;
     }
     // A returning session can open straight onto a signing screen, before the
@@ -448,7 +452,7 @@ export const AuthProvider = ({
     }
     if (turnkeySessionData.expiresAt < Date.now()) {
       clearWalletSession(subOrganizationId);
-      setUiState(UiStates.OTP_INPUT);
+      toSignIn(UiStates.OTP_INPUT);
       return null;
     }
     try {
@@ -463,7 +467,7 @@ export const AuthProvider = ({
       // The key can't be read, or was revoked or expired elsewhere: a new code
       // is the way back in.
       clearWalletSession(subOrganizationId);
-      setUiState(UiStates.OTP_INPUT);
+      toSignIn(UiStates.OTP_INPUT);
       return null;
     }
     return true;
@@ -471,18 +475,25 @@ export const AuthProvider = ({
 
   // One check at a time for an account: callers that overlap (a reload's
   // screens) share it, since a second would reset the signer under the first.
-  const pendingCheck = useRef<{ sub: string; check: Promise<null | boolean> } | null>(
-    null,
-  );
-  const validateSession = () => {
+  const pendingCheck = useRef<{
+    sub: string;
+    check: Promise<null | boolean>;
+    beforeSignIn: (() => void)[];
+  } | null>(null);
+  const validateSession = (beforeSignIn?: () => void) => {
     const sub = user.subOrganizationId;
     if (pendingCheck.current && pendingCheck.current.sub === sub) {
+      if (beforeSignIn) pendingCheck.current.beforeSignIn.push(beforeSignIn);
       return pendingCheck.current.check;
     }
-    const check = checkSession().finally(() => {
+    const callers = beforeSignIn ? [beforeSignIn] : [];
+    const check = checkSession((screen) => {
+      callers.forEach((call) => call());
+      setUiState(screen);
+    }).finally(() => {
       if (pendingCheck.current?.check === check) pendingCheck.current = null;
     });
-    pendingCheck.current = { sub, check };
+    pendingCheck.current = { sub, check, beforeSignIn: callers };
     return check;
   };
 

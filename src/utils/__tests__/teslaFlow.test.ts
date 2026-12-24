@@ -77,7 +77,7 @@ describe('the answer Tesla or the checkout sent back', () => {
 });
 
 describe('progress', () => {
-  it('is kept for the same account and app, and for a day', () => {
+  it('is kept for the same account and app, for an hour, or a day once the car is connected', () => {
     vi.useFakeTimers();
     saveTeslaProgress(JUN, { tokenId: 42 });
     expect(readTeslaProgress(JUN)).toEqual({ tokenId: 42 });
@@ -90,7 +90,14 @@ describe('progress', () => {
     expect(readTeslaProgress({ ...JUN, clientId: '0xOther' })).toBeNull();
     expect(readTeslaProgress({ owner: null, clientId: null })).toBeNull();
 
-    vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+    const hour = 60 * 60 * 1000;
+    vi.advanceTimersByTime(23 * hour);
+    expect(readTeslaProgress(JUN)).toEqual({ tokenId: 42 });
+    vi.advanceTimersByTime(hour);
+    expect(readTeslaProgress(JUN)).toBeNull();
+
+    saveTeslaProgress(JUN, { wanted: { vin: 'x' } });
+    vi.advanceTimersByTime(hour);
     expect(readTeslaProgress(JUN)).toBeNull();
     vi.useRealTimers();
   });

@@ -41,6 +41,7 @@ export const NeedStep: React.FC<{
       title={t(`tesla.${need}.title`)}
       primary={{ label: t('tesla.check_again'), onClick: checkAgain }}
       secondary={{ label: t('tesla.later'), onClick: tesla.later }}
+      planRunning={tesla.paid}
     >
       {again && (
         <Notice tone="warning" role="alert">

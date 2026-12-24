@@ -31,6 +31,7 @@ export const SignInStep: React.FC<{ tesla: TeslaConnect; notice?: SignInNotice }
     <TeslaScreen
       title={t('tesla.sign_in.title')}
       storageBlocked={tesla.storageBlocked}
+      planRunning={tesla.paid}
       primary={{
         label: t('tesla.authorize.cta'),
         onClick: () => tesla.goToTesla({ anotherAccount: notice === 'other_account' }),

@@ -751,7 +751,9 @@ describe('the plan', () => {
     expect(start).not.toHaveAttribute('aria-disabled', 'true');
     live('JPN');
     expect(screen.getByText('You don’t need a plan where you live.')).toBeInTheDocument();
-    expect(screen.queryByText(/Stripe|\$8\.99/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Stripe|\$8\.99|no data without a plan/),
+    ).not.toBeInTheDocument();
     await press('Continue');
     expect(callsTo('POST /login-with-dimo/tesla/42/checkout')[0].body.countryCode).toBe(
       'JPN',
@@ -816,9 +818,27 @@ describe('back from Stripe', () => {
     ).toBeInTheDocument();
   });
 
-  it('still counts after hours on the checkout page', async () => {
+  it('says so too when the car turns out to need something', async () => {
+    routes['GET /v1/42/status'] = () => ok({ action: 'prompt_toggle' });
+    saveTeslaProgress(WHO, { ...connected, paid: true });
     routes['GET /login-with-dimo/tesla/42/plan'] = () => ok({ ...PLAN, live: true });
+    routes['POST /v1/telemetry/42/start'] = () => refuse(409, 'vehicle_not_ready');
+    await open();
+    await settle(2_000);
+    expect(heading()).toBe('Let your car send data');
+    expect(screen.getByText(/the plan goes on until you cancel it/)).toBeInTheDocument();
+  });
+
+  it('still counts after hours on the checkout page', async () => {
     saveTeslaProgress(WHO, connected);
+    const first = await open();
+    routes['GET /login-with-dimo/tesla/42/plan'] = () => ok({ ...PLAN, live: true });
+    // Hours pass before Pay, and again on the checkout page.
+    vi.setSystemTime(Date.now() + 20 * 60 * 60 * 1000);
+    await press('Start free trial');
+    const saved = sessionStorage.getItem('dimo_login_tesla')!;
+    first.unmount();
+    sessionStorage.setItem('dimo_login_tesla', saved);
     vi.setSystemTime(Date.now() + 20 * 60 * 60 * 1000);
     comeBackWith('checkout=success');
     await open();
@@ -917,8 +937,14 @@ describe('leaving and coming back', () => {
     expect(readTeslaProgress(WHO)).toMatchObject({ tokenId: 42 });
   });
 
+  /** No wallet session: it goes to the sign-in screen itself, then answers. */
+  const toSignIn = async (beforeSignIn?: () => void) => {
+    beforeSignIn?.();
+    return null;
+  };
+
   it('does the same when only the wallet session ended', async () => {
-    mockAuth.validateSession.mockResolvedValue(null);
+    mockAuth.validateSession.mockImplementation(toSignIn);
     saveTeslaProgress(WHO, connected);
     const { unmount } = await open();
     // validateSession itself goes to the sign-in screen.
@@ -927,26 +953,24 @@ describe('leaving and coming back', () => {
     expect(shouldResumeTesla(WHO)).toBe(true);
   });
 
-  it('does the same when that screen comes before the answer', async () => {
-    let answer: (session: null) => void = () => {};
-    mockAuth.validateSession.mockReturnValue(new Promise((done) => (answer = done)));
+  it.each([
+    ['opens', async () => true],
+    ['needs a new sign-in', toSignIn],
+    ['fails', () => Promise.reject(new Error('offline'))],
+  ])('forgets the step after Back, when the wallet then %s', async (_what, outcome) => {
+    let go: () => void = () => {};
+    mockAuth.validateSession.mockImplementation(async (beforeSignIn?: () => void) => {
+      await new Promise<void>((done) => (go = done));
+      return outcome(beforeSignIn);
+    });
     saveTeslaProgress(WHO, connected);
     const { unmount } = await open();
     unmount();
-    answer(null);
-    await settle();
-    expect(shouldResumeTesla(WHO)).toBe(true);
-  });
-
-  it('forgets the step after Back while the wallet was opening', async () => {
-    let answer: (session: boolean) => void = () => {};
-    mockAuth.validateSession.mockReturnValue(new Promise((done) => (answer = done)));
-    saveTeslaProgress(WHO, connected);
-    const { unmount } = await open();
-    unmount();
-    answer(true);
+    expect(readTeslaProgress(WHO)).toBeNull();
+    go();
     await settle();
     expect(readTeslaProgress(WHO)).toBeNull();
+    expect(shouldResumeTesla(WHO)).toBe(false);
   });
 
   it('keeps nothing of an answer that comes after Back', async () => {

@@ -29,8 +29,9 @@ export interface TeslaProgress {
 }
 
 const PROGRESS_KEY = 'dimo_login_tesla';
-// As long as a checkout page can stay open and still be paid.
-const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** Once the car is connected, as long as a checkout page can be open and still be paid. */
+const maxAge = ({ tokenId }: TeslaProgress) => (tokenId ? 24 * HOUR_MS : HOUR_MS);
 
 const ownerKey = ({ owner, clientId }: TeslaFlowOwner) =>
   owner && clientId ? `${owner}:${clientId}`.toLowerCase() : null;
@@ -43,7 +44,9 @@ export const readTeslaProgress = (who: TeslaFlowOwner): TeslaProgress | null => 
       at: number;
       progress: TeslaProgress;
     } | null;
-    return saved && saved.for === ownerKey(who) && Date.now() - saved.at < MAX_AGE_MS
+    return saved &&
+      saved.for === ownerKey(who) &&
+      Date.now() - saved.at < maxAge(saved.progress)
       ? saved.progress
       : null;
   } catch {

@@ -30,13 +30,6 @@ const TeslaSteps: FC = () => {
     shown.current = true;
   }, [step.name]);
 
-  // Stopping here doesn't stop a plan that was just set up.
-  const planRunning = paid && (
-    <p className="text-body-sm text-fg">
-      {t('tesla.plan.running')} {t('tesla.plan.cancel')}
-    </p>
-  );
-
   switch (step.name) {
     case 'sign_in':
       return <SignInStep tesla={tesla} notice={step.notice} />;
@@ -54,9 +47,9 @@ const TeslaSteps: FC = () => {
           title={t('tesla.unconfirmed.title')}
           primary={{ label: t('tesla.check_again'), onClick: tesla.confirmAgain }}
           secondary={{ label: t('tesla.go_on'), onClick: tesla.leave }}
+          planRunning={paid}
         >
           <p className="text-body-sm text-fg">{t('tesla.unconfirmed.body')}</p>
-          {planRunning}
         </TeslaScreen>
       );
     case 'failed': {
@@ -85,6 +78,7 @@ const TeslaSteps: FC = () => {
             label: connected ? t('tesla.go_on') : t('tesla.to_vehicles'),
             onClick: tesla.leave,
           }}
+          planRunning={paid}
         >
           <p role="alert" className="text-body-sm text-fg">
             {t(`tesla.failed.${failure}`)}
@@ -94,7 +88,6 @@ const TeslaSteps: FC = () => {
               {t('tesla.failed.still_connected', { vehicle: vehicleName(tesla.car) })}
             </p>
           )}
-          {planRunning}
         </TeslaScreen>
       );
     }

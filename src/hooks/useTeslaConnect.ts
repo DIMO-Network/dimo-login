@@ -161,7 +161,6 @@ export const useTeslaConnect = () => {
   const latest = useRef(progress);
   const lastTask = useRef<() => Promise<void>>(async () => {});
   const signingInAgain = useRef(false);
-  const openingSession = useRef(false);
 
   const keep = (next: TeslaProgress) => {
     latest.current = next;
@@ -171,18 +170,22 @@ export const useTeslaConnect = () => {
   const working = (on: Working) => setStep({ name: 'working', on });
 
   /** The DIMO sign-in ran out. Signing in again leads back to this step. */
-  const signInAgain = (leave: () => void) => {
+  const comeBackAfterSignIn = () => {
+    // Left with Back in the meantime: then it doesn't.
+    if (signal.current.aborted) return;
     signingInAgain.current = true;
     resumeTeslaAfterSignIn();
-    leave();
   };
 
   const fail = (error: unknown) => {
     // validateSession has already gone to the sign-in screen.
-    if (isInvalidSessionError(error)) return signInAgain(() => {});
+    if (isInvalidSessionError(error)) return undefined;
     const reason =
       error instanceof TeslaPlanError ? error.reason : (teslaReason(error) ?? '');
-    if (reason === 'session_expired') return signInAgain(switchAccount);
+    if (reason === 'session_expired') {
+      comeBackAfterSignIn();
+      return switchAccount();
+    }
     const notice = SIGN_IN_AGAIN[reason];
     if (notice) return setStep({ name: 'sign_in', notice });
     const failure = failureOf(error);
@@ -209,20 +212,9 @@ export const useTeslaConnect = () => {
   };
 
   const openSession = async () => {
-    // Without a session, validateSession goes to the sign-in screen by itself, and
-    // this one is gone before it answers. What was kept has to outlive that.
-    openingSession.current = true;
-    const open = await validateSession().finally(() => {
-      openingSession.current = false;
-    });
-    if (!open) {
-      signingInAgain.current = true;
-      resumeTeslaAfterSignIn();
+    if (!still(await validateSession(comeBackAfterSignIn))) {
       throw new Error(INVALID_SESSION_ERROR);
     }
-    // Left with Back in the meantime.
-    if (signal.current.aborted) clearTeslaProgress();
-    still(null);
     return signInStepsWithSigner();
   };
 
@@ -429,9 +421,7 @@ export const useTeslaConnect = () => {
       window.removeEventListener('pageshow', onShow);
       setBusy(false);
       // Left for good: Back, or done. A reload doesn't come through here.
-      if (begun && !signingInAgain.current && !openingSession.current) {
-        clearTeslaProgress();
-      }
+      if (begun && !signingInAgain.current) clearTeslaProgress();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -507,6 +497,8 @@ export const useTeslaConnect = () => {
     const { tokenId } = latest.current;
     const flowRef = saveFlow();
     if (!tokenId || !flowRef) return;
+    // Counted from here, for as long as the checkout can be paid.
+    keep(latest.current);
     setLeaving(true);
     lastTask.current = () => setUpData(tokenId);
     void (async () => {

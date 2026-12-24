@@ -28,6 +28,7 @@ export const PlanStep: React.FC<{
     () => (plan.countryKnown ? [] : getCountryOptions(language)),
     [plan.countryKnown, language],
   );
+  const vehicle = tesla.car ? vehicleName(tesla.car) : 'Tesla';
   const price = formatPrice(plan.price, plan.currency);
   const count = plan.trialDays;
   const exempt = NO_PLAN_COUNTRIES.includes(country);
@@ -57,10 +58,9 @@ export const PlanStep: React.FC<{
         </Notice>
       )}
       <p className="text-body-sm text-fg">
-        {t('tesla.plan.body', {
-          vehicle: tesla.car ? vehicleName(tesla.car) : 'Tesla',
-          appName,
-        })}
+        {exempt
+          ? t('tesla.connected.title', { vehicle })
+          : t('tesla.plan.body', { vehicle, appName })}
       </p>
       {!plan.countryKnown && (
         <NativeSelect
