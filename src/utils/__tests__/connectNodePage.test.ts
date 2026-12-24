@@ -9,7 +9,9 @@ import {
   connectLink,
   dropConnectLink,
   onConnectNodePage,
+  pushConnectEntry,
   takeConnectLink,
+  watchConnectEntry,
   watchConnectLink,
 } from '../connectNodePage';
 
@@ -60,6 +62,35 @@ it('starts over with a link opened on top of the page, which loads nothing by it
     window.location.hash = 'x';
     await change;
     expect(reloadPage).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
+});
+
+it('Back leads to the link’s entry, and nowhere while something is signed', async () => {
+  open(`/connect-node#code=${CODE}&node=acme`);
+  let busy = true;
+  const onEntry = vi.fn();
+  const stop = watchConnectEntry(() => busy, onEntry);
+  const back = async () => {
+    const left = new Promise((done) =>
+      window.addEventListener('popstate', done, { once: true }),
+    );
+    window.history.back();
+    await left;
+  };
+  try {
+    pushConnectEntry('nodes');
+    takeConnectLink(); // a reload there
+    expect(connectLink()).toBeNull();
+    await back();
+    expect(onEntry).not.toHaveBeenCalled();
+    expect(window.history.state).toEqual({ connectEntry: 'nodes' });
+
+    busy = false;
+    await back();
+    expect(onEntry).toHaveBeenCalledExactlyOnceWith({ node: 'acme', code: CODE });
+    expect(address()).toBe('/connect-node');
   } finally {
     stop();
   }

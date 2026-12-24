@@ -108,7 +108,7 @@ const enCars = {
   'connected_nodes.unchecked.body': 'DIMO’s relay didn’t answer. Try again in a minute.',
   'connected_nodes.unchecked.records':
     'We couldn’t check the public records of all your cars. Open this page again later.',
-  'connected_nodes.sent_before': '{{host}} may still have what it received.',
+  'connected_nodes.sent_before': 'What was sent to {{host}} may still be there.',
   'connected_nodes.find': 'Look for cars connected in another browser',
   'connected_nodes.find.none': 'No other car of yours has sent data to a node.',
   // Erasing what nodes received from a car (Connected nodes)

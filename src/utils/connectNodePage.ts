@@ -92,6 +92,49 @@ export const watchConnectLink = (): (() => void) => {
 /** The link this page was opened with; null without one, 'invalid' for one that can't be right. */
 export const connectLink = (): ConnectLink | 'invalid' | null => link;
 
+/**
+ * What of the page is on screen besides the link's: a history entry of its own,
+ * so the browser's Back stays on the page and leads to what was there before. A
+ * reload there is Connected nodes: the entry has no link.
+ */
+type Entry = 'nodes' | 'finish' | 'done';
+
+export const pushConnectEntry = (connectEntry: Entry): void => {
+  window.history.pushState({ connectEntry }, '', CONNECT_NODE_PATH);
+  shown = window.history.state;
+};
+
+export const connectEntry = (): Entry | undefined =>
+  (window.history.state as { connectEntry?: Entry } | null)?.connectEntry;
+
+/** The state of the entry on screen, to stay on it. */
+let shown: unknown = null;
+
+/**
+ * Follows the browser's Back and Forward, with the link of the entry they lead
+ * to, if it has one. While `busy`, when something is being signed or stopped,
+ * the page stays where it is. Returns how to stop.
+ */
+export const watchConnectEntry = (
+  busy: () => boolean,
+  onEntry: (link: ConnectLink | 'invalid' | null) => void,
+): (() => void) => {
+  shown = window.history.state;
+  const onPop = () => {
+    // A link that was followed here is watchConnectLink's.
+    if (!onConnectNodePage() || window.location.hash) return;
+    if (busy()) {
+      window.history.pushState(shown, '', CONNECT_NODE_PATH);
+      return;
+    }
+    shown = window.history.state;
+    takeConnectLink();
+    onEntry(link);
+  };
+  window.addEventListener('popstate', onPop);
+  return () => window.removeEventListener('popstate', onPop);
+};
+
 /** Forgets the link, once the person went on to the connected nodes. */
 export const dropConnectLink = (): void => {
   link = null;

@@ -3,7 +3,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { useUIManager } from '../../context/UIManagerContext';
 import { useT, type TranslationKey } from '../../i18n';
 import '../../i18n/cars';
-import { formatDate } from '../../i18n/format';
+import { formatDate, formatList } from '../../i18n/format';
 import { lazyScreen } from '../../screens';
 import { readBook, type Remembered } from '../../services/v2/nodeBook';
 import {
@@ -60,6 +60,8 @@ type Row = {
 // just connected as waiting. The page asks again, for a minute.
 const ASK_AGAIN_MS = 5_000;
 const ASK_AGAIN_TIMES = 12;
+// How often it looks whether a car has sent its first data.
+const FIRST_SENT_MS = 25_000;
 
 const HTTPS = 'https://';
 const hostOf = (address: string) => address.slice(HTTPS.length);
@@ -178,7 +180,7 @@ export const ConnectedNodes = ({
     .map((did) => ({ tokenId: null, did, relay: '' }));
   /** A node may still have what it got under this DID. */
   const mayHaveData = (did: string) =>
-    !!records[did]?.last && !records[did].deleted && !gone.includes(did);
+    !!records[did]?.nodes.length && !records[did].deleted && !gone.includes(did);
   // Stopped whole: all there is to do is to erase what was sent.
   const past = [...others.filter((row) => !shown.includes(row)), ...fromElsewhere].filter(
     ({ did }) => mayHaveData(did),
@@ -188,13 +190,12 @@ export const ConnectedNodes = ({
       !link && !open && did in records && records[did] === undefined,
   );
 
-  // The directory is public: reading it signs nothing. Read again with each list.
-  const wanted = others.map(({ did }) => did).join(' ');
-  useEffect(() => {
-    if (!wanted) return undefined;
+  // The directory is public: reading it signs nothing.
+  const readRecords = useCallback((dids: string) => {
+    if (!dids) return undefined;
     let current = true;
     void Promise.all(
-      wanted.split(' ').map(async (did) => [did, await publicRecord(did)] as const),
+      dids.split(' ').map(async (did) => [did, await publicRecord(did)] as const),
     ).then((read) => {
       if (current) {
         // One that couldn't be read now keeps the address read before: it may
@@ -213,7 +214,13 @@ export const ConnectedNodes = ({
     return () => {
       current = false;
     };
-  }, [wanted, data]);
+  }, []);
+  // Read again with each list. For one that sends once is enough: the relay says
+  // where to, and the record which nodes it sent to before.
+  const wanted = others.map(({ did }) => did).join(' ');
+  useEffect(() => readRecords(wanted), [readRecords, wanted, data]);
+  const senders = sending.map(({ did }) => did).join(' ');
+  useEffect(() => readRecords(senders), [readRecords, senders]);
 
   /** Connected in full, by the car's own document; the relay is about to see it. */
   const isStarting = ({ link, did }: Row): boolean =>
@@ -231,6 +238,28 @@ export const ConnectedNodes = ({
     return () => clearTimeout(timer);
   }, [starting, askedAgain, reload]);
 
+  // What the list says of the last sending is old once the person was away. And
+  // while nothing was sent yet, they may be watching for the first.
+  const refresh = useCallback(async () => {
+    if (document.visibilityState === 'visible' && !running.current) {
+      await reload({ quiet: true });
+    }
+  }, [reload]);
+  useEffect(() => {
+    const onVisible = () => void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
+  const watching = sending.some(({ link }) => !link?.lastSentAt);
+  const [watched, setWatched] = useState(0);
+  useEffect(() => {
+    if (!watching) return undefined;
+    const timer = setTimeout(() => {
+      void refresh().then(() => setWatched((times) => times + 1));
+    }, FIRST_SENT_MS);
+    return () => clearTimeout(timer);
+  }, [watching, watched, refresh]);
+
   /** The address that Stop or Remove takes away: the one the row names. */
   const addressOf = ({ link, open, did }: Row): string | null => {
     const known = link?.hostname ? HTTPS + link.hostname : (open?.address ?? null);
@@ -238,6 +267,11 @@ export const ConnectedNodes = ({
   };
   const hostName = (address: string | null) =>
     address ? hostOf(address) : t('connected_nodes.unknown_node');
+  /** The nodes that may have the car's data, by name. */
+  const nodesOf = (did: string, ...more: (string | null)[]) => {
+    const all = [...(records[did]?.nodes ?? []), ...more].filter((a) => a !== null);
+    return [...new Set(all)].map(hostOf);
+  };
   const vehicleOf = ({ tokenId, did }: Row) =>
     tokenId === null ? shortDid(did) : nameOf(tokenId);
 
@@ -272,7 +306,12 @@ export const ConnectedNodes = ({
             ? undefined
             : {
                 address: named,
-                last: named ?? before[did]?.last ?? address,
+                nodes: [
+                  ...new Set([
+                    ...(before[did]?.nodes ?? []),
+                    ...[named ?? address].filter((a) => a !== null),
+                  ]),
+                ],
                 deleted: before[did]?.deleted ?? false,
               },
       }));
@@ -366,7 +405,7 @@ export const ConnectedNodes = ({
           )}
           <span className="wrap-anywhere">
             {t('connected_nodes.sent_before', {
-              host: hostName(records[row.did]?.last ?? null),
+              host: formatList(nodesOf(row.did)),
             })}
           </span>
         </span>
@@ -389,6 +428,9 @@ export const ConnectedNodes = ({
       link?.reason !== 'vehicle-deleted' &&
       (live ? !gone.includes(did) : mayHaveData(did));
     const address = addressOf(row);
+    const before = mayHaveData(did)
+      ? nodesOf(did).filter((host) => !address || host !== hostOf(address))
+      : [];
     return (
       <li
         key={`${tokenId} ${did}`}
@@ -417,6 +459,11 @@ export const ConnectedNodes = ({
             </StatusChip>
             {(sends || !live) && <span className="wrap-anywhere">{about(row)}</span>}
           </span>
+          {before.length > 0 && (
+            <span className="text-label font-normal text-muted wrap-anywhere">
+              {t('connected_nodes.sent_before', { host: formatList(before) })}
+            </span>
+          )}
         </span>
         {checked && (
           <span className="flex flex-wrap gap-2">
@@ -634,7 +681,7 @@ export const ConnectedNodes = ({
         description={
           asking &&
           t('connected_nodes.confirm.body', {
-            host: hostName(addressOf(asking)),
+            host: formatList(nodesOf(asking.did, addressOf(asking))) || hostName(null),
             action: t('erase_sent.action'),
           })
         }

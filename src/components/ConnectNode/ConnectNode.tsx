@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 
 import { useT } from '../../i18n';
@@ -9,7 +9,15 @@ import {
   RelayError,
   type RelayNode,
 } from '../../services/v2/nodeRelay';
-import { connectLink, dropConnectLink } from '../../utils/connectNodePage';
+import { useUIManager } from '../../context/UIManagerContext';
+import {
+  connectEntry,
+  type ConnectLink,
+  connectLink,
+  dropConnectLink,
+  pushConnectEntry,
+  watchConnectEntry,
+} from '../../utils/connectNodePage';
 import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 import { VehicleSkeleton } from '../Vehicles/VehicleList';
 import { useStepFocus } from '../Vehicles/v2/useStepFocus';
@@ -22,7 +30,7 @@ import { useNodeVehicles } from './useNodeVehicles';
 
 /** The node of the connect link, asked of the relay: the only word on it that's shown. */
 const useLinkedNode = () => {
-  const [link] = useState(connectLink);
+  const [link, setLink] = useState(connectLink);
   const [node, setNode] = useState<RelayNode | 'invalid' | 'failed' | null>(
     link === 'invalid' ? 'invalid' : null,
   );
@@ -43,19 +51,30 @@ const useLinkedNode = () => {
     void load();
   }, [load]);
 
-  return { link, node, load };
+  /** The link of another history entry; the same one keeps what was asked. */
+  const follow = useCallback(
+    (next: ConnectLink | 'invalid') =>
+      setLink((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next)),
+    [],
+  );
+
+  return { link, node, load, follow };
 };
 
 /**
  * /connect-node, on DIMO's own login (docs/flows.md): with a node's connect
  * link, sending a vehicle's data there (ConnectCar); without one, Connected
- * nodes, where that is stopped. Signed in as the dex client node-relay, whose
+ * nodes, where that is stopped. Each is a history entry, so Back leads from one to
+ * the other, and a reload stays where it was. Signed in as the dex client node-relay, whose
  * session reads both lists; only a confirmation signs anything.
  */
 export const ConnectNode = () => {
   const t = useT();
   const vehicles = useNodeVehicles();
-  const { link, node, load } = useLinkedNode();
+  const { link, node, load, follow } = useLinkedNode();
+  const { busy } = useUIManager();
+  const isBusy = useRef(busy);
+  isBusy.current = busy;
   const [view, setView] = useState<'link' | 'nodes'>(link ? 'link' : 'nodes');
   const person = vehicles.user.subOrganizationId;
   const [finishing, setFinishing] = useState<ConnectedVehicle | null>(
@@ -63,15 +82,40 @@ export const ConnectNode = () => {
   );
   const root = useStepFocus(finishing ? 'finish' : view, { onMount: false });
 
+  const { reload } = vehicles;
+  const showNodes = useCallback(() => {
+    clearDraft();
+    setFinishing(null);
+    setView('nodes');
+    void reload();
+  }, [reload]);
+  useEffect(
+    () =>
+      watchConnectEntry(
+        () => isBusy.current,
+        (entry) => {
+          showNodes();
+          if (entry) {
+            follow(entry);
+            setView('link');
+          }
+        },
+      ),
+    [follow, showNodes],
+  );
+
   const finish = (vehicle: ConnectedVehicle) => {
+    pushConnectEntry('finish');
     updateDraft(person, { finishing: vehicle, interrupted: false });
     setFinishing(vehicle);
   };
   const openNodes = () => {
-    clearDraft();
-    setFinishing(null);
-    setView('nodes');
-    void vehicles.reload();
+    // The list is right behind a car that is finished from it.
+    if (connectEntry() === 'finish') window.history.back();
+    else {
+      if (!connectEntry() && connectLink()) pushConnectEntry('nodes');
+      showNodes();
+    }
   };
 
   let content: React.ReactNode;
@@ -96,7 +140,7 @@ export const ConnectNode = () => {
         vehicles={vehicles}
         onFinish={finish}
         {...(link && link !== 'invalid' && node !== 'invalid'
-          ? { onBack: () => setView('link') }
+          ? { onBack: () => window.history.back() }
           : {})}
       />
     );
@@ -139,7 +183,13 @@ export const ConnectNode = () => {
     );
   } else {
     content = (
-      <ConnectCar node={node} code={link.code} vehicles={vehicles} onNodes={openNodes} />
+      <ConnectCar
+        node={node}
+        code={link.code}
+        vehicles={vehicles}
+        onDone={() => pushConnectEntry('done')}
+        onNodes={openNodes}
+      />
     );
   }
 

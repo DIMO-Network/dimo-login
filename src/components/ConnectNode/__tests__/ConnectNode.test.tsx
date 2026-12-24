@@ -369,6 +369,53 @@ describe('connecting', () => {
     expect(world.logs.size).toBe(1);
   });
 
+  // Both companies have what the car sent, and stopping or moving on tells neither.
+  describe('a car that was moved names every node that got its data', () => {
+    const OTHER = 'nodes.other.example';
+    const moved = async () => {
+      await connected().then(({ unmount }) => unmount());
+      open('#node=other&code=other-code-123');
+      await connect();
+      await screen.findByRole('heading', { name: 'Connected' });
+      cleanup();
+    };
+
+    it('in its row, before stopping, and once it’s stopped', async () => {
+      await moved();
+      open('');
+      expect(
+        await screen.findByText(`What was sent to ${HOST} may still be there.`),
+      ).toBeInTheDocument();
+      fireEvent.click(button('Stop sending the data of 2021 Ford Bronco'));
+      const dialog = screen.getByRole('alertdialog');
+      expect(dialog).toHaveTextContent(
+        `Data already sent stays with ${HOST} and ${OTHER} until`,
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Stop sending' }));
+      expect(
+        await screen.findByText(
+          `What was sent to ${HOST} and ${OTHER} may still be there.`,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('when it moves on', async () => {
+      await moved();
+      world.hosts.third = 'nodes.third.example';
+      world.codes.third = 'third-code-123';
+      open('#node=third&code=third-code-123');
+      await choose();
+      expect(
+        screen.getByText(`This car stops sending its data to ${OTHER}.`),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          `What was sent to ${HOST} and ${OTHER} may still be there.`,
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
   it('a car that sends here already can’t be chosen; two cars never share a DID', async () => {
     await connected();
     fireEvent.click(button('Connect another car'));
@@ -576,7 +623,7 @@ describe('Connected nodes', () => {
       cleanup();
       open('');
       expect(
-        await screen.findByText('nodes.acme.com may still have what it received.'),
+        await screen.findByText('What was sent to nodes.acme.com may still be there.'),
       ).toBeInTheDocument();
       expect(
         screen.getByText('None of your cars sends its data to a node.'),
@@ -613,7 +660,7 @@ describe('Connected nodes', () => {
           name: /^Erase the sent data of did:/,
         });
         expect(
-          screen.getByText('nodes.acme.com may still have what it received.'),
+          screen.getByText('What was sent to nodes.acme.com may still be there.'),
         ).toBeInTheDocument();
         expect(world.writes).toEqual([]);
         fireEvent.click(erase);
@@ -700,7 +747,7 @@ describe('Connected nodes', () => {
         const find = await forgotten();
         await world.publish(car(), `https://${HOST}`);
         fireEvent.click(find);
-        await screen.findByText('nodes.acme.com may still have what it received.');
+        await screen.findByText('What was sent to nodes.acme.com may still be there.');
         expect(screen.queryByText('Not sending')).toBeNull();
       });
 
@@ -988,6 +1035,104 @@ describe('Connected nodes', () => {
 });
 
 // The review's reproductions (review-p6-t11.md), and what goes with them.
+describe('the browser’s Back, a reload and coming back to the tab', () => {
+  // A page of its own again, on the same history entry.
+  const reloaded = () => {
+    cleanup();
+    clearDraft();
+    takeConnectLink();
+    render(<ConnectNode />);
+  };
+  const back = async () => {
+    const left = new Promise((done) =>
+      window.addEventListener('popstate', done, { once: true }),
+    );
+    await act(async () => {
+      window.history.back();
+      await left;
+    });
+  };
+  const consent = () => screen.findByRole('heading', { name: HOST });
+  const list = () => screen.findByRole('heading', { name: 'Connected nodes' });
+
+  it('Back from Connected nodes is the link’s page, also after a reload there', async () => {
+    open();
+    await consent();
+    fireEvent.click(button('Connected nodes'));
+    await list();
+    reloaded();
+    await list();
+    await back();
+    await consent();
+    fireEvent.click(button('Connected nodes'));
+    await list();
+    // The page's own Back is the same one: it leaves nothing behind.
+    const entries = window.history.length;
+    fireEvent.click(button('Back'));
+    await consent();
+    expect(window.history.length).toBe(entries);
+  });
+
+  it('once it’s connected, a reload doesn’t ask for it again', async () => {
+    await connected();
+    reloaded();
+    await list();
+    expect(await screen.findByText('Sending')).toBeInTheDocument();
+  });
+
+  it('Back once it’s connected is the list of cars, with that one done', async () => {
+    await connected();
+    await back();
+    await consent();
+    expect(await screen.findByText('Sends its data here already')).toBeInTheDocument();
+    await choose('2024 Kia EV6');
+    expect(button('Start sending')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('“Connect another car” takes the step back too: a reload shows the link’s page', async () => {
+    await connected();
+    fireEvent.click(button('Connect another car'));
+    await consent();
+    await waitFor(() => expect(window.history.state).toHaveProperty('connectLink'));
+    reloaded();
+    await consent();
+  });
+
+  it('Back from finishing a car is the list it was opened from', async () => {
+    await connected().then(({ unmount }) => unmount());
+    world.logs.set(car(), world.logs.get(car())!.slice(0, 1));
+    open('');
+    fireEvent.click(await screen.findByRole('button', { name: /^Finish/ }));
+    await consent();
+    await back();
+    await list();
+  });
+
+  it('asks again when the person comes back to the tab: “Nothing sent yet” doesn’t stay', async () => {
+    await connected().then(({ unmount }) => unmount());
+    open('');
+    await screen.findByText('Nothing sent yet');
+    world.links.get(7)!.over = { lastSentAt: '2026-12-24T19:00:00Z' };
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByText('Last sent Dec 24, 2026')).toBeInTheDocument();
+  });
+
+  it('and by itself while nothing was sent yet, no longer', async () => {
+    const later = globalThis.setTimeout;
+    const again: (() => void)[] = [];
+    vi.stubGlobal('setTimeout', ((run: () => void, ms?: number) =>
+      ms === 25_000 ? again.push(run) : later(run, ms)) as typeof setTimeout);
+    await connected().then(({ unmount }) => unmount());
+    open('');
+    await screen.findByText('Nothing sent yet');
+    await waitFor(() => expect(again).toHaveLength(1));
+    world.links.get(7)!.over = { lastSentAt: '2026-12-24T19:00:00Z' };
+    await act(async () => again.splice(0).forEach((run) => run()));
+    expect(await screen.findByText('Last sent Dec 24, 2026')).toBeInTheDocument();
+    expect(again).toEqual([]);
+  });
+});
+
 describe('Connected nodes right after connecting, before the relay saw the address', () => {
   const SOON = 'Connected. DIMO starts sending within a minute.';
   // The page waits a few seconds before it asks again; here it doesn't.

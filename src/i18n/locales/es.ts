@@ -549,7 +549,7 @@ const es: PluralLocaleResources = {
     'El servicio de envío de DIMO no respondió. Inténtalo de nuevo en un minuto.',
   'connected_nodes.unchecked.records':
     'No pudimos comprobar los registros públicos de todos tus vehículos. Vuelve a abrir esta página más tarde.',
-  'connected_nodes.sent_before': 'Es posible que {{host}} aún tenga lo que recibió.',
+  'connected_nodes.sent_before': 'Es posible que lo que se envió a {{host}} siga ahí.',
   'connected_nodes.find': 'Buscar vehículos de otro navegador',
   'connected_nodes.find.none': 'Ningún otro vehículo tuyo ha enviado datos a un nodo.',
   'erase_sent.action': 'Borrar los datos enviados',

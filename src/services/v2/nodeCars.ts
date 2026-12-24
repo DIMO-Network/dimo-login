@@ -108,8 +108,8 @@ export const fetchOwned = async (owner: `0x${string}`): Promise<OwnedVehicle[]> 
 export type PublicRecord = {
   /** The node its document names now. */
   address: string | null;
-  /** The last node it named, now or before: one that may have the car's data. */
-  last: string | null;
+  /** Every node it ever named, the last one last: each may have the car's data. */
+  nodes: string[];
   deleted: boolean;
 };
 
@@ -118,15 +118,16 @@ export const publicRecord = async (did: string): Promise<PublicRecord | undefine
   try {
     const log = await new DirectoryClient(v2Config().directoryUrl).auditLog(did);
     const named = log.map(({ operation }) => carNodeAddress(operation));
+    const nodes = named.filter((address) => address !== null).reverse();
     return {
       address: named[named.length - 1],
-      last: named.filter((address) => address !== null).pop() ?? null,
+      nodes: [...new Set(nodes)].reverse(),
       deleted: log[log.length - 1].operation.type === 'plc_tombstone',
     };
   } catch (error) {
     // Never submitted: there's no document to name anything.
     return (error as { code?: unknown } | null)?.code === 'did_not_found'
-      ? { address: null, last: null, deleted: false }
+      ? { address: null, nodes: [], deleted: false }
       : undefined;
   }
 };
@@ -151,7 +152,7 @@ export const carsSentBefore = async (
   );
   return read.flatMap(({ did, record }) => {
     if (!record) throw new Error('A car’s public record couldn’t be read');
-    return record.last ? [{ did, record }] : [];
+    return record.nodes.length ? [{ did, record }] : [];
   });
 };
 

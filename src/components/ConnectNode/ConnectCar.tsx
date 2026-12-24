@@ -1,9 +1,10 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 
 import { useAuthContext } from '../../context/AuthContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { Trans, useT, type TranslationKey } from '../../i18n';
 import '../../i18n/cars';
+import { formatList } from '../../i18n/format';
 import {
   type CarNow,
   checkCar,
@@ -11,6 +12,7 @@ import {
   connectFailure,
   type ConnectFailure,
   failedPublishing,
+  publicRecord,
 } from '../../services/v2/nodeCars';
 import type { ConnectedVehicle, RelayNode } from '../../services/v2/nodeRelay';
 import {
@@ -138,6 +140,7 @@ export const ConnectCar = ({
   code,
   only,
   vehicles,
+  onDone,
   onNodes,
 }: {
   node: RelayNode;
@@ -145,6 +148,8 @@ export const ConnectCar = ({
   /** Just this vehicle, which was left half connected. */
   only?: number;
   vehicles: ReturnType<typeof useNodeVehicles>;
+  /** Connected: this gets a history entry of its own, and Back is another car. */
+  onDone?: () => void;
   onNodes: () => void;
 }) => {
   const t = useT();
@@ -196,6 +201,41 @@ export const ConnectCar = ({
       : null;
   const leaving = choice === null ? undefined : sendsElsewhere(choice);
   const reason = failure && REASON[failure.why];
+  // Moving it takes nothing back from the nodes it sent to before.
+  const leavingDid =
+    choice !== null && leaving !== undefined ? linkOf(choice)?.vehicleDid : undefined;
+  const [sentTo, setSentTo] = useState<{ did: string; nodes: string[] } | null>(null);
+  useEffect(() => {
+    if (!leavingDid) return undefined;
+    let current = true;
+    void publicRecord(leavingDid).then((record) => {
+      if (current) setSentTo({ did: leavingDid, nodes: record?.nodes ?? [] });
+    });
+    return () => {
+      current = false;
+    };
+  }, [leavingDid]);
+  const keepers =
+    leaving === undefined || !sentTo || sentTo.did !== leavingDid
+      ? []
+      : [...new Set([...sentTo.nodes.map(hostOf), leaving])].filter((h) => h !== host);
+
+  const finished = (vehicle: { tokenId: number; sending: boolean }) => {
+    clearDraft();
+    onDone?.();
+    setDone(vehicle);
+  };
+  useEffect(() => {
+    if (!onDone || done === null) return undefined;
+    // From "Connected" back to the cars, and the list is read again meanwhile.
+    const onPop = () => {
+      setConnectedHere((before) => [...before, done.tokenId]);
+      setDone(null);
+      setChosen(null);
+    };
+    window.addEventListener('popstate', onPop, { once: true });
+    return () => window.removeEventListener('popstate', onPop);
+  }, [done, onDone]);
 
   const connect = async () => {
     if (choice === null || running.current || !data) return;
@@ -217,8 +257,7 @@ export const ConnectCar = ({
         ...(code !== undefined && { code }),
         ...(leaving !== undefined && { leaving }),
       });
-      clearDraft();
-      setDone({ tokenId: choice, sending: link.state === 'sending' });
+      finished({ tokenId: choice, sending: link.state === 'sending' });
     } catch (error) {
       const why = connectFailure(error);
       if (why !== 'cancelled') reportNodeFailure('connect', error);
@@ -231,8 +270,7 @@ export const ConnectCar = ({
         link.nodeId === node.nodeId &&
         address === node.address
       ) {
-        clearDraft();
-        setDone({ tokenId: choice, sending: true });
+        finished({ tokenId: choice, sending: true });
       } else {
         setFailure({ why, publishing: failedPublishing(error), now });
         void reload();
@@ -251,15 +289,7 @@ export const ConnectCar = ({
           actions={
             <ActionBar>
               {only === undefined && listed.length > 1 && (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setConnectedHere((before) => [...before, done.tokenId]);
-                    setDone(null);
-                    setChosen(null);
-                    void reload();
-                  }}
-                >
+                <Button variant="secondary" onClick={() => window.history.back()}>
                   {t('connect_node.another')}
                 </Button>
               )}
@@ -403,9 +433,12 @@ export const ConnectCar = ({
         )}
         {leaving && !failure && (
           <Notice role="status">
-            <span className="wrap-anywhere">
-              {t('connect_node.moves', { host: leaving })}
-            </span>
+            <p className="wrap-anywhere">{t('connect_node.moves', { host: leaving })}</p>
+            {keepers.length > 0 && (
+              <p className="wrap-anywhere">
+                {t('connected_nodes.sent_before', { host: formatList(keepers) })}
+              </p>
+            )}
           </Notice>
         )}
         <Button variant="ghost" fullWidth onClick={onNodes} disabled={connecting}>
