@@ -133,7 +133,7 @@ const answer = async (request: Promise<Response>): Promise<unknown> => {
   try {
     response = await request;
   } catch {
-    // The caught error can name the address, with the code in it.
+    // The caught error can name what was asked for.
     throw new RelayError('no-answer');
   }
   const body: unknown = await response.json().catch(() => undefined);
@@ -155,10 +155,13 @@ const isDid = (value: unknown): value is string =>
 
 /** The node a connect link names. `unknown-node`: there's none, or the code was replaced. */
 export const fetchNode = async ({ node, code }: ConnectLink): Promise<RelayNode> => {
-  const query = new URLSearchParams({ code });
-  const url = `${relayUrl()}/v1/nodes/${encodeURIComponent(node)}?${query}`;
+  // In a header: web servers log the addresses they are asked for.
   const { nodeId, hostname, relayDid, address } = fieldsOf(
-    await answer(send(READ_TIMEOUT_MS)(url)),
+    await answer(
+      send(READ_TIMEOUT_MS)(`${relayUrl()}/v1/nodes/${encodeURIComponent(node)}`, {
+        headers: { 'X-Dimo-Connect-Code': code },
+      }),
+    ),
   );
   if (
     nodeId !== node ||

@@ -63,17 +63,17 @@ afterEach(() => {
 });
 
 describe('fetchNode', () => {
-  it('asks the relay with no credentials, no cookie and no referrer', async () => {
+  it('asks the relay with no credentials, no cookie and no referrer, and the code in no address', async () => {
     mockFetch.mockResolvedValue(json(NODE));
     expect(await fetchNode(LINK)).toEqual(NODE);
     const { url, init, headers } = sent();
-    expect(url).toBe(`${RELAY}/v1/nodes/acme?code=secret-code-123`);
+    expect(url).toBe(`${RELAY}/v1/nodes/acme`);
     expect(init).toMatchObject({
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       redirect: 'error',
     });
-    expect([...headers.keys()]).toEqual([]);
+    expect([...headers]).toEqual([['x-dimo-connect-code', LINK.code]]);
     expect(identityFor).not.toHaveBeenCalled();
   });
 
@@ -91,7 +91,7 @@ describe('fetchNode', () => {
   });
 
   it('never repeats the code or the relay’s text in an error', async () => {
-    mockFetch.mockRejectedValueOnce(new TypeError(`failed: ${RELAY}?code=${LINK.code}`));
+    mockFetch.mockRejectedValueOnce(new TypeError(`failed: ${RELAY} ${LINK.code}`));
     mockFetch.mockResolvedValueOnce(
       json({ error: 'unknown-node', message: LINK.code }, 404),
     );

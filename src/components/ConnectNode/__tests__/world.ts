@@ -89,7 +89,7 @@ export const makeWorld = async () => {
     const path = url.pathname;
     if (path.startsWith('/v1/nodes/')) {
       const id = path.slice('/v1/nodes/'.length);
-      if (!hosts[id] || url.searchParams.get('code') !== codes[id]) {
+      if (!hosts[id] || headers.get('X-Dimo-Connect-Code') !== codes[id] || url.search) {
         return json({ error: 'unknown-node', message: 'x' }, 404);
       }
       const hostname = hosts[id];
@@ -181,13 +181,16 @@ export const makeWorld = async () => {
     if (!log) return json({ error: 'not found' }, 404);
     if (what === 'control') {
       const [genesis] = log;
+      const last = log[log.length - 1];
+      const deactivated = last.type === 'plc_tombstone';
+      const hardDeleted = deactivated && last.services.dimo_delete?.endpoint === 'hard';
       const era = {
         number: 0,
         start: null,
         end: null,
         controlCommitment: genesis.controlCommitment,
       };
-      return json({ did, eras: [era], deactivated: false, hardDeleted: false });
+      return json({ did, eras: [era], deactivated, hardDeleted });
     }
     return json(
       log.map((operation) => ({
