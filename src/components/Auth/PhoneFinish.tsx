@@ -14,6 +14,7 @@ import { withTimeout } from '../../utils/withTimeout';
 import { Loader } from '../Shared/Loader';
 import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 import { PhoneAdded } from './PhoneAdded';
+import { PhoneLater } from './PhoneLater';
 import { PhoneProve } from './PhoneProve';
 import { SupportLink } from './SupportLink';
 
@@ -27,6 +28,8 @@ type View =
   | { step: 'moved_today' }
   /** The number isn't on: its proof ran out, or it couldn't be added now. */
   | { step: 'again'; why: 'expired' | 'unavailable' }
+  /** The session ended, so no new code could add it. */
+  | { step: 'later' }
   /** Only support can put a number on this account. */
   | { step: 'support' }
   | { step: 'prove'; phone?: string }
@@ -56,7 +59,7 @@ export const PhoneFinish: FC<{
   onDone: () => void;
   /** They'd rather not, where that differs. */
   onNotNow?: () => void;
-  /** The session ended. Without it, that reads as any other failure. */
+  /** The session ended. Without it, the number can be added another time. */
   onSignedOut?: () => void;
   asked?: boolean;
   /** They asked to change the account's number, so losing the old one isn't asked about. */
@@ -82,6 +85,11 @@ export const PhoneFinish: FC<{
   const leave = (go: () => void) => () => {
     forgetPhone();
     go();
+  };
+
+  const signedOut = () => {
+    if (onSignedOut) return leave(onSignedOut)();
+    setView({ step: 'later' });
   };
 
   const add = async (more: AttachFlags = {}) => {
@@ -117,8 +125,7 @@ export const PhoneFinish: FC<{
       case 'unavailable':
         return setView({ step: 'again', why: answer.kind });
       case 'signed_out':
-        if (onSignedOut) return leave(onSignedOut)();
-        return setView({ step: 'again', why: 'unavailable' });
+        return signedOut();
       case 'cannot_hold_phone':
         if (asked) return setView({ step: 'support' });
         return leave(onDone)();
@@ -175,8 +182,15 @@ export const PhoneFinish: FC<{
       );
     case 'prove':
       return (
-        <PhoneProve phone={view.phone} onProven={addProven} onNotNow={leave(onNotNow)} />
+        <PhoneProve
+          phone={view.phone}
+          onProven={addProven}
+          onNotNow={leave(onNotNow)}
+          onSignedOut={signedOut}
+        />
       );
+    case 'later':
+      return <PhoneLater onDone={leave(onDone)} />;
     case 'replace': {
       const { last2 } = view;
       return (

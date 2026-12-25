@@ -14,7 +14,8 @@ const mockSnooze = vi.fn();
 vi.mock('../../../services/accountStore', () => ({
   snoozePhoneOffer: (...a: unknown[]) => mockSnooze(...a),
 }));
-vi.mock('../../../services/sessionStamper', () => ({ getSessionJwt: () => 'their-jwt' }));
+let mockSession: string | null = 'their-jwt';
+vi.mock('../../../services/sessionStamper', () => ({ getSessionJwt: () => mockSession }));
 const mockUi = { setBusy: vi.fn() };
 vi.mock('../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 vi.mock('../../../context/AuthContext', () => ({
@@ -74,6 +75,7 @@ const toCode = async () => {
 };
 
 beforeEach(() => {
+  mockSession = 'their-jwt';
   mockSend.mockImplementation(async () => sent());
   mockProve.mockResolvedValue(PROOF);
 });
@@ -237,6 +239,47 @@ it('a check left for another number proves nothing, even once that one is texted
   expect(phoneProof().held()).toBeNull();
   expect(screen.queryByText('finish')).toBeNull();
   expect(mockReportOnce).not.toHaveBeenCalled();
+});
+
+describe('a session that ended while the offer was open', () => {
+  const later = async () => {
+    expect(
+      screen.getByRole('heading', { name: 'We couldn’t add your number' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('You can add a number later.')).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toEqual([button('Continue')]);
+    await click('Continue');
+    expect(onDone).toHaveBeenCalledTimes(1);
+    // They didn't say no.
+    expect(mockSnooze).not.toHaveBeenCalled();
+  };
+
+  it('texts nothing, and says the number can be added later', async () => {
+    mockSession = null;
+    await toCode();
+    expect(mockSend).not.toHaveBeenCalled();
+    await later();
+  });
+
+  it('nor a second text, once the first is out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await toCode();
+    await act(async () => vi.advanceTimersByTimeAsync(61_000));
+    mockSession = null;
+    await click('Send a new code');
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    await later();
+  });
+
+  it('on its own page leads to where it can be opened again', async () => {
+    const onSignedOut = vi.fn();
+    render(<PhoneAdd onDone={onDone} onSignedOut={onSignedOut} />);
+    mockSession = null;
+    typeNumber();
+    await click('Text me a code');
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('with a number', () => {

@@ -24,6 +24,8 @@ const mockForget = vi.fn();
 vi.mock('../../../context/AuthContext', () => ({
   useAuthContext: () => ({ forgetPhone: mockForget }),
 }));
+let mockSession: string | null = 'their-jwt';
+vi.mock('../../../services/sessionStamper', () => ({ getSessionJwt: () => mockSession }));
 const mockConsent = vi.fn();
 const mockSetConsent = vi.fn();
 vi.mock('../../../services/smsConsentService', () => ({
@@ -67,6 +69,7 @@ const enterCode = async () => {
 };
 
 beforeEach(() => {
+  mockSession = 'their-jwt';
   const { start, hold, drop } = phoneProof();
   hold(start(), PROOF);
   // As AuthContext does.
@@ -561,8 +564,32 @@ describe('a number the person asked to add', () => {
   });
 });
 
-it('a session that ended reads as a number that couldn’t be added, after a sign-in', async () => {
-  mockAttach.mockResolvedValue({ kind: 'signed_out' });
-  await open();
-  await heading('We couldn’t add your number');
+describe('after a sign-in, a session that ended', () => {
+  const laterOnly = async () => {
+    await heading('We couldn’t add your number');
+    expect(screen.getByText('You can add a number later.')).toBeInTheDocument();
+    // No new code could add it.
+    expect(screen.getAllByRole('button')).toEqual([await button('Continue')]);
+    expect(phoneProof().held()).toBeNull();
+    await click('Continue');
+    expect(onDone).toHaveBeenCalledTimes(1);
+  };
+
+  it('says the number can be added later, with Continue only', async () => {
+    mockAttach.mockResolvedValue({ kind: 'signed_out' });
+    await open();
+    await laterOnly();
+  });
+
+  it.each(['expired', 'unavailable'])(
+    'after %s, a new text isn’t sent once it has ended',
+    async (kind) => {
+      mockAttach.mockResolvedValue({ kind });
+      await open();
+      mockSession = null;
+      await click('Text me a code');
+      await laterOnly();
+      expect(mockSend).not.toHaveBeenCalled();
+    },
+  );
 });

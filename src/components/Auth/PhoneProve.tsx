@@ -30,13 +30,15 @@ const ERRORS = {
  * Proves a number for whoever is signed in: the number, then the code texted to
  * it. The proof is held in memory (usePhoneProof), and `onProven` says it's
  * there to be added (PhoneFinish). With `phone` it starts at the code. "Not
- * now" lets go of whatever is under way.
+ * now" lets go of whatever is under way. Nothing is texted once the session has
+ * ended (`onSignedOut`): it takes one to add the number.
  */
 export const PhoneProve: FC<{
   phone?: string;
   onProven: () => void;
   onNotNow: () => void;
-}> = ({ phone, onProven, onNotNow }) => {
+  onSignedOut: () => void;
+}> = ({ phone, onProven, onNotNow, onSignedOut }) => {
   const t = useT();
   const phoneProof = usePhoneProof();
   const [typed, setTyped] = useState(phone ? formatUsPhone(phone) : '');
@@ -51,9 +53,15 @@ export const PhoneProve: FC<{
   const flow = useRef(0);
   useStepHeading(proving ? 'code' : 'number');
 
-  const text = (to: string) => {
+  const text = async (to: string) => {
+    const session = getSessionJwt();
+    if (!session) {
+      phoneProof.drop();
+      onSignedOut();
+      throw new PhoneCodeError('unavailable');
+    }
     flow.current ||= phoneProof.start();
-    return sendPhoneCode(to, getSessionJwt() ?? undefined);
+    return sendPhoneCode(to, session);
   };
 
   const send = async () => {
