@@ -49,8 +49,6 @@ vi.mock('../../../services/smsConsentService', () => ({
   smsConsent: () => mockConsent(),
   setSmsConsent: (on: boolean) => mockSetConsent(on),
 }));
-let mockEmbedded = false;
-vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockEmbedded }));
 // Proving and adding a number have their own tests.
 const mockAdd = vi.fn();
 vi.mock('../PhoneAdd', () => ({
@@ -97,7 +95,6 @@ const texts = () => screen.queryByRole('switch', { name: 'Vehicle updates by tex
 const alert = () => screen.getByRole('alert');
 
 beforeEach(() => {
-  mockEmbedded = false;
   mockSession = { jwt: 'jwt', minutes: 10 };
   mockStatus = { signIn: 'on', offers: true, country: 'US' };
   account.read.mockResolvedValue(NUMBER);
@@ -105,7 +102,10 @@ beforeEach(() => {
   mockValidate.mockResolvedValue(true);
   mockConsent.mockResolvedValue({ state: 'off', canAsk: true });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('what it shows', () => {
   it('a number, when it was confirmed, and texts', async () => {
@@ -208,8 +208,12 @@ describe('what it shows', () => {
     expect(mockBack.mock.calls).toEqual([[{}, 'https://account.dimo.org', '']]);
   });
 
-  it('never opens embedded', async () => {
-    mockEmbedded = true;
+  it.each([
+    ['embedded', null],
+    ['in a frame that has an opener', {}],
+  ])('never opens %s', async (_, opener) => {
+    vi.stubGlobal('top', {});
+    vi.stubGlobal('opener', opener);
     await open();
     expect(alert()).toHaveTextContent('Open this page in its own window.');
     expect(account.read).not.toHaveBeenCalled();

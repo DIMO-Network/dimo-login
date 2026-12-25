@@ -1,7 +1,3 @@
-/* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
-let mockEmbedded = false;
-vi.mock('../../utils/isEmbed', () => ({ isEmbed: () => mockEmbedded }));
-
 import { getValidationsForState } from '..';
 import type { AllParams } from '../../types';
 
@@ -10,12 +6,14 @@ const errorFor = () =>
     .map((validate) => validate({} as AllParams))
     .find((result) => !result.isValid)?.error;
 
-beforeEach(() => {
-  mockEmbedded = false;
-});
+afterEach(() => vi.unstubAllGlobals());
 
-it('refuses the phone number page embedded, before anyone signs in', () => {
-  mockEmbedded = true;
+it.each([
+  ['embedded', null],
+  ['in a frame that has an opener', {}],
+])('refuses the phone number page %s, before anyone signs in', (_, opener) => {
+  vi.stubGlobal('top', {});
+  vi.stubGlobal('opener', opener);
   expect(errorFor()).toEqual({
     title: expect.objectContaining({ key: 'phone.number_label' }),
     message: expect.objectContaining({ key: 'apps.embedded' }),
@@ -23,5 +21,7 @@ it('refuses the phone number page embedded, before anyone signs in', () => {
 });
 
 it('lets the phone number page open in a popup or a tab', () => {
+  expect(errorFor()).toBeUndefined();
+  vi.stubGlobal('opener', {});
   expect(errorFor()).toBeUndefined();
 });

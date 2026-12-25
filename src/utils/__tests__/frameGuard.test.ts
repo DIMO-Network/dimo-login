@@ -7,34 +7,46 @@ import {
 } from '../frameGuard';
 import { UiStates } from '../../enums';
 
-let mockEmbedded = false;
-vi.mock('../isEmbed', () => ({ isEmbed: () => mockEmbedded }));
+/** Puts this page in another site's frame, as the browser shows it. */
+const frame = () => vi.stubGlobal('top', {});
 
 const CLIENT_ID = '0xb92d74B468B4047289AEa7c9B953066E39768C16';
 const REDIRECT_URI = 'https://app.example/callback';
 
 beforeEach(() => {
-  mockEmbedded = false;
   resetEmbedParams();
   window.history.pushState({}, '', '/');
 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe('signingInFrame', () => {
   it.each([...SIGNING_STATES])('stops %s embedded', (state) => {
-    mockEmbedded = true;
+    frame();
     expect(signingInFrame(state)).toBe(true);
     expect(signingInFrame(UiStates.EMAIL_INPUT, state)).toBe(true);
   });
 
   it('stops the pages that change the account, too', () => {
-    mockEmbedded = true;
+    frame();
     expect(signingInFrame(UiStates.CONNECTED_APPS)).toBe(true);
     expect(signingInFrame(UiStates.PHONE_NUMBER)).toBe(true);
   });
 
-  it.each([...SIGNING_STATES])('lets %s run in a popup or a page of its own', (state) => {
-    expect(signingInFrame(state)).toBe(false);
+  // window.open(url, 'name') onto a frame of that name gives it an opener.
+  it.each([...SIGNING_STATES])('stops %s in a frame that has an opener', (state) => {
+    frame();
+    vi.stubGlobal('opener', {});
+    expect(signingInFrame(state)).toBe(true);
   });
+
+  it.each([...SIGNING_STATES])(
+    'lets %s run in a page of its own, or a popup',
+    (state) => {
+      expect(signingInFrame(state)).toBe(false);
+      vi.stubGlobal('opener', {});
+      expect(signingInFrame(state)).toBe(false);
+    },
+  );
 
   it.each([
     UiStates.EMAIL_INPUT,
@@ -48,7 +60,7 @@ describe('signingInFrame', () => {
     UiStates.TRANSACTION_CANCELLED,
     UiStates.VEHICLES_SHARED_SUCCESS,
   ])('lets sign-in screen %s run embedded', (state) => {
-    mockEmbedded = true;
+    frame();
     expect(signingInFrame(state, undefined, null)).toBe(false);
   });
 });

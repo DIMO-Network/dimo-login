@@ -31,7 +31,7 @@ import {
 import type { AccountPhone } from '../../services/v2/accountPhone';
 import { phoneOffered, phoneStatus } from '../../services/v2/phoneStatus';
 import { signInStepsWithSigner } from '../../services/walletLoader';
-import { isEmbed } from '../../utils/isEmbed';
+import { isFramed } from '../../utils/isEmbed';
 import { backToThirdParty } from '../../utils/messageHandler';
 import { formatUsPhone } from '../../utils/phoneNumber';
 import { withTimeout } from '../../utils/withTimeout';
@@ -467,11 +467,11 @@ const PhoneNumberPage: FC = () => {
 
 /**
  * entryState=PHONE_NUMBER, linked from account.dimo.org and from the emails
- * about a number. Embedded it is refused (also before sign-in, see
+ * about a number. In a frame it is refused (also before sign-in, see
  * phoneNumberValidations): a page around it could draw over what it changes.
  */
 export const PhoneNumber: FC = () =>
-  isEmbed() ? (
+  isFramed() ? (
     <ErrorContent
       title={message('phone.number_label')}
       message={message('apps.embedded')}

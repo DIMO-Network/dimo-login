@@ -103,6 +103,7 @@ vi.mock('../utils/onIdle', () => ({
 vi.mock('@sentry/react', () => ({ captureException: () => {} }));
 vi.mock('../utils/isEmbed', () => ({
   isEmbed: () => mockApp.embedded,
+  isFramed: () => mockApp.embedded,
   getEmbedderOrigin: () => null,
 }));
 
