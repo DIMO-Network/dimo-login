@@ -45,6 +45,40 @@ it('trades the signed challenge for the app’s token', async () => {
   );
 });
 
+it.each([
+  [
+    'the challenge is asked for',
+    generateChallenge,
+    { challenge: 'sign me', state: 'st' },
+  ],
+  ['it is signed', signChallenge, null],
+])('left while %s, it goes no further', async (_, step, data) => {
+  vi.mocked(signChallenge).mockClear();
+  vi.mocked(submitWeb3Challenge).mockClear();
+  vi.mocked(generateChallenge).mockResolvedValue({
+    success: true,
+    data: { challenge: 'sign me', state: 'st' },
+  } as never);
+  const leaving = new AbortController();
+  vi.mocked(step).mockImplementationOnce((async () => {
+    leaving.abort();
+    return data ? { success: true, data } : '0xsignature';
+  }) as never);
+
+  await expect(
+    authenticateUser(
+      '0x2222222222222222222222222222222222222222',
+      'https://app.example/cb',
+      'sub-jun',
+      passkey,
+      { left: leaving.signal },
+    ),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  // The wallet may hold another person's session by then.
+  expect(signChallenge).toHaveBeenCalledTimes(data ? 0 : 1);
+  expect(submitWeb3Challenge).not.toHaveBeenCalled();
+});
+
 it('never takes an app DID to dex: the Turnkey session only, and no token', async () => {
   const result = await authenticateUser(
     'did:dimo:appappappappappappappapp' as never,
