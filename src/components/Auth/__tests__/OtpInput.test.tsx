@@ -658,6 +658,44 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
     });
     expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
   });
+
+  it('a text waits 60 s, on its own screen and from the email’s; an email still 30 s', async () => {
+    mockAuth.user = {
+      email: 'jun@example.com',
+      subOrganizationId: 'sub-jun',
+      hasPhone: true,
+    };
+    render(<OtpInput email="" />);
+    const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+    const press = (name: RegExp) =>
+      act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+    const channels = () => mockRequestV2Code.mock.calls.map(([, via]) => via);
+    await pass(1000);
+    await press(/^Text me a code instead/);
+    expect(resend()).toHaveTextContent(/60 s/);
+
+    await pass(30_000);
+    // Past the email's gap, not the text's: accounts would send no second text.
+    await press(/^Send a new code/);
+    expect(channels()).toEqual(['email', 'sms']);
+    await press(/^Email me a code instead/);
+    expect(channels()).toEqual(['email', 'sms', 'email']);
+    expect(resend()).toHaveTextContent(/ 30 s/);
+
+    await press(/^Text me a code instead · in 30 s/);
+    expect(channels()).toHaveLength(3);
+    await pass(30_000);
+    await press(/^Text me a code instead$/);
+    expect(channels()).toEqual(['email', 'sms', 'email', 'sms']);
+    await pass(59_000);
+    await press(/^Send a new code · in \d s/);
+    expect(channels()).toHaveLength(4);
+    // The clock on screen ticks once a second.
+    await pass(2000);
+    await press(/^Send a new code$/);
+    expect(channels().at(-1)).toBe('sms');
+    expect(channels()).toHaveLength(5);
+  });
 });
 
 describe('"Use a passkey instead"', () => {

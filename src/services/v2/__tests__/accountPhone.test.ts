@@ -394,6 +394,9 @@ describe('detachAccountPhone', () => {
     answers[DELETE] = () => new Promise(() => {});
     answers[ME] = () => new Promise(() => {});
     const removing = detachAccountPhone(SUB);
+    // Stamping takes real time: a request still to come would count as the next
+    // test's.
+    await vi.waitFor(() => expect(sent(DELETE)).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(31_000);
     await expect(removing).resolves.toEqual({ kind: 'unknown' });
   });

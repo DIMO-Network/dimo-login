@@ -22,11 +22,13 @@ import { reportOnce } from '../../utils/reportOnce';
 type Channel = 'email' | 'sms';
 
 /**
- * accounts v2 sends a second code on the same channel no sooner than this
- * (V2_EMAIL_CODE_MIN_INTERVAL_SECONDS): one asked for sooner is never sent,
- * and the code already sent stops being the one the screen checks.
+ * accounts v2 sends a second code on the same channel no sooner than this. An
+ * email asked for sooner (V2_EMAIL_CODE_MIN_INTERVAL_SECONDS) is never sent, and
+ * the code already sent stops being the one the screen checks. A number gets one
+ * text a minute, whoever asks: sooner, accounts answers with the code still
+ * live and texts nothing.
  */
-const V2_CODE_GAP_MS = 30_000;
+const V2_CODE_GAP_MS: Record<Channel, number> = { email: 30_000, sms: 60_000 };
 /**
  * How long a code is checked before the ways out come back. The check goes on
  * (a deploy alone can take minutes) until the person takes one.
@@ -84,7 +86,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const waitSeconds = (via: Channel) => {
     const at = sentAt[via];
     if (at === undefined) return 0;
-    return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS - now) / 1000));
+    return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS[via] - now) / 1000));
   };
   const withWait = (label: string, seconds: number) =>
     seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
