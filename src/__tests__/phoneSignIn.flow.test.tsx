@@ -1087,7 +1087,22 @@ describe('a number on no account, then the email', () => {
       </UIManagerProvider>,
     );
     fireEvent.click(await button('sign something'));
-    expect(await button('Text me a code instead')).toBeInTheDocument();
+    const instead = await button('Text me a code instead');
+    await waitFor(() => expect(lines().at(-1)).toBe('POST /email-codes'));
+    fireEvent.click(instead);
+    await waitFor(() =>
+      expect(calls('POST /email-codes').at(-1)!.body.channel).toBe('sms'),
+    );
+    await enterCode();
+    // The passkey's offer, as after any code of an account's own.
+    fireEvent.click(await button('Not now'));
+    await waitFor(() => expect(signIns()).toBe(2));
+    // accounts emails the account about a texted code itself, by this browser's key.
+    const deviceKey = localStorage.getItem('dimo_device_key');
+    expect(deviceKey).toBeTruthy();
+    const [emailed, texted] = calls('POST /login/email').map(({ body }) => body);
+    expect(emailed).not.toHaveProperty('deviceKey');
+    expect(texted.deviceKey).toBe(deviceKey);
   });
 });
 

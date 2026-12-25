@@ -418,8 +418,26 @@ describe('every code is a v2 code (Turnkey retires the v1 one)', () => {
     ]);
     expect(requests().some(({ url }) => url.includes('/auth/otp'))).toBe(false);
     expect(mockComplete).toHaveBeenCalledWith(
-      expect.objectContaining({ otpId: 'code-1', encryptionTarget: 'target-1' }),
+      expect.objectContaining({
+        otpId: 'code-1',
+        encryptionTarget: 'target-1',
+        texted: true,
+      }),
     );
+  });
+
+  it('a text that didn’t go out leaves the emailed code an emailed one', async () => {
+    mockAuth.user = { ...mockAuth.user, hasPhone: true };
+    await renderSent();
+    mockRequestV2Code.mockRejectedValueOnce(new V2CodeError('unavailable', 'x'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
+    });
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete.mock.lastCall![0]).not.toHaveProperty('texted');
   });
 
   it('a resend waits the 30 s accounts v2 asks for', async () => {

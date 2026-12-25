@@ -969,6 +969,21 @@ describe('AuthContext passkey offer', () => {
     expect(setUiState).not.toHaveBeenCalled();
   });
 
+  it('after a code texted instead of emailed, accounts tells the account itself', async () => {
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(offerSteps(false));
+    await act(() => auth.completeOTPLogin({ ...CODE, texted: true }));
+    expect(auth.jwt).toBe(JWT);
+    expect(v2CodeSession).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ texted: true }),
+      expect.anything(),
+      undefined,
+    );
+    expect(sendSignInNotice).not.toHaveBeenCalled();
+  });
+
   it('after a code sign-in, offers a passkey before going on, and goes on once', async () => {
     await signInByCode(offerSteps(true));
 

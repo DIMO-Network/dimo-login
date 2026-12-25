@@ -163,6 +163,8 @@ interface OTPAuthArgs {
   v2?: boolean;
   /** Turnkey's target for the code, which is sealed to it on this device. */
   encryptionTarget?: string;
+  /** The code went to the account's phone ("Text me a code instead"). */
+  texted?: boolean;
 }
 
 /** Turnkey's token for a stored session; only a v2 code's has one. */
@@ -468,18 +470,22 @@ export const AuthProvider = ({
       stopIfLeft(left);
       codeLogin.current = { codeId: args.otpId, login };
     }
-    await signInWithCode(steps, login, { left });
+    await signInWithCode(steps, login, { left, told: args.texted });
   };
 
   /**
-   * From the session a code opened to signed in. `texted`: the code went to a
-   * number, so there is none to offer, and accounts has told the account of
-   * the sign-in already (/v2/login/phone).
+   * From the session a code opened to signed in. `texted`: the person signed in
+   * with a number, so there is none to offer. `told`: the code was a text, and
+   * accounts tells the account of such a sign-in itself.
    */
   const signInWithCode = async (
     steps: SignInSteps,
     { account: opened, stamper, session }: CodeSession,
-    { texted = false, left }: { texted?: boolean; left?: AbortSignal } = {},
+    {
+      texted = false,
+      told = texted,
+      left,
+    }: { texted?: boolean; told?: boolean; left?: AbortSignal } = {},
   ) => {
     setUser(opened);
     const me = await steps.readAccount(session.session);
@@ -510,7 +516,7 @@ export const AuthProvider = ({
       finishPhone,
       offerPasskey,
       offerPhone,
-      noticeSession: texted ? undefined : session.session,
+      noticeSession: told ? undefined : session.session,
     });
   };
 

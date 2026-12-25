@@ -59,6 +59,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const [otpId, setOtpId] = useState('');
   // A v2 code's target (Turnkey's): the code is sealed to it on this device.
   const [encryptionTarget, setEncryptionTarget] = useState('');
+  // The code to check went by text: not the same as `channel` once a send fails.
+  const [texted, setTexted] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
@@ -125,6 +127,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     setNow(at);
     setOtpId(codeId);
     setEncryptionTarget(target);
+    setTexted(via === 'sms');
     setResent(isResend);
   };
 
@@ -175,7 +178,10 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     try {
       setVerifying(true);
       setError(null);
-      await completeOTPLogin({ otpId, otpCode: code, encryptionTarget }, check.signal);
+      await completeOTPLogin(
+        { otpId, otpCode: code, encryptionTarget, ...(texted && { texted }) },
+        check.signal,
+      );
     } catch (err: unknown) {
       if (check.signal.aborted) return;
       // The code was right, and no code will do (reported where it was thrown).

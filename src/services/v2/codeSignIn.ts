@@ -24,6 +24,7 @@ import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
 import type { UserObject } from '../../models/user';
 import { reportOnce } from '../../utils/reportOnce';
 import type { SignInSteps } from '../walletLoader';
+import { getDeviceKey } from '../signInNotice';
 import type { TurnkeySessionData } from '../turnkeyService';
 import type { TStamper } from '../../utils/authUtils';
 
@@ -196,7 +197,8 @@ export type ClientSignature = {
  * Opens the session (OTP_LOGIN_V2) on the token: sessionPublicKey becomes the
  * session's API key, and clientSignature proves this page holds the token's key.
  * NoAccountForEmailError when the email has no account; AccountNeedsSupportError
- * when only support can sign it in.
+ * when only support can sign it in. `deviceKey` goes with a texted code's login:
+ * accounts emails the account about that one itself, unless it knows this browser.
  */
 export const loginWithV2Code = async (args: {
   email: string;
@@ -204,6 +206,7 @@ export const loginWithV2Code = async (args: {
   verificationToken: string;
   sessionPublicKey: string;
   clientSignature: ClientSignature;
+  deviceKey?: string;
 }): Promise<V2CodeLogin> => {
   const res = await post('/v2/login/email', args);
   // accounts' 409s: final with no Retry-After, temporary with one.
@@ -328,8 +331,16 @@ export const openedSession = (
   };
 };
 
-/** The code as typed, with the codeId it was sent under and the target to seal it to. */
-export type V2Code = { otpId: string; otpCode: string; encryptionTarget?: string };
+/**
+ * The code as typed, with the codeId it was sent under and the target to seal
+ * it to. `texted`: it went to the account's phone, not its email.
+ */
+export type V2Code = {
+  otpId: string;
+  otpCode: string;
+  encryptionTarget?: string;
+  texted?: boolean;
+};
 
 /**
  * Proves the code: a key for this page (`key`, or a new one), the code sealed
@@ -405,6 +416,7 @@ export const v2CodeSession = async (
       verificationToken,
       sessionPublicKey: sessionKey.publicKey,
       clientSignature,
+      ...(code.texted && { deviceKey: getDeviceKey() ?? undefined }),
     });
   } catch (error) {
     if (proofStillGood(error)) keepProvenCode(codeId, email, proof);
