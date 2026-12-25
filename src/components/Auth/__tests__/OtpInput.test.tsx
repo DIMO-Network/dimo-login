@@ -12,6 +12,8 @@ import {
 // Every request the screen makes; a v1 `/auth/otp` call would show here.
 const fetchMock = vi.fn();
 const mockComplete = vi.fn();
+/** Aborted once the person leaves the code being checked. */
+let mockLeft: AbortSignal;
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
 const mockRequestV2Code = vi.fn();
@@ -25,7 +27,10 @@ const mockAuth = {
     subOrganizationId: string;
     hasPhone?: boolean;
   },
-  completeOTPLogin: mockComplete,
+  completeOTPLogin: (args: unknown, left: AbortSignal) => {
+    mockLeft = left;
+    return mockComplete(args);
+  },
   resetUser: mockResetUser,
   signInWithPasskeySession: mockPasskeySignIn,
 };
@@ -817,6 +822,64 @@ describe('"Use a passkey instead"', () => {
     await renderSent();
     expect(screen.queryByRole('button', { name: 'Use a passkey instead' })).toBeNull();
     phoneProof.drop();
+  });
+
+  it('with a phone number held, the way out is another email, which keeps the number', async () => {
+    const phoneProof = renderHook(() => usePhoneProof()).result.current;
+    phoneProof.hold(phoneProof.start(), { phone: '+12125550199' } as never);
+    await renderSent();
+    expect(screen.queryByRole('button', { name: 'Use another account' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another email' }));
+    expect(mockSetUiState).toHaveBeenCalledWith(UiStates.PHONE_EMAIL, {
+      setBack: true,
+      removeCurrent: true,
+    });
+    expect(mockResetUser).not.toHaveBeenCalled();
+    expect(phoneProof.held()).not.toBeNull();
+    phoneProof.drop();
+  });
+
+  describe('a check that never answers', () => {
+    const other = () => screen.getByRole('button', { name: 'Use another account' });
+    const verifyForever = async () => {
+      let fail!: (error: unknown) => void;
+      mockComplete.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      const view = render(<OtpInput email="" />);
+      await act(async () => void vi.advanceTimersByTime(1000));
+      fireEvent.paste(boxes()[0], { clipboardData: { getData: () => '481234' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+      });
+      return { ...view, fail };
+    };
+
+    it('gives Back and “Use another account” back after 15 s, and leaving ends the check', async () => {
+      const { fail } = await verifyForever();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(14_000)));
+      expect(other()).toHaveAttribute('aria-disabled', 'true');
+      expect(mockSetBusy).toHaveBeenLastCalledWith(true);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+      expect(mockSetBusy).toHaveBeenLastCalledWith(false);
+      expect(other()).not.toHaveAttribute('aria-disabled');
+      // Still running, in case it answers: nothing else starts beside it.
+      expect(
+        screen.getByRole('button', { name: 'Use a passkey instead' }),
+      ).toHaveAttribute('aria-disabled', 'true');
+      expect(mockLeft.aborted).toBe(false);
+
+      fireEvent.click(other());
+      expect(mockLeft.aborted).toBe(true);
+      expect(mockSetUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
+      await act(async () => fail(new DOMException('left', 'AbortError')));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(mockReportOnce).not.toHaveBeenCalled();
+    });
+
+    it('Back, which takes the screen away, ends it too', async () => {
+      const { unmount } = await verifyForever();
+      unmount();
+      expect(mockLeft.aborted).toBe(true);
+    });
   });
 
   it('while a code is being verified, Back is hidden', async () => {

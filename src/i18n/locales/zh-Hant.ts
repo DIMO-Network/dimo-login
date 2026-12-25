@@ -174,6 +174,7 @@ const zhHant: LocaleResources = {
   'otp.body_sms': '我們已透過簡訊將6位數驗證碼傳送至你帳戶的手機號碼。',
   'otp.text_instead': '改用簡訊接收驗證碼',
   'otp.email_instead': '改用電子郵件接收驗證碼',
+  'otp.other_email': '使用其他電子郵件',
   'otp.use_passkey': '改用密碼金鑰',
   'phone.title': '新增手機號碼',
   'phone.why': '手邊沒有電子郵件時，也能透過簡訊驗證碼登入。',

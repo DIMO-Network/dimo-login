@@ -170,6 +170,7 @@ const zhHans: LocaleResources = {
   'otp.body_sms': '我们已通过短信向你账户的手机号码发送6位验证码。',
   'otp.text_instead': '改为通过短信接收验证码',
   'otp.email_instead': '改为通过电子邮件接收验证码',
+  'otp.other_email': '使用其他邮箱',
   'otp.use_passkey': '改用通行密钥',
   'phone.title': '添加手机号码',
   'phone.why': '手边没有邮箱时，也可以通过短信验证码登录。',

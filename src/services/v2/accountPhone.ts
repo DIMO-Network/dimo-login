@@ -22,11 +22,14 @@ import { reportOnce } from '../../utils/reportOnce';
 import { withTimeout } from '../../utils/withTimeout';
 import { getSessionJwt, getSessionStamper } from '../sessionStamper';
 import { getKernelSigner } from '../turnkeyService';
+import { readAccount } from './accountSession';
 import { sdkConfig } from './sdkConfig';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 /** The whole of it, Turnkey's part included: the sign-in waits behind it. */
 const TOTAL_TIMEOUT_MS = 25_000;
+/** Reading the account after that, when nobody said what came of it. */
+const CHECK_TIMEOUT_MS = 6_000;
 
 /** What the person said to accounts' questions about this number. */
 export type AttachFlags = { replace?: boolean; move?: boolean };
@@ -94,6 +97,12 @@ const unanswered = (error: unknown): boolean => {
   );
 };
 
+/** The account as accounts has it now; null when that can't be read in time. */
+const accountNow = (session: string) =>
+  withTimeout(readAccount(session), CHECK_TIMEOUT_MS, 'reading the account').catch(
+    () => null,
+  );
+
 // The request on its way: a second click, or a screen shown again, shares it.
 let sending: {
   proof: PhoneCodeProof;
@@ -104,7 +113,8 @@ let sending: {
 /**
  * Puts the proven number on the account, with the person's answers so far. A
  * request that got no answer is sent once more, with the same proof, which
- * accounts takes twice. `stillHeld`: whether the number is still this person's
+ * accounts takes twice; when nothing answers that either, the account itself says
+ * whether the number is on it. `stillHeld`: whether the number is still this person's
  * to add; asked right before each request, since someone else may have signed
  * in while Turnkey was asked.
  */
@@ -130,8 +140,8 @@ export const attachProvenPhone = ({
       return cfg.fetchImpl!(input, init);
     },
   };
+  const live = liveSession();
   const send = async (): Promise<AttachAnswer> => {
-    const live = liveSession();
     if (!live) return { kind: 'unavailable' };
     const args = { session: live.session, subOrganizationId, proof, replace, move };
     const { hasPhone } = await attachPhone(guarded, live.turnkey, args).catch(
@@ -144,9 +154,15 @@ export const attachProvenPhone = ({
   };
 
   const answer = withTimeout(send(), TOTAL_TIMEOUT_MS, 'adding a phone number')
-    .catch((error: unknown) =>
-      stillHeld() ? answerOf(error) : ({ kind: 'dropped' } as const),
-    )
+    .catch(async (error: unknown): Promise<AttachAnswer> => {
+      if (stillHeld() && live && unanswered(error)) {
+        const now = await accountNow(live.session);
+        if (now?.phone?.number === proof.phone) {
+          return { kind: 'added', hasPhone: now.hasPhone };
+        }
+      }
+      return stillHeld() ? answerOf(error) : { kind: 'dropped' };
+    })
     .finally(() => {
       if (sending?.answer === answer) sending = null;
     });

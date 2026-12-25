@@ -74,7 +74,12 @@ interface AuthContextProps {
   setUser: React.Dispatch<React.SetStateAction<UserObject>>;
   jwt: string;
   setJwt: React.Dispatch<React.SetStateAction<string>>;
-  completeOTPLogin: (args: OTPAuthArgs) => Promise<void>;
+  /**
+   * Signs in with an emailed (or texted) code, or goes on to sign-up. `left`:
+   * aborted once the person leaves the code's screen; it then signs nobody in,
+   * and rejects with an AbortError.
+   */
+  completeOTPLogin: (args: OTPAuthArgs, left?: AbortSignal) => Promise<void>;
   /**
    * Signs in with a code texted to a number (PHONE_CODE): the account that has
    * it, or, when none does, on to the person's email with the number proven
@@ -164,7 +169,7 @@ interface OTPAuthArgs {
 const jwtOf = (session: TurnkeySessionData): string | undefined =>
   session.sessionType === 'otp_session' ? session.session : undefined;
 
-/** Ends a passkey sign-in the person has left, before it changes anything. */
+/** Ends a sign-in the person has left, before it changes anything. */
 const stopIfLeft = (left?: AbortSignal) => {
   if (left?.aborted) throw new DOMException('The sign-in was left', 'AbortError');
 };
@@ -269,9 +274,11 @@ export const AuthProvider = ({
    * signed in, so the number is let go instead.
    */
   const phoneToFinish = async (): Promise<boolean> => {
-    if (!phoneProof.held()) return false;
+    const proof = phoneProof.held();
+    if (!proof) return false;
     if (await passkeyOffer.finishLoads()) return phoneProof.held() !== null;
-    phoneProof.drop();
+    // Not one proven since, by someone who has left this sign-in.
+    if (phoneProof.held() === proof) phoneProof.drop();
     return false;
   };
 
@@ -442,23 +449,26 @@ export const AuthProvider = ({
    * goes on to sign-up, which uses the same proof. With a phone number held, its
    * key seals the code and becomes the session's: one key for the whole sign-in.
    */
-  const completeOTPLogin = async (args: OTPAuthArgs) => {
+  const completeOTPLogin = async (args: OTPAuthArgs, left?: AbortSignal) => {
     const steps = await signInStepsWithSigner();
     // codeSignIn loads only here.
     const { v2CodeSession, NoAccountForEmailError } =
       await import('../services/v2/codeSignIn');
+    stopIfLeft(left);
     let login = codeLogin.current?.codeId === args.otpId ? codeLogin.current.login : null;
     if (!login) {
       try {
         login = await v2CodeSession(user, args, steps, phoneProof.held()?.sessionKey);
       } catch (error) {
+        stopIfLeft(left);
         if (!(error instanceof NoAccountForEmailError)) throw error;
         signUp.begin(user.email, args.otpId);
         return;
       }
+      stopIfLeft(left);
       codeLogin.current = { codeId: args.otpId, login };
     }
-    await signInWithCode(steps, login);
+    await signInWithCode(steps, login, { left });
   };
 
   /**
@@ -469,14 +479,17 @@ export const AuthProvider = ({
   const signInWithCode = async (
     steps: SignInSteps,
     { account: opened, stamper, session }: CodeSession,
-    { texted = false }: { texted?: boolean } = {},
+    { texted = false, left }: { texted?: boolean; left?: AbortSignal } = {},
   ) => {
     setUser(opened);
     const me = await steps.readAccount(session.session);
+    stopIfLeft(left);
     await steps.ensureDeployed(session.session, me);
+    stopIfLeft(left);
     // The login itself doesn't say whether the account can sign in by text.
     const account = { ...opened, hasPhone: me.hasPhone ?? opened.hasPhone };
     const result = await authenticate(account, steps, stamper, { jwt: session.session });
+    stopIfLeft(left);
     // A number proven on the way comes first, and alone.
     const finishPhone = await phoneToFinish();
     // Only here: never after a passkey sign-in or a silent resume. The passkey
@@ -491,6 +504,7 @@ export const AuthProvider = ({
       !offerPasskey &&
       !texted &&
       (await passkeyOffer.decidePhone(account));
+    stopIfLeft(left);
     codeLogin.current = null;
     completeLogin(account, result, session, {
       finishPhone,

@@ -185,6 +185,7 @@ const ja: LocaleResources = {
   'otp.body_sms': 'アカウントの電話番号に6桁のコードをSMSで送信しました。',
   'otp.text_instead': '代わりにSMSでコードを受け取る',
   'otp.email_instead': '代わりにメールでコードを受け取る',
+  'otp.other_email': '別のメールアドレスを使用',
   'otp.use_passkey': '代わりにパスキーを使う',
   'phone.title': '電話番号を追加',
   'phone.why': 'メールを確認できないときも、SMSで届くコードでサインインできます。',

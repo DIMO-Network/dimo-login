@@ -205,6 +205,7 @@ const es: PluralLocaleResources = {
     'Enviamos un código de 6 dígitos por SMS al número de teléfono de tu cuenta.',
   'otp.text_instead': 'Envíame un código por SMS',
   'otp.email_instead': 'Envíame un código por correo',
+  'otp.other_email': 'Usar otro correo',
   'otp.use_passkey': 'Usar una clave de acceso',
   'phone.title': 'Agrega un número de teléfono',
   'phone.why': 'Inicia sesión con un código por SMS cuando no tengas tu correo a mano.',

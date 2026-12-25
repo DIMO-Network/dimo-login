@@ -24,6 +24,7 @@ import { resetReportOnce } from '../../../utils/reportOnce';
 import { json, meAnswer, tokenFor } from './codeFixtures';
 
 const PUT = 'PUT https://accounts.dev.dimo.org/api/v2/me/phone';
+const ME = 'GET https://accounts.dev.dimo.org/api/v2/me';
 const DELETE = 'DELETE https://accounts.dev.dimo.org/api/v2/me/phone';
 const WHOAMI = 'POST https://turnkey.test/public/v1/query/whoami';
 const PHONE = '+12125550123';
@@ -180,8 +181,10 @@ describe('attachProvenPhone', () => {
 
   it('two tries without an answer are enough, and are reported without the number', async () => {
     answers[PUT] = () => refuse(503, 'unavailable');
+    answers[ME] = () => json(200, meAnswer());
     await expect(attach()).resolves.toEqual({ kind: 'unavailable' });
     expect(sent(PUT)).toHaveLength(2);
+    expect(sent(ME)).toHaveLength(1);
     expect(sentry.captureMessage.mock.calls).toEqual([
       ['Phone number not added', { level: 'error', extra: { status: 503 } }],
     ]);
@@ -246,9 +249,53 @@ describe('attachProvenPhone', () => {
   it('gives up in time when nobody answers', async () => {
     vi.useFakeTimers();
     answers[WHOAMI] = () => new Promise(() => {});
+    // Nor when the account is read.
+    answers[ME] = () => new Promise(() => {});
     const answer = attach();
-    await vi.advanceTimersByTimeAsync(25_000);
+    await vi.advanceTimersByTimeAsync(31_000);
     await expect(answer).resolves.toEqual({ kind: 'unavailable' });
+  });
+
+  describe('the answers were lost, but accounts recorded the number', () => {
+    beforeEach(() => {
+      answers[ME] = added;
+    });
+
+    it('after two tries, the account says so', async () => {
+      answers[PUT] = () => Promise.reject(new TypeError('Failed to fetch'));
+      await expect(attach()).resolves.toEqual({ kind: 'added', hasPhone: true });
+      expect(sent(PUT)).toHaveLength(2);
+      expect(sent(ME)).toHaveLength(1);
+      expect(sent(ME)[0].session).toBe('Bearer session-jwt');
+      expect(sentry.captureMessage).not.toHaveBeenCalled();
+    });
+
+    it('after the time allowed, too', async () => {
+      vi.useFakeTimers();
+      answers[PUT] = () => new Promise(() => {});
+      const answer = attach();
+      await vi.advanceTimersByTimeAsync(25_000);
+      await expect(answer).resolves.toEqual({ kind: 'added', hasPhone: true });
+    });
+
+    it('another number on the account isn’t this one', async () => {
+      answers[PUT] = () => refuse(503, 'unavailable');
+      answers[ME] = () =>
+        json(
+          200,
+          meAnswer({
+            hasPhone: true,
+            phone: { number: '+12125550188', verifiedAt: '2026-12-01T12:00:00Z' },
+          }),
+        );
+      await expect(attach()).resolves.toEqual({ kind: 'unavailable' });
+    });
+
+    it('a refusal is an answer: the account isn’t read', async () => {
+      answers[PUT] = () => refuse(410, 'phone_code_expired');
+      await expect(attach()).resolves.toEqual({ kind: 'expired' });
+      expect(sent(ME)).toEqual([]);
+    });
   });
 });
 

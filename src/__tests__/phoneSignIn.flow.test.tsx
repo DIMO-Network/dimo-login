@@ -10,6 +10,7 @@
 import React from 'react';
 import {
   act,
+  cleanup,
   configure,
   fireEvent,
   render,
@@ -165,7 +166,7 @@ vi.mock('../services/signInSteps', async (importOriginal) => {
 });
 
 import App from '../App';
-import { AuthProvider } from '../context/AuthContext';
+import { AuthProvider, useAuthContext } from '../context/AuthContext';
 import { UIManagerProvider } from '../context/UIManagerContext';
 import { usePhoneProof } from '../hooks/usePhoneProof';
 import {
@@ -308,6 +309,7 @@ const calls = (line: string) => requests.filter((request) => request.line === li
 
 const consoleCalls: unknown[][] = [];
 beforeEach(() => {
+  document.cookie = `${COOKIE}=; Max-Age=0`;
   localStorage.clear();
   sessionStorage.clear();
   phoneProof().drop();
@@ -396,6 +398,14 @@ const proveNumber = async () => {
   await enterNumber(UNKNOWN);
   await enterCode();
   await screen.findByRole('heading', { name: 'What’s your email?' });
+};
+const COOKIE = 'auth_token_0x2222222222222222222222222222222222222222';
+/** As a screen that signs does: it asks for a code once the session has ended. */
+const Renew = () => {
+  const { user, validateSession } = useAuthContext();
+  return user.email ? (
+    <button onClick={() => void validateSession()}>sign something</button>
+  ) : null;
 };
 /** Types the email and its code. */
 const enterEmail = async (email: string) => {
@@ -742,17 +752,6 @@ describe('a number proven and then left is never held for the next sign-in', () 
     await kimSignsIn();
   });
 
-  it('“Use another account” on the email’s code', async () => {
-    await proveNumber();
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: NEW.email } });
-    fireEvent.click(await button('Continue'));
-    await screen.findByRole('heading', { name: 'Enter the code we emailed you' });
-    expect(phoneProof().held()).not.toBeNull();
-    fireEvent.click(await button('Use another account'));
-    await forgotten();
-    await kimSignsIn();
-  });
-
   it.each(['Continue with Google', 'Continue with Apple'])('%s', async (name) => {
     await proven();
     fireEvent.click(await button(name));
@@ -855,6 +854,51 @@ describe('a number on no account, then the email', () => {
     await enterEmail(NEW.email);
     fireEvent.click(await button('Create passkey'));
     await added();
+  });
+
+  it('“Use another email” on the email’s code goes back to the email and keeps the number', async () => {
+    await proveNumber();
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: NEW.email } });
+    fireEvent.click(await button('Continue'));
+    await screen.findByRole('heading', { name: 'Enter the code we emailed you' });
+    fireEvent.click(await button('Use another email'));
+    await screen.findByRole('heading', { name: 'What’s your email?' });
+    expect(
+      screen.getByText(/\(212\) 555-0199 isn’t on a DIMO account/),
+    ).toBeInTheDocument();
+    await enterEmail(KIM.email);
+    await added();
+    expect(phones[KIM.sub]).toBe('+12125550199');
+  });
+
+  it('an email’s code that never gets an answer can be left, and its late answer signs nobody in', async () => {
+    let answer = (_: Response) => {};
+    const login = answers['POST /login/email'];
+    let slow: Response | undefined;
+    answers['POST /login/email'] = (body, sub) => {
+      answers['POST /login/email'] = login;
+      slow = login(body, sub);
+      return new Promise<Response>((resolve) => (answer = resolve)) as never;
+    };
+    await proveNumber();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await enterEmail(KIM.email);
+      await waitFor(() => expect(slow).toBeDefined());
+      expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(15_000)));
+      fireEvent.click(await button('Back'));
+      await screen.findByRole('heading', { name: 'What’s your email?' });
+      await act(async () => answer(slow!));
+    } finally {
+      vi.useRealTimers();
+    }
+    await enterEmail(KIM.email);
+    await added();
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+    expect(signIns()).toBe(1);
+    expect(calls('PUT /me/phone')).toHaveLength(1);
   });
 
   it('the email step always asks for the email code, even for a remembered passkey account', async () => {
@@ -1023,6 +1067,27 @@ describe('a number on no account, then the email', () => {
     answers['PUT /me/phone'] = attach;
     expect(atAttach).toBe(false);
     expect(stored()).toBe(true);
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+
+    // Later the page is opened again, and the email session has ended.
+    cleanup();
+    const wallet = `turnkey_session_${KIM.sub}`;
+    const session = JSON.parse(localStorage.getItem(wallet)!);
+    localStorage.setItem(wallet, JSON.stringify({ ...session, expiresAt: 1 }));
+    // The page's own cookie is Secure, which jsdom, on http, doesn't keep.
+    const token = mocks.tokenFor(`0x${KIM.sub}-sca`).replaceAll('=', '');
+    document.cookie = `${COOKIE}=${token}`;
+    render(
+      <UIManagerProvider>
+        <AuthProvider>
+          <App />
+          <Renew />
+        </AuthProvider>
+      </UIManagerProvider>,
+    );
+    fireEvent.click(await button('sign something'));
+    expect(await button('Text me a code instead')).toBeInTheDocument();
   });
 });
 

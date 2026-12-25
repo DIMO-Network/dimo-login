@@ -912,6 +912,63 @@ describe('AuthContext passkey offer', () => {
     expect(v2CodeSession).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['the code is checked', () => vi.mocked(v2CodeSession)],
+    ['the account is read', (steps: SignInSteps) => vi.mocked(steps.readAccount)],
+    ['it is deployed', (steps: SignInSteps) => vi.mocked(steps.ensureDeployed)],
+    ['the wallet opens', (steps: SignInSteps) => vi.mocked(steps.authenticateUser)],
+    ['the offer is decided', () => vi.mocked(shouldOfferPasskey)],
+  ] as [string, (steps: SignInSteps) => Mock][])(
+    'a code left while %s signs nobody in, however it turns out',
+    async (_, slowStep) => {
+      const steps = offerSteps(false);
+      const slow = slowStep(steps);
+      const works = slow.getMockImplementation() ?? (() => undefined);
+      let answer = () => {};
+      slow.mockImplementationOnce(async (...args: unknown[]) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return works(...args);
+      });
+      renderProvider();
+      act(() => auth.setUser(ALICE));
+      signer.resolve(steps);
+      const leaving = new AbortController();
+      let outcome: unknown;
+      await act(async () => {
+        auth.completeOTPLogin(CODE, leaving.signal).catch((error) => (outcome = error));
+      });
+      await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+
+      leaving.abort();
+      act(() => auth.resetUser());
+      await act(async () => answer());
+      await vi.waitFor(() => expect(outcome).toMatchObject({ name: 'AbortError' }));
+      expect(auth.jwt).toBe('');
+      expect(auth.user.email).toBe('');
+      expect(setUiState).not.toHaveBeenCalled();
+      expect(localStorage.getItem('user_data_0xc')).toBeNull();
+      expect(sendSignInNotice).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a code for no account, left meanwhile, starts no sign-up', async () => {
+    const leaving = new AbortController();
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(offerSteps(false));
+    vi.mocked(v2CodeSession).mockImplementationOnce(async () => {
+      leaving.abort();
+      throw new NoAccountForEmailError();
+    });
+    await act(async () => {
+      await expect(auth.completeOTPLogin(CODE, leaving.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+    });
+    expect(auth.signUpDraft).toBeNull();
+    expect(setUiState).not.toHaveBeenCalled();
+  });
+
   it('after a code sign-in, offers a passkey before going on, and goes on once', async () => {
     await signInByCode(offerSteps(true));
 

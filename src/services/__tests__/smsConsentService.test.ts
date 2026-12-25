@@ -25,7 +25,11 @@ beforeEach(() => {
   getLoginToken.mockResolvedValue('login-token');
   vi.stubGlobal('fetch', fetchMock);
 });
+/** Headers arrive; the body never ends. */
+const endless = () => new Response(new ReadableStream({ start() {} }));
+
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   await i18n.changeLanguage('en');
@@ -97,5 +101,26 @@ describe('setSmsConsent', () => {
     fetchMock.mockResolvedValue(reply({ message: 'x' }, status));
     await expect(setSmsConsent(true)).rejects.toThrow();
     expect(reportOnce).toHaveBeenCalledWith('Text consent not saved', status);
+  });
+});
+
+describe('an answer whose body never ends', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(async () => endless());
+  });
+
+  it('is an unsaved choice, and its request is ended', async () => {
+    const saving = setSmsConsent(true).catch((error: Error) => error);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(saving).resolves.toBeInstanceOf(Error);
+    const [, init] = fetchMock.mock.lastCall as [string, RequestInit];
+    expect(init.signal!.aborted).toBe(true);
+  });
+
+  it('is nobody knowing, when read', async () => {
+    const reading = smsConsent();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(reading).resolves.toBeNull();
   });
 });

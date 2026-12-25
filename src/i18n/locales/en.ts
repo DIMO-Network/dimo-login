@@ -196,6 +196,7 @@ const en = {
   'otp.body_sms': 'We texted a 6-digit code to the phone number on your account.',
   'otp.text_instead': 'Text me a code instead',
   'otp.email_instead': 'Email me a code instead',
+  'otp.other_email': 'Use another email',
   'otp.use_passkey': 'Use a passkey instead',
   'phone.title': 'Add a phone number',
   'phone.why':

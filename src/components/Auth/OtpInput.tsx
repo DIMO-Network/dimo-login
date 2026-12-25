@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import debounce from 'lodash/debounce';
 import { DevicePhoneMobileIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
@@ -27,6 +27,11 @@ type Channel = 'email' | 'sms';
  * and the code already sent stops being the one the screen checks.
  */
 const V2_CODE_GAP_MS = 30_000;
+/**
+ * How long a code is checked before the ways out come back. The check goes on
+ * (a deploy alone can take minutes) until the person takes one.
+ */
+const WAY_OUT_MS = 15_000;
 const other = (channel: Channel): Channel => (channel === 'sms' ? 'email' : 'sms');
 
 interface OtpInputProps {
@@ -55,6 +60,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // A v2 code's target (Turnkey's): the code is sealed to it on this device.
   const [encryptionTarget, setEncryptionTarget] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   // Only DIMO support can sign this email in: nothing is offered again.
   const [needsSupport, setNeedsSupport] = useState(false);
@@ -93,6 +99,24 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });
   }, [passkey.error]);
+
+  // While a code is checked, Back and "Use another account" wait for the answer,
+  // or for WAY_OUT_MS. Leaving ends the check, so two never sign in at once.
+  const leaving = useRef<AbortController | null>(null);
+  useEffect(() => () => leaving.current?.abort(), []);
+  useEffect(() => {
+    if (!verifying) return undefined;
+    setBusy(true);
+    const timer = setTimeout(() => {
+      setBusy(false);
+      setSlow(true);
+    }, WAY_OUT_MS);
+    return () => {
+      clearTimeout(timer);
+      setBusy(false);
+      setSlow(false);
+    };
+  }, [verifying, setBusy]);
 
   const sendV2Code = async (isResend: boolean, via: Channel) => {
     const { codeId, encryptionTarget: target } = await requestV2Code(user.email, via);
@@ -146,12 +170,14 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const handleSubmit = async () => {
     // A passkey attempt and a code never race each other to sign in.
     if (!complete || verifying || passkey.busy) return;
+    const check = new AbortController();
+    leaving.current = check;
     try {
       setVerifying(true);
-      setBusy(true);
       setError(null);
-      await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
+      await completeOTPLogin({ otpId, otpCode: code, encryptionTarget }, check.signal);
     } catch (err: unknown) {
+      if (check.signal.aborted) return;
       // The code was right, and no code will do (reported where it was thrown).
       if (err instanceof AccountNeedsSupportError) {
         setNeedsSupport(true);
@@ -185,8 +211,17 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
       });
     } finally {
       setVerifying(false);
-      setBusy(false);
     }
+  };
+
+  const leave = () => {
+    leaving.current?.abort();
+    if (forPhone) {
+      setUiState(UiStates.PHONE_EMAIL, { setBack: true, removeCurrent: true });
+      return;
+    }
+    resetUser();
+    setUiState(UiStates.EMAIL_INPUT);
   };
 
   const actions = needsSupport ? undefined : (
@@ -294,13 +329,10 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         size="sm"
         className="self-start"
         // A code being verified signs in, or says why not, before another account starts.
-        disabled={verifying}
-        onClick={() => {
-          resetUser();
-          setUiState(UiStates.EMAIL_INPUT);
-        }}
+        disabled={verifying && !slow}
+        onClick={leave}
       >
-        {t('signin.other_account')}
+        {t(forPhone ? 'otp.other_email' : 'signin.other_account')}
       </Button>
     </Screen>
   );
