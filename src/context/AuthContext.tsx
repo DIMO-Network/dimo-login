@@ -22,6 +22,7 @@
 import { captureException } from '@sentry/react';
 import React, { createContext, ReactNode, useContext, useRef, useState } from 'react';
 
+import { stopIfLeft } from '../utils/stopIfLeft';
 import { createSession, handlePostAuthUIState, TStamper } from '../utils/authUtils';
 import { useDevCredentials } from './DevCredentialsContext';
 import { UserObject } from '../models/user';
@@ -84,10 +85,14 @@ interface AuthContextProps {
    * Signs in with a code texted to a number (PHONE_CODE): the account that has
    * it, or, when none does, on to the person's email with the number proven
    * (usePhoneProof). `flow`: the one the code was sent in; an answer that
-   * comes once it's over changes nothing. Rejects as phoneCode does, or as a
+   * comes once it's over changes nothing. `left`: as for completeOTPLogin; from
+   * then on nothing more is sent either. Rejects as phoneCode does, or as a
    * deploy.
    */
-  completePhoneLogin: (args: PhoneCodeArgs & { flow: number }) => Promise<void>;
+  completePhoneLogin: (
+    args: PhoneCodeArgs & { flow: number },
+    left?: AbortSignal,
+  ) => Promise<void>;
   /** Forgets the phone number typed or proven here: another sign-in goes on. */
   forgetPhone: () => void;
   /**
@@ -171,11 +176,6 @@ interface OTPAuthArgs {
 const jwtOf = (session: TurnkeySessionData): string | undefined =>
   session.sessionType === 'otp_session' ? session.session : undefined;
 
-/** Ends a sign-in the person has left, before it changes anything. */
-const stopIfLeft = (left?: AbortSignal) => {
-  if (left?.aborted) throw new DOMException('The sign-in was left', 'AbortError');
-};
-
 // AuthProvider component to provide the context
 export const AuthProvider = ({
   children,
@@ -247,12 +247,13 @@ export const AuthProvider = ({
    * Proves the stamper's key works and mints this app's token. `passkeySub`:
    * the key is a passkey session's, which the passkey renews once it lapses.
    * `jwt`: Turnkey's token for the session, kept in memory beside its key.
+   * `left`: it goes no further once that is aborted.
    */
   const authenticate = async (
     account: UserObject,
     steps: SignInSteps,
     stamper: TStamper,
-    session: { passkeySub?: string; jwt?: string },
+    session: { passkeySub?: string; jwt?: string; left?: AbortSignal },
   ) => {
     // The page has one signer, and it keeps the last account's sessions: a live
     // passkey session even skips the next prompt and signs as that account. So
@@ -476,7 +477,9 @@ export const AuthProvider = ({
   /**
    * From the session a code opened to signed in. `texted`: the person signed in
    * with a number, so there is none to offer. `told`: the code was a text, and
-   * accounts tells the account of such a sign-in itself.
+   * accounts tells the account of such a sign-in itself. `left`: aborted once
+   * the person leaves the code's screen; nobody is signed in then, and a wallet
+   * session already open ends at once, before another sign-in can start.
    */
   const signInWithCode = async (
     steps: SignInSteps,
@@ -487,57 +490,72 @@ export const AuthProvider = ({
       left,
     }: { texted?: boolean; told?: boolean; left?: AbortSignal } = {},
   ) => {
-    setUser(opened);
-    const me = await steps.readAccount(session.session);
     stopIfLeft(left);
-    await steps.ensureDeployed(session.session, me);
+    setUser(opened);
+    const me = await steps.readAccount(session.session, left);
+    stopIfLeft(left);
+    await steps.ensureDeployed(session.session, me, left);
     stopIfLeft(left);
     // The login itself doesn't say whether the account can sign in by text.
     const account = { ...opened, hasPhone: me.hasPhone ?? opened.hasPhone };
-    const result = await authenticate(account, steps, stamper, { jwt: session.session });
-    stopIfLeft(left);
-    // A number proven on the way comes first, and alone.
-    const finishPhone = await phoneToFinish();
-    // Only here: never after a passkey sign-in or a silent resume. The passkey
-    // offer first; the phone's waits for another code sign-in. After a texted
-    // code, only an account with no passkey at all is offered one.
-    const offerPasskey =
-      !finishPhone &&
-      !(texted && account.hasPasskey) &&
-      (await passkeyOffer.decide(account, { ignoreSnooze: passkeyRecovery.current }));
-    const offerPhone =
-      !finishPhone &&
-      !offerPasskey &&
-      !texted &&
-      // There the page itself offers it.
-      entryState !== UiStates.PHONE_NUMBER &&
-      (await passkeyOffer.decidePhone(account));
-    stopIfLeft(left);
-    codeLogin.current = null;
-    completeLogin(account, result, session, {
-      finishPhone,
-      offerPasskey,
-      offerPhone,
-      noticeSession: told ? undefined : session.session,
-    });
+    const endSession = () => steps.getKernelSigner().resetClient();
+    left?.addEventListener('abort', endSession);
+    try {
+      const result = await authenticate(account, steps, stamper, {
+        jwt: session.session,
+        ...(left && { left }),
+      });
+      stopIfLeft(left);
+      // A number proven on the way comes first, and alone.
+      const finishPhone = await phoneToFinish();
+      stopIfLeft(left);
+      // Only here: never after a passkey sign-in or a silent resume. The passkey
+      // offer first; the phone's waits for another code sign-in. After a texted
+      // code, only an account with no passkey at all is offered one.
+      const offerPasskey =
+        !finishPhone &&
+        !(texted && account.hasPasskey) &&
+        (await passkeyOffer.decide(account, { ignoreSnooze: passkeyRecovery.current }));
+      stopIfLeft(left);
+      const offerPhone =
+        !finishPhone &&
+        !offerPasskey &&
+        !texted &&
+        // There the page itself offers it.
+        entryState !== UiStates.PHONE_NUMBER &&
+        (await passkeyOffer.decidePhone(account));
+      stopIfLeft(left);
+      codeLogin.current = null;
+      completeLogin(account, result, session, {
+        finishPhone,
+        offerPasskey,
+        offerPhone,
+        noticeSession: told ? undefined : session.session,
+      });
+    } finally {
+      // Signed in: the code's screen going away ends nothing any more.
+      left?.removeEventListener('abort', endSession);
+    }
   };
 
   /**
    * As completeOTPLogin, for a code texted to a number. A number on no account
    * keeps its proof, in memory only, and asks for the email.
    */
-  const completePhoneLogin = async ({
-    flow,
-    ...args
-  }: PhoneCodeArgs & { flow: number }) => {
+  const completePhoneLogin = async (
+    { flow, ...args }: PhoneCodeArgs & { flow: number },
+    left?: AbortSignal,
+  ) => {
     const steps = await signInStepsWithSigner();
+    stopIfLeft(left);
     let login =
       codeLogin.current?.codeId === args.codeId ? codeLogin.current.login : null;
     if (!login) {
       const { phoneCodeSession } = await import('../services/v2/phoneCode');
-      const opened = await phoneCodeSession(args, steps);
-      // Another sign-in started meanwhile: only that one goes on. No screen offers
-      // one beside a code being verified, and a passkey ends with its form.
+      const opened = await phoneCodeSession(args, steps, left);
+      stopIfLeft(left);
+      // Another sign-in started meanwhile: only that one goes on. Leaving the
+      // code's screen for one ends this, and a passkey ends with its form.
       if (!phoneProof.isCurrent(flow)) return;
       if ('proof' in opened) {
         phoneProof.hold(flow, opened.proof);
@@ -548,7 +566,7 @@ export const AuthProvider = ({
       login = opened;
       codeLogin.current = { codeId: args.codeId, login };
     }
-    await signInWithCode(steps, login, { texted: true });
+    await signInWithCode(steps, login, { texted: true, left });
   };
 
   const checkSession = async (toSignIn: (screen: UiStates) => void) => {

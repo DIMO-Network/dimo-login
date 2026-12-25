@@ -40,6 +40,10 @@ const mocks = vi.hoisted(() => {
     messages: [] as unknown[][],
     /** Passkey prompts opened; each waits for approve(). `ended`: by the page. */
     prompts: [] as { approve: () => void; ended: boolean }[],
+    /** While set, DIMO's challenge server is slow: it waits before it answers this. */
+    challenging: {} as { generate?: Promise<void>; submit?: Promise<void> },
+    /** What it was asked. */
+    challenges: [] as string[],
   };
 });
 
@@ -75,14 +79,19 @@ vi.mock('../services/v2/phoneStatus', async (importOriginal) => ({
   phoneStatus: async () => mocks.status,
 }));
 vi.mock('../services/authService', () => ({
-  generateChallenge: async ({ address }: { address: string }) => ({
-    success: true,
-    data: { challenge: `challenge-for:${address}`, state: address },
-  }),
-  submitWeb3Challenge: async ({ state }: { state: string }) => ({
-    success: true,
-    data: { access_token: mocks.tokenFor(state) },
-  }),
+  generateChallenge: async ({ address }: { address: string }) => {
+    mocks.challenges.push('generate');
+    await mocks.challenging.generate;
+    return {
+      success: true,
+      data: { challenge: `challenge-for:${address}`, state: address },
+    };
+  },
+  submitWeb3Challenge: async ({ state }: { state: string }) => {
+    mocks.challenges.push('submit');
+    await mocks.challenging.submit;
+    return { success: true, data: { access_token: mocks.tokenFor(state) } };
+  },
   submitCodeExchange: vi.fn(),
 }));
 vi.mock('@turnkey/crypto', async (importOriginal) => ({
@@ -99,8 +108,10 @@ vi.mock('@turnkey/http', async (importOriginal) =>
 // is kept, are real.
 vi.mock('../services/turnkeyService', async () => {
   const { ApiKeyStamper, SignatureFormat } = await import('@turnkey/api-key-stamper');
-  const { setSessionStamper } = await import('../services/sessionStamper');
+  const { clearSessionStamper, setSessionStamper } =
+    await import('../services/sessionStamper');
   const { signer } = mocks;
+  signer.resetClient = clearSessionStamper;
   type Key = { privateKey: string; publicKey: string };
   const overKey = (key: Key) =>
     new ApiKeyStamper({ apiPublicKey: key.publicKey, apiPrivateKey: key.privateKey });
@@ -186,7 +197,7 @@ import {
   tokenFor,
 } from '../services/v2/__tests__/codeFixtures';
 import { setEmailRequest } from '../stores/AuthStateStore';
-import { getSessionJwt } from '../services/sessionStamper';
+import { clearSessionStamper, getSessionJwt } from '../services/sessionStamper';
 import { resetReportOnce } from '../utils/reportOnce';
 
 // As accountsV2Flows: whole sign-ins, on a machine that may be busy.
@@ -324,6 +335,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   phoneProof().drop();
+  clearSessionStamper();
   resetReportOnce();
   phones = { [JUN.sub]: JUN.phone };
   phoneRefusals = [];
@@ -332,6 +344,8 @@ beforeEach(() => {
   mocks.sentry = [];
   mocks.messages = [];
   mocks.prompts = [];
+  mocks.challenging = {};
+  mocks.challenges = [];
   consoleCalls.length = 0;
   requests = [];
   loginFailures = [];
@@ -1182,6 +1196,92 @@ it('after a failed deploy, the next try reuses the opened sign-in and no code', 
   fireEvent.click(await button('Verify'));
   await signedIn();
   expect(lines().slice(before)).toEqual(['GET /me', 'POST /me/deploy']);
+});
+
+describe('a texted code whose check doesn’t end', () => {
+  /** Makes one step slow. `reached` once it's asked; `answer` lets it go on. */
+  const stall = (step: string) => {
+    let answer = () => {};
+    let reached = () => lines().includes(step);
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    if (step === 'generate' || step === 'submit') {
+      mocks.challenging[step] = slow;
+      reached = () => mocks.challenges.includes(step);
+    } else {
+      const answers_ = answers[step];
+      answers[step] = (body, sub) => {
+        answers[step] = answers_;
+        return slow.then(() => answers_(body, sub)) as never;
+      };
+    }
+    return { answer, reached: () => waitFor(() => expect(reached()).toBe(true)) };
+  };
+  /** To 15 s into the check, with `step` slow. */
+  const waitOn = async (step: string, number = '2125550123') => {
+    await enterNumber(number);
+    const { answer, reached } = stall(step);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await enterCode();
+    await reached();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(await button('Use another number')).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(15_000)));
+    return answer;
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['the code is checked', 'POST /phone-codes/verify'],
+    ['the session opens', 'POST /login/phone'],
+    ['the account is read', 'GET /me'],
+    ['it is deployed', 'POST /me/deploy'],
+    ['DIMO’s challenge is asked for', 'generate'],
+    ['the signed challenge is answered', 'submit'],
+  ])(
+    'left while %s: a late answer signs nobody in, leaves no session and sends nothing',
+    async (_, step) => {
+      deployed = false;
+      const answer = await waitOn(step);
+      fireEvent.click(await button('Use another number'));
+      expect(await screen.findByLabelText('Phone number')).toHaveValue('2125550123');
+      expect(getSessionJwt()).toBeNull();
+      const before = [...lines(), ...mocks.challenges];
+
+      await act(async () => answer());
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect([...lines(), ...mocks.challenges]).toEqual(before);
+      expect(getSessionJwt()).toBeNull();
+      expect(phoneProof().held()).toBeNull();
+      expect(screen.getByLabelText('Phone number')).toBeInTheDocument();
+      expect(mocks.messages).toEqual([]);
+      expect(mocks.sentry).toEqual([]);
+      expect(localStorage.getItem('dimo_accounts')).toBeNull();
+    },
+  );
+
+  it('Back leaves it too, and nothing of a number no account has is kept', async () => {
+    const answer = await waitOn('POST /login/phone', UNKNOWN);
+    fireEvent.click(await button('Back'));
+    await screen.findByLabelText('Phone number');
+    await act(async () => answer());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(screen.queryByRole('heading', { name: 'What’s your email?' })).toBeNull();
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it('left for the email, only the email’s sign-in counts, though the text’s answer comes after it', async () => {
+    localStorage.setItem(`dimo_passkey_offer_${KIM.sub}`, String(Date.now()));
+    const answer = await waitOn('GET /me');
+    fireEvent.click(await button('Use email instead'));
+    vi.useRealTimers();
+    await enterEmail(KIM.email);
+    await signedIn(KIM.sub);
+    const session = getSessionJwt();
+    await act(async () => answer());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+    expect(signIns()).toBe(1);
+    expect(getSessionJwt()).toBe(session);
+  });
 });
 
 /** Signs in with the emailed code, from the first screen. */

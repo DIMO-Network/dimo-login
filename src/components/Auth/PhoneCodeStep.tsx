@@ -21,6 +21,11 @@ import { SupportLink } from './SupportLink';
 const RESEND_GAP_MS = 60_000;
 /** Wrong tries a code takes. accounts answers a used-up code as it does a wrong one. */
 const TRIES = 3;
+/**
+ * How long a code is checked before the ways out come back. The check goes on (a
+ * deploy alone can take minutes) until the person takes one.
+ */
+const WAY_OUT_MS = 15_000;
 
 // What a sign-in says; adding a number says some of it differently (`errors`).
 const ERRORS = {
@@ -58,8 +63,9 @@ const failureOf = (error: unknown): Failure => {
 /**
  * "Enter the code we texted you", for a sign-in (PhoneCode) and for a number
  * being added (PhoneProve). `send` texts a new code; `verify` does what a right
- * one is for, and rejects when it isn't. Three wrong tries need a new code,
- * which waits a minute.
+ * one is for, and rejects when it isn't. It does nothing more once `left` is
+ * aborted: the person left this step, or asked for a new code. Three wrong tries
+ * need a new code, which waits a minute.
  */
 export const PhoneCodeStep: React.FC<{
   /** E.164. */
@@ -67,7 +73,7 @@ export const PhoneCodeStep: React.FC<{
   /** The code on its way to it. Without one it's sent as the step opens. */
   first?: SentPhoneCode;
   send: () => Promise<SentPhoneCode>;
-  verify: (code: PhoneCodeArgs) => Promise<void>;
+  verify: (code: PhoneCodeArgs, left: AbortSignal) => Promise<void>;
   errors?: CodeErrors;
   onAnotherNumber: () => void;
   onUseEmail?: () => void;
@@ -88,6 +94,7 @@ export const PhoneCodeStep: React.FC<{
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [wrongTries, setWrongTries] = useState(0);
   const [verifying, setVerifying] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [sending, setSending] = useState(false);
   const [resent, setResent] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -98,13 +105,24 @@ export const PhoneCodeStep: React.FC<{
     return () => clearInterval(tick);
   }, []);
 
-  // An effect, so a code still being checked once the person has gone on
-  // changes nothing: the busy state is the next screen's by then.
+  // While a code is checked, Back and the links wait for the answer, or for
+  // WAY_OUT_MS. Leaving ends the check, so two never sign in at once.
+  const leaving = useRef<AbortController | null>(null);
+  useEffect(() => () => leaving.current?.abort(), []);
   useEffect(() => {
     if (!verifying) return undefined;
     setBusy(true);
-    return () => setBusy(false);
+    const timer = setTimeout(() => {
+      setBusy(false);
+      setSlow(true);
+    }, WAY_OUT_MS);
+    return () => {
+      clearTimeout(timer);
+      setBusy(false);
+      setSlow(false);
+    };
   }, [verifying, setBusy]);
+  const held = verifying && !slow;
 
   const used = wrongTries >= TRIES;
   const code = digits.join('');
@@ -117,22 +135,29 @@ export const PhoneCodeStep: React.FC<{
 
   const verify = async () => {
     if (!ready) return;
+    const check = new AbortController();
+    leaving.current = check;
     setVerifying(true);
     setFailure(null);
     setResent(false);
     try {
       const { codeId, encryptionTarget } = sent;
-      await onVerify({ phone: sent.phone, codeId, code, encryptionTarget });
+      const args = { phone: sent.phone, codeId, code, encryptionTarget };
+      await onVerify(args, check.signal);
     } catch (error) {
+      if (check.signal.aborted) return;
       const next = failureOf(error);
       if (next.kind === 'code') setWrongTries((tries) => tries + 1);
       setFailure(next);
     } finally {
-      setVerifying(false);
+      // Ended by a new code, it may be that one's check that is under way.
+      if (!check.signal.aborted) setVerifying(false);
     }
   };
 
   const text = async () => {
+    leaving.current?.abort();
+    setVerifying(false);
     setSending(true);
     setFailure(null);
     setResent(false);
@@ -221,7 +246,7 @@ export const PhoneCodeStep: React.FC<{
             <Button
               variant="ghost"
               size="sm"
-              disabled={wait > 0 || verifying}
+              disabled={wait > 0 || held}
               loading={sending}
               onClick={text}
             >
@@ -229,16 +254,11 @@ export const PhoneCodeStep: React.FC<{
                 ? `${t('otp.resend')} · ${t('otp.in_seconds', { seconds: wait })}`
                 : t('otp.resend')}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={verifying}
-              onClick={onAnotherNumber}
-            >
+            <Button variant="ghost" size="sm" disabled={held} onClick={onAnotherNumber}>
               {t('phone.change_number')}
             </Button>
             {onUseEmail && (
-              <Button variant="ghost" size="sm" disabled={verifying} onClick={onUseEmail}>
+              <Button variant="ghost" size="sm" disabled={held} onClick={onUseEmail}>
                 {t('otp.use_email')}
               </Button>
             )}

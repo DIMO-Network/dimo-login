@@ -223,6 +223,22 @@ it('a code that turns out right after “Not now” proves nothing', async () =>
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
+it('a check left for another number proves nothing, even once that one is texted', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let answer = (_: unknown) => {};
+  mockProve.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  await toCode();
+  await enterCode();
+  await act(async () => vi.advanceTimersByTimeAsync(15_000));
+  await click('Use another number');
+  typeNumber('(212) 555-0188');
+  await click('Text me a code');
+  await act(async () => answer(PROOF));
+  expect(phoneProof().held()).toBeNull();
+  expect(screen.queryByText('finish')).toBeNull();
+  expect(mockReportOnce).not.toHaveBeenCalled();
+});
+
 describe('with a number', () => {
   it('starts at the code step and texts it, once', async () => {
     await act(async () => {

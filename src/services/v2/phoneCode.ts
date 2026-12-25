@@ -12,6 +12,7 @@
 import type { PhoneCodeProof } from '@dimo-network/transactions/accounts';
 
 import { reportOnce } from '../../utils/reportOnce';
+import { stopIfLeft } from '../../utils/stopIfLeft';
 import { getDeviceKey } from '../signInNotice';
 import type { SignInSteps } from '../walletLoader';
 import { openedSession, type CodeSession } from './codeSignIn';
@@ -132,13 +133,21 @@ export type PhoneCodeArgs = {
 /**
  * Proves the number with its code, for the account of whoever is signed in:
  * nobody signs in with it. Its key is a new one, which Turnkey takes beside the
- * session's. Throws PhoneCodeError.
+ * session's. Throws PhoneCodeError, or an AbortError once the person has gone on
+ * (`left`).
  */
-export const provePhone = async (args: PhoneCodeArgs): Promise<PhoneCodeProof> => {
+export const provePhone = async (
+  args: PhoneCodeArgs,
+  left?: AbortSignal,
+): Promise<PhoneCodeProof> => {
   try {
     const { provePhoneCode } = await sdk();
-    return await provePhoneCode(sdkConfig(REQUEST_TIMEOUT_MS), args);
+    const cfg = sdkConfig(REQUEST_TIMEOUT_MS, { signal: left });
+    const proof = await provePhoneCode(cfg, args);
+    stopIfLeft(left);
+    return proof;
   } catch (error) {
+    stopIfLeft(left);
     throw failed(error, 'check');
   }
 };
@@ -160,18 +169,22 @@ const spent = ({ kind, status }: PhoneCodeError): boolean =>
  * the proof alone when no account does, for the email step to go on from.
  * accounts emails the account about a device it doesn't know, by this browser's
  * key, so the sign-in needs no notice of its own. Throws PhoneCodeError; trying
- * the same code again after an outage sends the proof already made.
+ * the same code again after an outage sends the proof already made. Once the
+ * person has left (`left`) it sends nothing more, keeps nothing, and throws an
+ * AbortError.
  */
 export const phoneCodeSession = async (
   args: PhoneCodeArgs,
   steps: SignInSteps,
+  left?: AbortSignal,
 ): Promise<CodeSession | { proof: PhoneCodeProof }> => {
   let proof = kept?.codeId === args.codeId ? kept : null;
   kept = null;
   try {
     const { loginWithPhone, NoPhoneAccountError, provePhoneCode } = await sdk();
-    const cfg = sdkConfig(REQUEST_TIMEOUT_MS);
+    const cfg = sdkConfig(REQUEST_TIMEOUT_MS, { signal: left });
     proof ??= await provePhoneCode(cfg, args);
+    stopIfLeft(left);
     try {
       const login = await loginWithPhone(cfg, {
         proof,
@@ -188,6 +201,7 @@ export const phoneCodeSession = async (
       throw error;
     }
   } catch (error) {
+    stopIfLeft(left);
     const failure = failed(error, 'sign-in');
     if (proof && !spent(failure)) kept = proof;
     throw failure;

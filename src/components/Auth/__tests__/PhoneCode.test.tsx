@@ -100,6 +100,7 @@ it('signs in with the code, hiding Back meanwhile', async () => {
         encryptionTarget: 'target-1',
         flow: 7,
       },
+      expect.any(AbortSignal),
     ],
   ]);
   expect(mockUi.setBusy.mock.calls).toEqual([[true]]);
@@ -121,6 +122,61 @@ it('Enter in a box verifies, once', async () => {
   fireEvent.keyDown(boxes()[5], { key: 'Enter' });
   fireEvent.keyDown(boxes()[5], { key: 'Enter' });
   expect(mockAuth.completePhoneLogin).toHaveBeenCalledTimes(1);
+});
+
+describe('a check that never ends', () => {
+  const links = ['Use another number', 'Use email instead'];
+  const signal = (call = 0) =>
+    mockAuth.completePhoneLogin.mock.calls[call][1] as AbortSignal;
+  beforeEach(() => {
+    mockAuth.completePhoneLogin.mockReturnValue(new Promise(() => {}));
+  });
+
+  it.each(links)(
+    'after 15 s Back and the links return, and “%s” ends it',
+    async (name) => {
+      const { unmount } = render(<PhoneCode />);
+      enter();
+      await verify();
+      await pass(14_000);
+      expect(mockUi.setBusy.mock.calls).toEqual([[true]]);
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+      await pass(1_000);
+      expect(mockUi.setBusy.mock.lastCall).toEqual([false]);
+      for (const link of links) expect(button(link)).not.toHaveAttribute('aria-disabled');
+      expect(signal().aborted).toBe(false);
+      fireEvent.click(button(name));
+      // The next screen takes this one's place.
+      unmount();
+      expect(signal().aborted).toBe(true);
+    },
+  );
+
+  it('a new code ends it: the old answer changes nothing', async () => {
+    let fail = (_: unknown) => {};
+    mockAuth.completePhoneLogin.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    mockSend.mockResolvedValue({ ...SENT, codeId: 'code-2', sentAt: START + 60_000 });
+    render(<PhoneCode />);
+    enter();
+    await verify();
+    await pass(60_000);
+    await act(async () => {
+      fireEvent.click(button('Send a new code'));
+    });
+    expect(signal().aborted).toBe(true);
+    enter('111111');
+    await verify();
+    await act(async () => fail(wrong()));
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The new one is still being checked.
+    expect(button('Verifying…')).toBeInTheDocument();
+    expect(signal(1).aborted).toBe(false);
+    expect(mockReportOnce).not.toHaveBeenCalled();
+  });
 });
 
 describe('each state is announced', () => {
@@ -250,6 +306,7 @@ describe('a new code', () => {
         encryptionTarget: 'target-2',
         flow: 7,
       }),
+      expect.any(AbortSignal),
     );
   });
 

@@ -856,8 +856,12 @@ describe('AuthContext passkey offer', () => {
       steps,
       undefined,
     );
-    expect(steps.readAccount).toHaveBeenCalledWith('session-jwt');
-    expect(steps.ensureDeployed).toHaveBeenCalledWith('session-jwt', meFor('sub-a'));
+    expect(steps.readAccount).toHaveBeenCalledWith('session-jwt', undefined);
+    expect(steps.ensureDeployed).toHaveBeenCalledWith(
+      'session-jwt',
+      meFor('sub-a'),
+      undefined,
+    );
     expect(steps.authenticateUser).toHaveBeenCalledWith(
       '0xc',
       'https://app.example/cb',
@@ -879,6 +883,7 @@ describe('AuthContext passkey offer', () => {
     expect(steps.ensureDeployed).toHaveBeenCalledWith(
       'session-jwt',
       meFor('sub-a', { smartAccount: null }),
+      undefined,
     );
     expect(vi.mocked(steps.ensureDeployed).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(steps.authenticateUser).mock.invocationCallOrder[0],
@@ -1347,7 +1352,7 @@ describe('AuthContext phone sign-in', () => {
     await act(async () => {
       done = auth.completePhoneLogin(code);
     });
-    expect(phoneCodeSession).toHaveBeenCalledWith(TEXTED, expect.anything());
+    expect(phoneCodeSession).toHaveBeenCalledWith(TEXTED, expect.anything(), undefined);
     return async (result: Awaited<ReturnType<typeof phoneCodeSession>>) => {
       answer.resolve(result);
       await act(() => done);

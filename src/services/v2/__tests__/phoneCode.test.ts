@@ -338,3 +338,41 @@ describe('phoneCodeSession', () => {
     expect(told).not.toContain(calls[1].body.verificationToken);
   });
 });
+
+describe('left while the code is checked', () => {
+  // Its own code: a proof kept by a test before would skip the check.
+  const LEFT = { ...CODE, codeId: 'code-left' };
+  /** The browser ends the request itself; an answer already on its way still comes. */
+  const signals = () =>
+    vi.mocked(fetch).mock.calls.map(([, init]) => (init!.signal as AbortSignal).aborted);
+
+  it.each([
+    ['signing in', (left: AbortSignal) => phoneCodeSession(LEFT, codeSteps(), left)],
+    ['proving a number', (left: AbortSignal) => provePhone(LEFT, left)],
+  ])('%s: ends the request, sends nothing more and reports nothing', async (_, check) => {
+    const leaving = new AbortController();
+    const verify = answers[`POST ${API}/phone-codes/verify`];
+    answers[`POST ${API}/phone-codes/verify`] = (body) => {
+      leaving.abort();
+      return verify(body);
+    };
+    expect(await failure(check(leaving.signal))).toMatchObject({ name: 'AbortError' });
+    expect(lines()).toEqual(['POST /phone-codes/verify']);
+    expect(signals()).toEqual([true]);
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps no proof of a login left half way', async () => {
+    const leaving = new AbortController();
+    logins = [
+      () => {
+        leaving.abort();
+        return error(503, 'unavailable');
+      },
+    ];
+    await failure(phoneCodeSession(LEFT, codeSteps(), leaving.signal));
+    await phoneCodeSession(LEFT, codeSteps());
+    expect(lines().filter((line) => line === 'POST /phone-codes/verify')).toHaveLength(2);
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+  });
+});

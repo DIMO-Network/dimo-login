@@ -188,6 +188,27 @@ describe('ensureDeployed', () => {
     ]);
   });
 
+  it('left while it waits, it asks nothing more', async () => {
+    vi.useFakeTimers();
+    route = () =>
+      json(
+        409,
+        { error: { code: 'conflict', message: 'running' } },
+        { 'Retry-After': '5' },
+      );
+    const leaving = new AbortController();
+    const done = ensureDeployed(
+      SESSION,
+      meAnswer({ smartAccount: null }),
+      leaving.signal,
+    ).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(1_000);
+    leaving.abort();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await done).toMatchObject({ name: 'AbortError' });
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/deploy`]);
+  });
+
   it('deploys again while the running one hadn’t finished, and gives up after 3 waits', async () => {
     vi.useFakeTimers();
     route = ({ url }) =>

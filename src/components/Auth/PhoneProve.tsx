@@ -13,6 +13,7 @@ import {
   type SentPhoneCode,
 } from '../../services/v2/phoneCode';
 import { formatUsPhone } from '../../utils/phoneNumber';
+import { stopIfLeft } from '../../utils/stopIfLeft';
 import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 import { PhoneCodeStep, type CodeErrors } from './PhoneCodeStep';
 import { PhoneErrorBox, SEND_ERRORS } from './PhoneErrorBox';
@@ -69,8 +70,10 @@ export const PhoneProve: FC<{
     }
   };
 
-  const verify = async (code: PhoneCodeArgs) => {
-    const proof = await provePhone(code);
+  const verify = async (code: PhoneCodeArgs, left: AbortSignal) => {
+    const proof = await provePhone(code, left);
+    // The flow may be another number's by now.
+    stopIfLeft(left);
     if (!phoneProof.hold(flow.current, proof)) throw new PhoneCodeError('unavailable');
     onProven();
   };

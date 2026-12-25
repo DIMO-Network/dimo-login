@@ -21,6 +21,7 @@ import {
 } from './turnkeyService';
 import { GenerateChallengeParams, SubmitChallengeParams } from '../models/web3';
 import type { TStamper } from '../utils/authUtils';
+import { stopIfLeft } from '../utils/stopIfLeft';
 import { getOAuthRedirectUri } from '../utils/authUrls';
 import { isTokenExpired } from './tokenService';
 
@@ -144,19 +145,25 @@ async function submitSignedChallenge({
   return jwtResponse.data.access_token;
 }
 
-/** Signs dex's challenge with the open session, for a token issued to `clientId`. */
+/**
+ * Signs dex's challenge with the open session, for a token issued to `clientId`.
+ * `left` ends it between the steps: by then the session may be another person's.
+ */
 async function tokenFor(
   clientId: string | null,
   redirectUri: string,
   smartContractAddress: string,
+  left?: AbortSignal,
 ): Promise<string> {
   const { challenge, state } = await getChallenge({
     clientId,
     redirectUri,
     smartContractAddress,
   });
+  stopIfLeft(left);
 
   const signature = await signChallenge(challenge);
+  stopIfLeft(left);
   if (!signature) {
     throw new Error('Failed to sign challenge');
   }
@@ -192,13 +199,15 @@ export async function authenticateUser(
   {
     passkeySub = null,
     jwt = null,
-  }: { passkeySub?: string | null; jwt?: string | null } = {},
+    left,
+  }: { passkeySub?: string | null; jwt?: string | null; left?: AbortSignal } = {},
 ) {
   if (!subOrganizationId) {
     throw new Error('Could not authenticate user, account not deployed');
   }
   const { smartContractAddress, walletAddress, turnkeySessionExpiration } =
     await initializeKernelClient(subOrganizationId, stamper, passkeySub, jwt);
+  stopIfLeft(left);
 
   // An app DID gets no token: dex never sees a DID as a client. The Turnkey
   // session above is all its share and its sign-in code need (accounts v2,
@@ -212,7 +221,7 @@ export async function authenticateUser(
     };
   }
 
-  const accessToken = await tokenFor(clientId, redirectUri, smartContractAddress);
+  const accessToken = await tokenFor(clientId, redirectUri, smartContractAddress, left);
 
   return {
     accessToken,

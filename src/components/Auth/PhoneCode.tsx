@@ -43,7 +43,7 @@ export const PhoneCode: React.FC = () => {
       first={first}
       send={() => sendPhoneCode(phone)}
       // A new code is still the same person's try: the flow of the first.
-      verify={(code) => completePhoneLogin({ ...code, flow })}
+      verify={(code, left) => completePhoneLogin({ ...code, flow }, left)}
       onAnotherNumber={anotherNumber}
       onUseEmail={emailInstead}
     />

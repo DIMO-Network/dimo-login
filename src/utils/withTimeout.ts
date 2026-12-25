@@ -41,6 +41,7 @@ export async function fetchWithTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   // Forward an upstream abort signal if the caller passed one.
+  if (init.signal?.aborted) controller.abort();
   if (init.signal) {
     init.signal.addEventListener('abort', () => controller.abort(), { once: true });
   }
