@@ -12,7 +12,7 @@ import {
   type PhoneCodeArgs,
   type SentPhoneCode,
 } from '../../services/v2/phoneCode';
-import { formatUsPhone } from '../../utils/phoneNumber';
+import { typedUsPhone } from '../../utils/phoneNumber';
 import { stopIfLeft } from '../../utils/stopIfLeft';
 import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 import { PhoneCodeStep, type CodeErrors } from './PhoneCodeStep';
@@ -23,6 +23,7 @@ import { isAboutNumber, PhoneNumberField } from './PhoneNumberField';
 const ERRORS = {
   off: ['phone.error_off', 'phone.add_later'],
   locked: ['otp.error.locked', 'phone.add_later'],
+  send_locked: ['phone.error_locked', 'phone.add_later'],
   unavailable: ['phone.error'],
 } satisfies CodeErrors;
 
@@ -41,7 +42,7 @@ export const PhoneProve: FC<{
 }> = ({ phone, onProven, onNotNow, onSignedOut }) => {
   const t = useT();
   const phoneProof = usePhoneProof();
-  const [typed, setTyped] = useState(phone ? formatUsPhone(phone) : '');
+  const [typed, setTyped] = useState(phone ? typedUsPhone(phone) : '');
   // The number being proven, with the code sent to it; null at the number's form.
   const [proving, setProving] = useState<{
     phone: string;
@@ -109,7 +110,7 @@ export const PhoneProve: FC<{
   }
 
   const kind = failure?.kind;
-  const boxed = kind === 'locked' || kind === 'refused' ? kind : 'off';
+  const boxed = kind === 'locked' ? 'send_locked' : kind === 'refused' ? kind : 'off';
   // Stacked, as on the passkey offer: the main button, then Not now under it.
   const actions = (
     <ActionBar className="[&>div]:flex-col">

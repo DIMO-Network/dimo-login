@@ -484,7 +484,7 @@ it('number, code, signed in: accounts isn’t told of the sign-in a second time,
   await enterNumber('(212) 555-0123');
   expect(
     screen.getByText(
-      'We sent a 6-digit code to (212) 555-0123. It expires in 5 minutes.',
+      'We sent a 6-digit code to (212) 555\u20110123. It expires in 5 minutes.',
     ),
   ).toBeInTheDocument();
   await enterCode();
@@ -818,7 +818,7 @@ describe('a number on no account, then the email', () => {
     await enterEmail(KIM.email);
     await added();
     expect(
-      screen.getByText('You can now sign in with (212) 555-0199.'),
+      screen.getByText('You can now sign in with (212) 555\u20110199.'),
     ).toBeInTheDocument();
     // Signed in already; the app hears once the person goes on.
     expect(localStorage.getItem(`turnkey_session_${KIM.sub}`)).not.toBeNull();
@@ -889,7 +889,7 @@ describe('a number on no account, then the email', () => {
     fireEvent.click(await button('Use another email'));
     await screen.findByRole('heading', { name: 'What’s your email?' });
     expect(
-      screen.getByText(/\(212\) 555-0199 isn’t on a DIMO account/),
+      screen.getByText(/\(212\) 555\u20110199 isn’t on a DIMO account/),
     ).toBeInTheDocument();
     await enterEmail(KIM.email);
     await added();
@@ -980,7 +980,7 @@ describe('a number on no account, then the email', () => {
     phoneRefusals = [[409, 'has_other_phone', { last2: '42' }]];
     await proveNumber();
     await enterEmail(KIM.email);
-    fireEvent.click(await button('Use (212) 555-0199'));
+    fireEvent.click(await button('Use (212)\u00a0555\u20110199'));
     await added();
     expect(calls('PUT /me/phone')[1].body).toMatchObject({ replace: true });
   });
@@ -1393,14 +1393,14 @@ describe('PHONE_NUMBER', () => {
     await addNumber(UNKNOWN);
     await added();
     fireEvent.click(await button('Continue'));
-    expect(await screen.findByText('(212) 555-0199')).toBeInTheDocument();
+    expect(await screen.findByText('(212) 555\u20110199')).toBeInTheDocument();
     expect(calls('PUT /me/phone')[0].body).not.toHaveProperty('replace');
 
     fireEvent.click(await button('Change number'));
     await addNumber('212 555 0177');
     await added();
     fireEvent.click(await button('Continue'));
-    expect(await screen.findByText('(212) 555-0177')).toBeInTheDocument();
+    expect(await screen.findByText('(212) 555\u20110177')).toBeInTheDocument();
     expect(calls('PUT /me/phone')[1].body).toMatchObject({ replace: true });
 
     fireEvent.click(await button('Remove number'));

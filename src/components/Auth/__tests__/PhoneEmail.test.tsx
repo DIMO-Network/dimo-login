@@ -39,7 +39,7 @@ it('names the number and asks for the email, and offers no other way in', () => 
   expect(screen.getByRole('heading', { name: 'What’s your email?' })).toBeInTheDocument();
   expect(
     screen.getByText(
-      '(212) 555-0199 isn’t on a DIMO account yet. Enter your email to find your account or create one.',
+      '(212) 555\u20110199 isn’t on a DIMO account yet. Enter your email to find your account or create one.',
     ),
   ).toBeInTheDocument();
   expect(field()).toHaveAttribute('autocomplete', 'email');

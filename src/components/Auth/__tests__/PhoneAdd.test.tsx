@@ -103,7 +103,7 @@ it('texts the number as the person signed in, and adds it only once its code is 
   expect(mockSend).toHaveBeenCalledWith('(212) 555-0123', 'their-jwt');
   expect(
     screen.getByText(
-      'We sent a 6-digit code to (212) 555-0123. It expires in 5 minutes.',
+      'We sent a 6-digit code to (212) 555\u20110123. It expires in 5 minutes.',
     ),
   ).toBeInTheDocument();
   expect(screen.queryByText('finish')).toBeNull();
@@ -133,7 +133,7 @@ it.each([
 
 it.each([
   ['off', undefined, 'We can’t text codes right now.You can add a number later.'],
-  ['locked', 700, 'Too many tries. Try again in 12 minutes.You can add a number later.'],
+  ['locked', 700, 'Too many codes for this number.You can add a number later.'],
 ] as const)('texting is %s: it can wait', async (kind, retry, text) => {
   mockSend.mockRejectedValue(new PhoneCodeError(kind, undefined, retry));
   await toCode();
@@ -307,7 +307,7 @@ describe('with a number', () => {
       render(<PhoneAdd phone={PHONE} onDone={onDone} />);
     });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Too many tries. Try again in 1 minute.You can add a number later.',
+      'Too many codes for this number.You can add a number later.',
     );
     expect(screen.queryByText(/We sent a 6-digit code/)).toBeNull();
     expect(button('Verify')).toHaveAttribute('aria-disabled', 'true');

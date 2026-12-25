@@ -86,7 +86,7 @@ it('adds the number held, says so, and lets the proof go at once', async () => {
   await open();
   await heading('Phone number added');
   expect(
-    screen.getByText('You can now sign in with (212) 555-0123.'),
+    screen.getByText('You can now sign in with (212) 555\u20110123.'),
   ).toBeInTheDocument();
   expect(mockAttach.mock.calls).toEqual([[PROOF, {}]]);
   expect(phoneProof().held()).toBeNull();
@@ -203,7 +203,7 @@ describe('texts about the person’s vehicles', () => {
     await open();
     expect(
       await screen.findByText(
-        'Vehicle updates by text are on for (212) 555-0123. You can turn them off in settings.',
+        'Vehicle updates by text are on for (212) 555\u20110123. You can turn them off in settings.',
       ),
     ).toBeInTheDocument();
     expect(box()).toBeNull();
@@ -281,7 +281,7 @@ describe('the account has another number', () => {
     let answer = (_: unknown) => {};
     mockAttach.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     await open();
-    const use = await button('Use (212) 555-0123');
+    const use = await button('Use (212)\u00a0555\u20110123');
     fireEvent.click(use);
     fireEvent.click(use);
     // Nor can the other answer be given meanwhile.
@@ -295,7 +295,7 @@ describe('the account has another number', () => {
   it('and the number is on another account too: the first answer goes along with the second', async () => {
     mockAttach.mockResolvedValueOnce({ kind: 'on_another_account' });
     await open();
-    await click('Use (212) 555-0123');
+    await click('Use (212)\u00a0555\u20110123');
     await heading('This number is on another account');
     await click('Move it here');
     expect(mockAttach).toHaveBeenLastCalledWith(PROOF, { replace: true, move: true });
@@ -314,7 +314,7 @@ describe('the number is on another account', () => {
     await open();
     expect(
       await screen.findByText(
-        'Move (212) 555-0123 to this account? The other account won’t be able to sign in with it or get texts on it. We’ll email its owner.',
+        'Move (212) 555\u20110123 to this account? The other account won’t be able to sign in with it or get texts on it. We’ll email its owner.',
       ),
     ).toBeInTheDocument();
     await click('Move it here');
@@ -328,7 +328,7 @@ describe('the number is on another account', () => {
     await heading('This number was already moved today');
     expect(
       screen.getByText(
-        '(212) 555-0123 can move once a day. Try again tomorrow, or use another number. You’re still signed in.',
+        '(212) 555\u20110123 can move once a day. Try again tomorrow, or use another number. You’re still signed in.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move it here' })).toBeNull();
@@ -363,7 +363,7 @@ describe('the number is on another account', () => {
     });
     mockProve.mockResolvedValue(second);
     await open();
-    await click('Use (212) 555-0123');
+    await click('Use (212)\u00a0555\u20110123');
     await click('Use another number');
     fireEvent.change(await screen.findByLabelText('Phone number'), {
       target: { value: '212 555 0188' },
@@ -371,7 +371,7 @@ describe('the number is on another account', () => {
     await click('Text me a code');
     await enterCode();
     expect(mockAttach).toHaveBeenLastCalledWith(second, {});
-    await button('Use (212) 555-0188');
+    await button('Use (212)\u00a0555\u20110188');
   });
 });
 
@@ -424,12 +424,12 @@ describe.each([
   [
     'expired',
     'Confirm your number again',
-    'You’re signed in, but the code for (212) 555-0123 has expired. We’ll text you a new one.',
+    'You’re signed in, but the code for (212) 555\u20110123 has expired. We’ll text you a new one.',
   ],
   [
     'unavailable',
     'We couldn’t add your number',
-    'You’re signed in, but we couldn’t add (212) 555-0123 just now. Try again with a new code, or add it later.',
+    'You’re signed in, but we couldn’t add (212) 555\u20110123 just now. Try again with a new code, or add it later.',
   ],
 ])('%s', (kind, title, body) => {
   beforeEach(() => {

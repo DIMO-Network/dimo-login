@@ -362,7 +362,7 @@ const PhoneNumberPage: FC = () => {
               <Switch
                 checked={textsOn}
                 labelledBy="vehicle-texts"
-                disabled={busy}
+                pending={busy}
                 onChange={(on) => {
                   if (!on) return void setTexts(false);
                   setError(null);

@@ -72,7 +72,7 @@ it('names the number, and has autocomplete one-time-code', () => {
   ).toBeInTheDocument();
   expect(
     screen.getByText(
-      'We sent a 6-digit code to (212) 555-0123. It expires in 5 minutes.',
+      'We sent a 6-digit code to (212) 555\u20110123. It expires in 5 minutes.',
     ),
   ).toBeInTheDocument();
   expect(boxes()).toHaveLength(6);
@@ -255,6 +255,28 @@ describe('each state is announced', () => {
     expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute(
       'href',
       'mailto:support@dimo.org',
+    );
+  });
+
+  it('support: focus moves from where Verify was to what happened', async () => {
+    render(<PhoneCode />);
+    button('Verify').focus();
+    await verifyFails(new PhoneCodeError('support', 409));
+    expect(document.activeElement).toHaveTextContent(
+      'We can’t sign you in with this number.Contact DIMO support so we can fix it.',
+    );
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('a new code that was asked for too often says so, as the number’s form does', async () => {
+    mockSend.mockRejectedValue(new PhoneCodeError('locked', 429, 700));
+    render(<PhoneCode />);
+    await pass(60_000);
+    await act(async () => {
+      fireEvent.click(button('Send a new code'));
+    });
+    expect(alert()).toHaveTextContent(
+      'Too many codes for this number.Try again in 12 minutes, or use your email.',
     );
   });
 

@@ -115,7 +115,7 @@ describe('what it shows', () => {
   it('a number, when it was confirmed, and texts', async () => {
     await open();
     expect(screen.getByRole('heading', { name: 'Phone number' })).toBeInTheDocument();
-    expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
+    expect(screen.getByText('(212) 555\u20110123')).toBeInTheDocument();
     expect(screen.getByText('Confirmed Dec 24, 2026')).toBeInTheDocument();
     expect(texts()).not.toBeChecked();
     expect(button('Change number')).toBeInTheDocument();
@@ -184,7 +184,7 @@ describe('what it shows', () => {
   ] as const)('%s, it offers only to remove the number', async (_, status) => {
     mockStatus = status;
     await open();
-    expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
+    expect(screen.getByText('(212) 555\u20110123')).toBeInTheDocument();
     noButton('Change number');
     expect(texts()).toBeNull();
     account.detach.mockResolvedValue({ kind: 'removed' });
@@ -203,7 +203,7 @@ describe('what it shows', () => {
     await open();
     expect(alert()).toHaveTextContent('Couldn’t load your phone number. Try again.');
     await click('Try again');
-    expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
+    expect(screen.getByText('(212) 555\u20110123')).toBeInTheDocument();
   });
 
   it('goes back with nothing but the redirect', async () => {
@@ -243,7 +243,7 @@ describe('without a live session', () => {
     fireEvent.click(button('Continue to see your number'));
     // Inside the click: Safari opens a passkey's prompt only there.
     expect(mockValidate).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('(212) 555-0123')).toBeInTheDocument();
+    expect(await screen.findByText('(212) 555\u20110123')).toBeInTheDocument();
   });
 
   it('sent to sign in, it reads nothing', async () => {
@@ -268,7 +268,7 @@ describe('without a live session', () => {
     // The status only.
     expect(mockReportOnce.mock.calls).toEqual([['Phone page session not opened', 503]]);
     await click('Continue to see your number');
-    expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
+    expect(screen.getByText('(212) 555\u20110123')).toBeInTheDocument();
   });
 
   it('a session accounts refuses is ended, and asked for again', async () => {
@@ -295,15 +295,15 @@ describe('adding and changing', () => {
     expect(mockAdd.mock.lastCall![0].replace).toBe(true);
     account.read.mockResolvedValue({ ...NUMBER, number: '+12125550199' });
     await click('add: done');
-    expect(screen.getByText('(212) 555-0199')).toBeInTheDocument();
-    expect(screen.queryByText('(212) 555-0123')).toBeNull();
+    expect(screen.getByText('(212) 555\u20110199')).toBeInTheDocument();
+    expect(screen.queryByText('(212) 555\u20110123')).toBeNull();
   });
 
   it('“Not now” comes back too', async () => {
     await open();
     await click('Change number');
     await click('add: not now');
-    expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
+    expect(screen.getByText('(212) 555\u20110123')).toBeInTheDocument();
   });
 
   it('a session that ends on the way is asked for again', async () => {
@@ -335,7 +335,7 @@ describe('removing', () => {
   it('asks first, and “Keep it” keeps it', async () => {
     await open();
     await click('Remove number');
-    expect(dialog()).toHaveAccessibleName('Remove (212) 555-0123?');
+    expect(dialog()).toHaveAccessibleName('Remove (212)\u00a0555\u20110123?');
     expect(dialog()).toHaveAccessibleDescription(
       'You won’t be able to sign in with it, and texts from DIMO will stop. You can still sign in with jun@x.co.',
     );
@@ -350,7 +350,7 @@ describe('removing', () => {
     await remove();
     expect(mockValidate).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(screen.queryByText('(212) 555-0123')).toBeNull();
+    expect(screen.queryByText('(212) 555\u20110123')).toBeNull();
     expect(button('Add a phone number')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Phone number' })).toHaveFocus();
   });
@@ -374,9 +374,9 @@ describe('removing', () => {
     account.detach.mockResolvedValueOnce({ kind: 'removed' });
     await remove();
     expect(alert()).toHaveTextContent('Couldn’t remove your number. Try again.');
-    expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
+    expect(screen.getByText('(212) 555\u20110123')).toBeInTheDocument();
     await click('Remove number', dialog());
-    expect(screen.queryByText('(212) 555-0123')).toBeNull();
+    expect(screen.queryByText('(212) 555\u20110123')).toBeNull();
   });
 
   it('when nobody can tell, doesn’t say either; the account is read to find out', async () => {
@@ -385,7 +385,7 @@ describe('removing', () => {
     expect(alert()).toHaveTextContent(
       'We couldn’t check whether your number was removed.',
     );
-    expect(screen.queryByText('(212) 555-0123')).toBeNull();
+    expect(screen.queryByText('(212) 555\u20110123')).toBeNull();
     noButton('Add a phone number');
     account.read.mockResolvedValue(NONE);
     await click('Try again');
@@ -484,6 +484,58 @@ describe('texts about the person’s vehicles', () => {
     await agree();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(texts()).toBeChecked();
+  });
+
+  describe('keyboard focus stays on the switch', () => {
+    /** As a keyboard does: focused, then pressed. */
+    const press = async () => {
+      texts()!.focus();
+      await flip();
+    };
+    const pressAndAgree = async () => {
+      await open();
+      await press();
+      fireEvent.click(screen.getByRole('checkbox'));
+      await click('Continue');
+    };
+    const stillOnIt = () => {
+      expect(texts()).toHaveFocus();
+      expect(texts()).not.toBeDisabled();
+    };
+
+    it('while off is saved, taking no second press, and after', async () => {
+      mockConsent.mockResolvedValue({ state: 'on', canAsk: true });
+      let saved = (_: unknown) => {};
+      mockSetConsent.mockReturnValue(
+        new Promise((resolve) => {
+          saved = resolve;
+        }),
+      );
+      await open();
+      await press();
+      stillOnIt();
+      expect(texts()).toHaveAttribute('aria-disabled', 'true');
+      await flip();
+      expect(mockSetConsent.mock.calls).toEqual([[false]]);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await act(async () => saved({ state: 'off', canAsk: true }));
+      stillOnIt();
+      expect(texts()).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('once on is saved and the dialog has gone', async () => {
+      mockSetConsent.mockResolvedValue({ state: 'on', canAsk: true });
+      await pressAndAgree();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      stillOnIt();
+    });
+
+    it('after a save that failed', async () => {
+      mockSetConsent.mockRejectedValue(new Error('503'));
+      await pressAndAgree();
+      expect(alert()).toHaveTextContent('We couldn’t save your choice about texts.');
+      stillOnIt();
+    });
   });
 
   it('a STOP meanwhile shows as one', async () => {

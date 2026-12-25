@@ -31,6 +31,8 @@ const WAY_OUT_MS = 15_000;
 const ERRORS = {
   ...SEND_ERRORS,
   locked: ['otp.error.locked', 'otp.error.locked_next'],
+  // A new code refused: too many codes, not too many tries.
+  send_locked: SEND_ERRORS.locked,
   code: ['otp.error.verify'],
   used: ['otp.error.used', 'otp.error.used_next'],
   unavailable: ['otp.error.try_again'],
@@ -169,7 +171,8 @@ export const PhoneCodeStep: React.FC<{
       setWrongTries(0);
       setResent(!!sent);
     } catch (error) {
-      setFailure(failureOf(error));
+      const next = failureOf(error);
+      setFailure(next.kind === 'locked' ? { ...next, kind: 'send_locked' } : next);
     } finally {
       setSending(false);
     }
@@ -185,6 +188,12 @@ export const PhoneCodeStep: React.FC<{
   }, []);
 
   const needsSupport = shownFailure?.kind === 'support';
+  // The support link takes Verify's place, and the boxes go: whichever had focus,
+  // it moves to what happened, just above the link.
+  const supportBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (needsSupport) supportBox.current?.focus();
+  }, [needsSupport]);
   const actions = (
     <ActionBar className="[&>div]:flex-col">
       {needsSupport ? (
@@ -219,10 +228,16 @@ export const PhoneCodeStep: React.FC<{
       </DoneHeader>
 
       {shownFailure && (
-        <PhoneErrorBox
-          copy={errors?.[shownFailure.kind] ?? ERRORS[shownFailure.kind]}
-          retryAfterSeconds={shownFailure.retryAfterSeconds}
-        />
+        <div
+          ref={supportBox}
+          tabIndex={needsSupport ? -1 : undefined}
+          className="outline-hidden"
+        >
+          <PhoneErrorBox
+            copy={errors?.[shownFailure.kind] ?? ERRORS[shownFailure.kind]}
+            retryAfterSeconds={shownFailure.retryAfterSeconds}
+          />
+        </div>
       )}
 
       {!needsSupport && (

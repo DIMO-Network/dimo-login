@@ -34,6 +34,7 @@ export const Switch = ({
   checked,
   onChange,
   disabled,
+  pending,
   labelledBy,
   describedBy,
   label,
@@ -42,6 +43,8 @@ export const Switch = ({
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Takes no press for now, and keeps keyboard focus, which `disabled` drops. */
+  pending?: boolean;
   labelledBy?: string;
   describedBy?: string;
   /** Used when there is no visible label to point at. */
@@ -57,8 +60,11 @@ export const Switch = ({
     aria-describedby={describedBy}
     aria-label={labelledBy ? undefined : label}
     disabled={disabled}
-    onClick={() => onChange(!checked)}
-    className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-control-border transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-accent"
+    aria-disabled={pending || undefined}
+    onClick={() => {
+      if (!pending) onChange(!checked);
+    }}
+    className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-control-border transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
   >
     <span className="pointer-events-none block size-5 translate-x-0 rounded-full bg-ink shadow-sm transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-on-accent" />
   </button>
