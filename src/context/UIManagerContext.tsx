@@ -58,7 +58,9 @@ export const UIManagerProvider = ({ children }: { children: ReactNode }) => {
         newPrevUiStates = prevUiStates.filter((state) => state !== uiState);
       }
 
-      setPrevUiStates([...newPrevUiStates, value]);
+      // A screen returned to is there once: Back skips every entry of the
+      // current one, so a second would be a Back that leads nowhere.
+      setPrevUiStates([...newPrevUiStates.filter((state) => state !== value), value]);
     } else {
       setPrevUiStates(defaultValue);
     }

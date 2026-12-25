@@ -166,6 +166,8 @@ const es: PluralLocaleResources = {
   'signin.google': 'Continuar con Google',
   'signin.apple': 'Continuar con Apple',
   'signin.passkey': 'Iniciar sesión con una clave de acceso',
+  'signin.use_phone': 'Usar número de teléfono',
+  'signin.use_email': 'Usar correo',
   'signin.signing_in': 'Iniciando sesión…',
   'signin.error.details':
     'No se pudieron obtener los datos de tu cuenta. Inténtalo de nuevo.',
@@ -203,23 +205,90 @@ const es: PluralLocaleResources = {
     'Enviamos un código de 6 dígitos por SMS al número de teléfono de tu cuenta.',
   'otp.text_instead': 'Envíame un código por SMS',
   'otp.email_instead': 'Envíame un código por correo',
+  'otp.other_email': 'Usar otro correo',
   'otp.use_passkey': 'Usar una clave de acceso',
   'phone.title': 'Agrega un número de teléfono',
-  'phone.why': 'Inicia sesión con un código por SMS.',
+  'phone.why': 'Inicia sesión con un código por SMS cuando no tengas tu correo a mano.',
   'phone.number_label': 'Número de teléfono',
-  'phone.number_hint': 'Incluye el código de país, como +1 555 123 4567.',
   'phone.send': 'Envíame un código por SMS',
-  'phone.code_sent': 'Enviamos un código de 6 dígitos por SMS a {{phone}}.',
-  'phone.verify': 'Verificar',
   'phone.change_number': 'Usar otro número',
-  'phone.saved':
-    'Guardamos tu número de teléfono. Puedes iniciar sesión con un código por SMS.',
-  'phone.continue': 'Continuar',
   'phone.not_now': 'Ahora no',
   'phone.error': 'No pudimos agregar tu número de teléfono. Inténtalo de nuevo.',
-  'phone.error_code': 'Ese código no funcionó. Revísalo e inténtalo de nuevo.',
-  'phone.error_number':
-    'No pudimos enviar un SMS a este número. Revísalo e inténtalo de nuevo.',
+  'phone.us_ca_hint':
+    'Por ahora, solo números de EE. UU. y Canadá. Pueden aplicarse tarifas de mensajes y datos.',
+  'phone.error_incomplete': 'Ingresa un número de 10 dígitos de EE. UU. o Canadá.',
+  'phone.error_country':
+    'Aún no podemos enviar SMS a números de este país. Usa tu correo.',
+  'phone.error_locked': 'Demasiados códigos para este número.',
+  'phone.error_locked_next': 'Inténtalo de nuevo en {{time}} o usa tu correo.',
+  'phone.error_off': 'No podemos enviar códigos por SMS en este momento.',
+  'phone.error_off_next': 'Usa tu correo.',
+  'phone.error_refused': 'No pudimos enviar un SMS a este número.',
+  'phone.error_refused_next':
+    'Los teléfonos fijos y algunos números de internet no reciben SMS. Usa tu correo.',
+  'phone.add_later': 'Puedes agregar un número más tarde.',
+  'phone.adding': 'Agregando tu número de teléfono…',
+  'phone.email_title': '¿Cuál es tu correo?',
+  'phone.email_body':
+    '{{phone}} aún no está en una cuenta de DIMO. Ingresa tu correo para encontrar tu cuenta o crear una.',
+  'phone.replace_title': '¿Reemplazar tu número de teléfono?',
+  'phone.replace_body':
+    'Tu cuenta ya tiene un número que termina en {{last2}}. Una cuenta puede tener un solo número.',
+  'phone.replace_use': 'Usar {{phone}}',
+  'phone.replace_keep': 'Conservar el número que termina en {{last2}}',
+  'phone.move_title': 'Este número está en otra cuenta',
+  'phone.move_body':
+    '¿Mover {{phone}} a esta cuenta? La otra cuenta ya no podrá iniciar sesión con él ni recibir SMS en él. Le avisaremos a su dueño por correo.',
+  'phone.move_yes': 'Moverlo aquí',
+  'phone.moved_today_title': 'Este número ya se movió hoy',
+  'phone.moved_today_body':
+    '{{phone}} se puede mover una vez al día. Inténtalo de nuevo mañana o usa otro número. Tu sesión sigue iniciada.',
+  'phone.added_title': 'Número de teléfono agregado',
+  'phone.added_body': 'Ya puedes iniciar sesión con {{phone}}.',
+  'phone.added_moved':
+    'Quitamos este número de la otra cuenta y le avisamos a su dueño por correo.',
+  'phone.expired_title': 'Confirma tu número otra vez',
+  'phone.expired_body':
+    'Iniciaste sesión, pero el código para {{phone}} venció. Te enviaremos uno nuevo por SMS.',
+  'phone.unavailable_title': 'No pudimos agregar tu número',
+  'phone.unavailable_body':
+    'Iniciaste sesión, pero no pudimos agregar {{phone}} en este momento. Inténtalo de nuevo con un código nuevo o agrégalo más tarde.',
+  'number.why':
+    'Úsalo para iniciar sesión y, si aceptas, para recibir novedades sobre tus vehículos.',
+  'number.why_none':
+    'Inicia sesión con un código por mensaje de texto y recibe novedades sobre tus vehículos si quieres.',
+  'number.none': 'No hay ningún número de teléfono en tu cuenta.',
+  'number.open': 'Continuar para ver tu número',
+  'number.again': 'Confirma que eres tú para continuar.',
+  'number.confirmed': 'Confirmado el {{date}}',
+  'number.not_confirmed': 'Sin confirmar',
+  'number.texts': 'Novedades de vehículos por mensaje de texto',
+  'number.texts_rates': 'Pueden aplicarse tarifas de mensajes y datos.',
+  'number.texts_stopped':
+    'Respondiste STOP. Para volver a activar los mensajes, envía START al (248) 218-9490.',
+  'number.texts_error':
+    'No pudimos guardar tu elección sobre los mensajes. Inténtalo de nuevo.',
+  'number.change': 'Cambiar número',
+  'number.remove': 'Eliminar número',
+  'number.keep': 'Conservarlo',
+  'number.remove_title': '¿Eliminar {{phone}}?',
+  'number.remove_title_unnamed': '¿Eliminar tu número de teléfono?',
+  'number.remove_body':
+    'No podrás iniciar sesión con él y dejarás de recibir mensajes de texto de DIMO. Podrás seguir iniciando sesión con {{email}}.',
+  'number.error_remove': 'No pudimos eliminar tu número. Inténtalo de nuevo.',
+  'number.error_remove_support': 'No podemos eliminar tu número.',
+  'number.remove_unknown':
+    'No pudimos comprobar si tu número se eliminó. Inténtalo de nuevo para verlo.',
+  'number.error_load': 'No pudimos cargar tu número de teléfono. Inténtalo de nuevo.',
+  'sms_consent.title': 'Envíenme mensajes de texto sobre mis vehículos',
+  'sms_consent.text':
+    'Acepto recibir mensajes de texto de DIMO sobre mis vehículos y mis conversaciones con el asistente de IA en este número. La frecuencia de los mensajes varía. Pueden aplicarse tarifas de mensajes y datos. Responde STOP para darte de baja o HELP para obtener ayuda. El consentimiento no es una condición de compra. Consulta nuestros <termsLink>Términos del Servicio</termsLink> y <privacyLink>Política de Privacidad</privacyLink>.',
+  'sms_consent.on':
+    'Las novedades de tus vehículos por SMS están activadas para {{phone}}. Puedes desactivarlas en la configuración.',
+  'sms_consent.stopped':
+    'Las novedades de vehículos están desactivadas para este número porque respondió STOP. Para volver a activarlas, envía START al (248) 218-9490.',
+  'sms_consent.not_saved':
+    'No pudimos guardar tu elección sobre los mensajes de texto. Puedes activarlos más tarde en la app DIMO.',
   'otp.in_seconds': 'en {{seconds}} s',
   'otp.label': 'Código de verificación',
   'otp.digit_label': 'Dígito {{index}} de 6',
@@ -234,6 +303,16 @@ const es: PluralLocaleResources = {
     'No reconocemos esa clave de acceso. Usa el código que te enviamos.',
   'otp.error.passkey':
     'No se pudo usar tu clave de acceso. Inténtalo de nuevo o usa el código que te enviamos.',
+  'otp.body_phone': 'Enviamos un código de 6 dígitos al {{phone}}. Vence en 5 minutos.',
+  'otp.use_email': 'Usar el correo',
+  'otp.contact_support': 'Contactar al soporte',
+  'otp.error.used': 'El código falló tres veces.',
+  'otp.error.used_next': 'Envía un código nuevo para continuar.',
+  'otp.error.locked': 'Demasiados intentos. Inténtalo de nuevo en {{time}}.',
+  'otp.error.locked_next': 'O inicia sesión con tu correo.',
+  'otp.error.support': 'No podemos iniciar tu sesión con este número.',
+  'otp.error.support_next':
+    'Comunícate con el soporte de DIMO para que podamos resolverlo.',
   'signup.relay.title': 'Apple está ocultando tu correo',
   'signup.relay.body':
     'Estás iniciando sesión con {{email}}, una dirección que Apple creó para ocultar la tuya. Esto crea una cuenta de DIMO nueva, separada de cualquier cuenta que tengas con tu propio correo. Los vehículos y lo que compartes se quedan en la cuenta donde están.',

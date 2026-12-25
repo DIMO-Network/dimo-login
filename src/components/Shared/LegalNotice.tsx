@@ -3,8 +3,8 @@ import React from 'react';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { Trans, useT } from '../../i18n';
 
-const DEFAULT_TOS_URL = 'https://dimo.org/terms';
-const DEFAULT_PRIVACY_URL = 'https://dimo.org/privacy';
+export const DIMO_TERMS_URL = 'https://dimo.org/terms';
+export const DIMO_PRIVACY_URL = 'https://dimo.org/privacy';
 
 const safeHttpsUrl = (url: string | undefined, fallback: string): string => {
   if (!url) return fallback;
@@ -47,8 +47,8 @@ export const LegalNotice: React.FC = () => {
         k={brandName && ownDocuments ? 'legal.notice_brand' : 'legal.notice'}
         values={{ brandName }}
         components={{
-          privacy: link(safeHttpsUrl(privacyPolicyUrl, DEFAULT_PRIVACY_URL)),
-          terms: link(safeHttpsUrl(tosUrl, DEFAULT_TOS_URL)),
+          privacy: link(safeHttpsUrl(privacyPolicyUrl, DIMO_PRIVACY_URL)),
+          terms: link(safeHttpsUrl(tosUrl, DIMO_TERMS_URL)),
         }}
       />
     </p>

@@ -26,11 +26,14 @@ export const ABILITY_OF_PERMISSION: Partial<Record<PermissionKey, ReadAbility>> 
   GetRawData: 'raw:read',
 };
 
-const isReadAbility = (value: string): value is ReadAbility =>
-  (READ_ABILITIES as readonly string[]).includes(value);
+/** What an app can ask for. `summary:read` comes with a car's sale, never with a share. */
+type ShareAbility = Exclude<ReadAbility, 'summary:read'>;
+
+const isShareAbility = (value: string): value is ShareAbility =>
+  value !== 'summary:read' && (READ_ABILITIES as readonly string[]).includes(value);
 
 /** How each read ability is named on screen: the v1 label where one fits. */
-const ABILITY_LABEL: Record<ReadAbility, TranslationKey> = {
+const ABILITY_LABEL: Record<ShareAbility, TranslationKey> = {
   'telemetry:read': 'permission.GetNonLocationHistory.label',
   'location:precise': 'cars.ability.location_precise',
   'location:approximate': 'permission.GetApproximateLocation.label',
@@ -41,7 +44,7 @@ const ABILITY_LABEL: Record<ReadAbility, TranslationKey> = {
 
 /** The label key of a read ability; anything else (granted elsewhere) is shown as sent. */
 export const abilityLabelKey = (ability: string): TranslationKey | undefined =>
-  isReadAbility(ability) ? ABILITY_LABEL[ability] : undefined;
+  isShareAbility(ability) ? ABILITY_LABEL[ability] : undefined;
 
 export type RequestedAbilities = { abilities: ReadAbility[] } | { refused: string };
 
@@ -65,7 +68,7 @@ export const abilitiesFromRequest = (params: {
     .map((ability) => ability.trim())
     .filter(Boolean);
   if (named.length) {
-    const refused = named.find((ability) => !isReadAbility(ability));
+    const refused = named.find((ability) => !isShareAbility(ability));
     return refused !== undefined
       ? { refused }
       : { abilities: inOrder(named as ReadAbility[]) };

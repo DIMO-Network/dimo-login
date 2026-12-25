@@ -3,7 +3,7 @@ import es from '../locales/es';
 import ja from '../locales/ja';
 import zhHans from '../locales/zh-Hans';
 import zhHant from '../locales/zh-Hant';
-import { formatDate, formatList } from '../format';
+import { formatDate, formatList, formatWait } from '../format';
 import { normalizeLanguage, resolveLanguage, storeLanguage } from '../language';
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
@@ -50,10 +50,46 @@ describe('locales', () => {
     }
   });
 
+  // The texting campaign was approved with these words, and DIMO Driver shows the
+  // same. Changing one needs a new wordingVersion (smsConsentService).
+  it.each([
+    [
+      'en',
+      en,
+      'I agree to receive text messages from DIMO about my vehicles and my AI assistant conversations at this number. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. See our <termsLink>Terms of Service</termsLink> and <privacyLink>Privacy Policy</privacyLink>.',
+    ],
+    [
+      'es',
+      es,
+      'Acepto recibir mensajes de texto de DIMO sobre mis vehículos y mis conversaciones con el asistente de IA en este número. La frecuencia de los mensajes varía. Pueden aplicarse tarifas de mensajes y datos. Responde STOP para darte de baja o HELP para obtener ayuda. El consentimiento no es una condición de compra. Consulta nuestros <termsLink>Términos del Servicio</termsLink> y <privacyLink>Política de Privacidad</privacyLink>.',
+    ],
+    [
+      'ja',
+      ja,
+      'この番号で、車両およびAIアシスタントとの会話に関するDIMOからのSMSを受信することに同意します。メッセージの頻度は一定ではありません。メッセージ料金およびデータ通信料がかかる場合があります。配信停止するにはSTOP、ヘルプが必要な場合はHELPと返信してください。同意は購入の条件ではありません。<termsLink>利用規約</termsLink>および<privacyLink>プライバシーポリシー</privacyLink>をご覧ください。',
+    ],
+    [
+      'zh-Hans',
+      zhHans,
+      '我同意通过此号码接收 DIMO 发送的有关我的车辆及 AI 助手对话的短信。消息频率不固定。可能会产生短信和数据费用。回复 STOP 可退订，回复 HELP 可获取帮助。同意并非购买的条件。请参阅我们的<termsLink>服务条款</termsLink>和<privacyLink>隐私政策</privacyLink>。',
+    ],
+  ])('asks for text consent in the approved words in %s', (_, table, approved) => {
+    expect((table as Record<string, string>)['sms_consent.text']).toBe(approved);
+  });
+
   it('formats dates and lists in Spanish', () => {
     const date = BigInt(Math.floor(Date.UTC(2027, 9, 27) / 1000));
     expect(formatDate(date, 'es')).toBe('27 oct 2027');
     expect(formatList(['eléctricos', 'híbridos'], 'es')).toBe('eléctricos y híbridos');
+  });
+
+  it('says how long to wait in whole minutes or hours, rounded up', () => {
+    expect(formatWait(700, 'en')).toBe('12 minutes');
+    expect(formatWait(20, 'en')).toBe('1 minute');
+    expect(formatWait(3_600, 'en')).toBe('1 hour');
+    expect(formatWait(3_700, 'en')).toBe('2 hours');
+    expect(formatWait(700, 'es')).toBe('12 minutos');
+    expect(formatWait(700, 'zh-Hans')).toBe('12分钟');
   });
 });
 

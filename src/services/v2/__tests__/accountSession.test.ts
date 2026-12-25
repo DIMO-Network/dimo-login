@@ -1,5 +1,5 @@
 /**
- * accounts v2's session calls through the real SDK (0.9.0), against a fake
+ * accounts v2's session calls through the real SDK (0.11.0), against a fake
  * network: every request line, header and body is checked.
  */
 import { WebauthnStamper } from '@turnkey/webauthn-stamper';
@@ -186,6 +186,27 @@ describe('ensureDeployed', () => {
       `POST ${ACCOUNTS}/api/v2/me/deploy`,
       `GET ${ACCOUNTS}/api/v2/me`,
     ]);
+  });
+
+  it('left while it waits, it asks nothing more', async () => {
+    vi.useFakeTimers();
+    route = () =>
+      json(
+        409,
+        { error: { code: 'conflict', message: 'running' } },
+        { 'Retry-After': '5' },
+      );
+    const leaving = new AbortController();
+    const done = ensureDeployed(
+      SESSION,
+      meAnswer({ smartAccount: null }),
+      leaving.signal,
+    ).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(1_000);
+    leaving.abort();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await done).toMatchObject({ name: 'AbortError' });
+    expect(lines()).toEqual([`POST ${ACCOUNTS}/api/v2/me/deploy`]);
   });
 
   it('deploys again while the running one hadn’t finished, and gives up after 3 waits', async () => {

@@ -251,6 +251,8 @@ export const emailSessionForCars = async (
     await getKernelSigner().openSessionWithApiStamper(
       subOrganizationId,
       getSessionKeyStamper(stored),
+      null,
+      stored.sessionType === 'otp_session' ? stored.session : null,
     );
     return true;
   } catch {

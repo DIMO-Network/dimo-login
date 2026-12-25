@@ -163,6 +163,8 @@ const en = {
   'signin.google': 'Continue with Google',
   'signin.apple': 'Continue with Apple',
   'signin.passkey': 'Sign in with a passkey',
+  'signin.use_phone': 'Use phone number',
+  'signin.use_email': 'Use email',
   'signin.signing_in': 'Signing you in…',
   'signin.error.details': 'Couldn’t get your account details. Try again.',
   'signin.error.oauth': 'Couldn’t finish signing in with Google or Apple. Try again.',
@@ -194,22 +196,89 @@ const en = {
   'otp.body_sms': 'We texted a 6-digit code to the phone number on your account.',
   'otp.text_instead': 'Text me a code instead',
   'otp.email_instead': 'Email me a code instead',
+  'otp.other_email': 'Use another email',
   'otp.use_passkey': 'Use a passkey instead',
   'phone.title': 'Add a phone number',
-  'phone.why': 'Sign in with a code by text message.',
+  'phone.why':
+    'Sign in with a code by text message when you don’t have your email at hand.',
   'phone.number_label': 'Phone number',
-  'phone.number_hint': 'Include your country code, like +1 555 123 4567.',
   'phone.send': 'Text me a code',
-  'phone.code_sent': 'We texted a 6-digit code to {{phone}}.',
-  'phone.verify': 'Verify',
   'phone.change_number': 'Use another number',
-  'phone.saved':
-    'Your phone number is saved. You can sign in with a code by text message.',
-  'phone.continue': 'Continue',
   'phone.not_now': 'Not now',
   'phone.error': 'Couldn’t add your phone number. Try again.',
-  'phone.error_code': 'That code didn’t work. Check it and try again.',
-  'phone.error_number': 'We couldn’t text this number. Check it and try again.',
+  'phone.us_ca_hint':
+    'US and Canada numbers only for now. Message and data rates may apply.',
+  'phone.error_incomplete': 'Enter a 10-digit US or Canada number.',
+  'phone.error_country':
+    'We can’t text numbers in this country yet. Use your email instead.',
+  'phone.error_locked': 'Too many codes for this number.',
+  'phone.error_locked_next': 'Try again in {{time}}, or use your email.',
+  'phone.error_off': 'We can’t text codes right now.',
+  'phone.error_off_next': 'Use your email instead.',
+  'phone.error_refused': 'We couldn’t text this number.',
+  'phone.error_refused_next':
+    'Landlines and some internet numbers don’t get texts. Use your email instead.',
+  'phone.add_later': 'You can add a number later.',
+  'phone.adding': 'Adding your phone number…',
+  'phone.email_title': 'What’s your email?',
+  'phone.email_body':
+    '{{phone}} isn’t on a DIMO account yet. Enter your email to find your account or create one.',
+  'phone.replace_title': 'Replace your phone number?',
+  'phone.replace_body':
+    'Your account already has a number ending in {{last2}}. An account can have one number.',
+  'phone.replace_use': 'Use {{phone}}',
+  'phone.replace_keep': 'Keep the number ending in {{last2}}',
+  'phone.move_title': 'This number is on another account',
+  'phone.move_body':
+    'Move {{phone}} to this account? The other account won’t be able to sign in with it or get texts on it. We’ll email its owner.',
+  'phone.move_yes': 'Move it here',
+  'phone.moved_today_title': 'This number was already moved today',
+  'phone.moved_today_body':
+    '{{phone}} can move once a day. Try again tomorrow, or use another number. You’re still signed in.',
+  'phone.added_title': 'Phone number added',
+  'phone.added_body': 'You can now sign in with {{phone}}.',
+  'phone.added_moved': 'We took this number off the other account and emailed its owner.',
+  'phone.expired_title': 'Confirm your number again',
+  'phone.expired_body':
+    'You’re signed in, but the code for {{phone}} has expired. We’ll text you a new one.',
+  'phone.unavailable_title': 'We couldn’t add your number',
+  'phone.unavailable_body':
+    'You’re signed in, but we couldn’t add {{phone}} just now. Try again with a new code, or add it later.',
+  'number.why':
+    'Use it to sign in and, if you agree, to get updates about your vehicles.',
+  'number.why_none':
+    'Sign in with a code by text message, and get updates about your vehicles if you want them.',
+  'number.none': 'There’s no phone number on your account.',
+  'number.open': 'Continue to see your number',
+  'number.again': 'Confirm it’s you to go on.',
+  'number.confirmed': 'Confirmed {{date}}',
+  'number.not_confirmed': 'Not confirmed',
+  'number.texts': 'Vehicle updates by text',
+  'number.texts_rates': 'Message and data rates may apply.',
+  'number.texts_stopped':
+    'You replied STOP. To turn texts back on, text START to (248) 218-9490.',
+  'number.texts_error': 'We couldn’t save your choice about texts. Try again.',
+  'number.change': 'Change number',
+  'number.remove': 'Remove number',
+  'number.keep': 'Keep it',
+  'number.remove_title': 'Remove {{phone}}?',
+  'number.remove_title_unnamed': 'Remove your phone number?',
+  'number.remove_body':
+    'You won’t be able to sign in with it, and texts from DIMO will stop. You can still sign in with {{email}}.',
+  'number.error_remove': 'Couldn’t remove your number. Try again.',
+  'number.error_remove_support': 'We can’t remove your number.',
+  'number.remove_unknown':
+    'We couldn’t check whether your number was removed. Try again to see.',
+  'number.error_load': 'Couldn’t load your phone number. Try again.',
+  'sms_consent.title': 'Text me about my vehicles',
+  'sms_consent.text':
+    'I agree to receive text messages from DIMO about my vehicles and my AI assistant conversations at this number. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. See our <termsLink>Terms of Service</termsLink> and <privacyLink>Privacy Policy</privacyLink>.',
+  'sms_consent.on':
+    'Vehicle updates by text are on for {{phone}}. You can turn them off in settings.',
+  'sms_consent.stopped':
+    'Vehicle updates are off for this number because it replied STOP. To turn them back on, text START to (248) 218-9490.',
+  'sms_consent.not_saved':
+    'We couldn’t save your choice about texts. You can turn them on later in the DIMO app.',
   'otp.in_seconds': 'in {{seconds}} s',
   'otp.label': 'Verification code',
   'otp.digit_label': 'Digit {{index}} of 6',
@@ -223,6 +292,15 @@ const en = {
   'otp.error.passkey_unknown':
     'That passkey isn’t one we know. Use the code we sent instead.',
   'otp.error.passkey': 'Couldn’t use your passkey. Try again, or use the code we sent.',
+  'otp.body_phone': 'We sent a 6-digit code to {{phone}}. It expires in 5 minutes.',
+  'otp.use_email': 'Use email instead',
+  'otp.contact_support': 'Contact support',
+  'otp.error.used': 'That code didn’t work three times.',
+  'otp.error.used_next': 'Send a new code to keep going.',
+  'otp.error.locked': 'Too many tries. Try again in {{time}}.',
+  'otp.error.locked_next': 'Or sign in with your email.',
+  'otp.error.support': 'We can’t sign you in with this number.',
+  'otp.error.support_next': 'Contact DIMO support so we can fix it.',
   'signup.relay.title': 'Apple is hiding your email',
   'signup.relay.body':
     'You’re signing in with {{email}}, an address Apple made to hide yours. This creates a new DIMO account, separate from any account you have under your own email. Vehicles and shares stay with the account they’re in.',

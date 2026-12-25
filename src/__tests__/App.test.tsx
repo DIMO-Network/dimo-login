@@ -1,6 +1,6 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 
 import type { UiStates } from '../enums';
 
@@ -27,6 +27,7 @@ const mockApp = vi.hoisted(() => {
     initializeSession: vi.fn(),
     idleCallbacks: [] as (() => void)[],
     preloadScreens: vi.fn(),
+    continueAfterSignIn: vi.fn(),
     loadSignInSteps: vi.fn(),
     loadNextScreen: () => {},
     // The Japanese copy loads, and the Spanish fails, when the test says so.
@@ -42,6 +43,7 @@ vi.mock('../context/UIManagerContext', () => ({
     prevUiStates: [],
     goBack: () => {},
     busy: false,
+    setBusy: () => {},
   }),
 }));
 vi.mock('../context/DevCredentialsContext', () => ({
@@ -67,6 +69,8 @@ vi.mock('../context/AuthContext', () => ({
     accountRequest: mockApp.accountRequest,
     user: { email: 'alice@x.co' },
     switchAccount: () => {},
+    continueAfterSignIn: mockApp.continueAfterSignIn,
+    forgetPhone: () => {},
   }),
 }));
 vi.mock('../hooks/useErrorHandler', () => ({ useErrorHandler: () => ({ error: null }) }));
@@ -99,6 +103,7 @@ vi.mock('../utils/onIdle', () => ({
 vi.mock('@sentry/react', () => ({ captureException: () => {} }));
 vi.mock('../utils/isEmbed', () => ({
   isEmbed: () => mockApp.embedded,
+  isFramed: () => mockApp.embedded,
   getEmbedderOrigin: () => null,
 }));
 
@@ -126,6 +131,7 @@ vi.mock('../screens', async (importOriginal) => {
 });
 
 import App from '../App';
+import { usePhoneProof } from '../hooks/usePhoneProof';
 import { i18n } from '../i18n/instance';
 import { SIGN_IN_STATES } from '../screens';
 
@@ -190,6 +196,34 @@ it('shows the next screen after one that failed', async () => {
   rerender(<App />);
 
   expect(await screen.findByRole('heading', { name: 'All done' })).toBeInTheDocument();
+});
+
+it('keeps the sign-in screen mounted between the email and the phone number', () => {
+  // It finishes a Google or Apple return, which a remount would start again.
+  mockApp.uiState = 'EMAIL_INPUT' as UiStates;
+  const { rerender } = render(<App />);
+  const heading = screen.getByRole('heading', { name: 'Sign in with DIMO' });
+  mockApp.uiState = 'PHONE_INPUT' as UiStates;
+  rerender(<App />);
+  expect(screen.getByRole('heading')).toBe(heading);
+});
+
+it('after a number on no account, asks for the email on a screen of its own', async () => {
+  const phoneProof = renderHook(() => usePhoneProof()).result.current;
+  phoneProof.hold(phoneProof.start(), { phone: '+12125550199' } as never);
+  mockApp.uiState = 'PHONE_EMAIL' as UiStates;
+  render(<App />);
+  expect(
+    await screen.findByRole('heading', { name: 'What’s your email?' }),
+  ).toBeInTheDocument();
+  phoneProof.drop();
+});
+
+it('adding a number leads on to where the sign-in was going', async () => {
+  // Nothing to add: it goes on at once.
+  mockApp.uiState = 'PHONE_FINISH' as UiStates;
+  render(<App />);
+  await waitFor(() => expect(mockApp.continueAfterSignIn).toHaveBeenCalledTimes(1));
 });
 
 it('preloads the sign-in screens, the app’s entry screen and the wallet once credentials check out', async () => {

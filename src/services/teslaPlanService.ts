@@ -7,13 +7,8 @@
  */
 import { wait } from '../utils/wait';
 import { fetchWithTimeout } from '../utils/withTimeout';
+import { appBackendUrl } from './appBackendUrl';
 import { signInStepsWithSigner } from './walletLoader';
-
-const baseUrl = () =>
-  process.env.REACT_APP_APP_BACKEND_URL ||
-  (process.env.REACT_APP_ENVIRONMENT === 'prod'
-    ? 'https://api.dimo.co'
-    : 'https://api.dev.dimo.co');
 
 const REASONS = ['not_owner', 'not_connected'] as const;
 
@@ -38,7 +33,7 @@ const call = async <T>(path: string, body?: unknown, open = false): Promise<T> =
   const token = open ? null : await (await signInStepsWithSigner()).getLoginToken();
   let response: Response;
   try {
-    response = await fetchWithTimeout(`${baseUrl()}/login-with-dimo/tesla${path}`, {
+    response = await fetchWithTimeout(`${appBackendUrl()}/login-with-dimo/tesla${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         ...(token && { Authorization: `Bearer ${token}` }),

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { KeyIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { captureException } from '@sentry/react';
 
@@ -8,13 +8,22 @@ import { LegalNotice } from '../Shared/LegalNotice';
 import SSOButton from '../Shared/SSOButton';
 import { AppleIcon, GoogleIcon } from '../Icons';
 import { Button, Screen, ScreenHeader, TextField } from '../ui';
-import { forgetAccount, getRememberedAccounts } from '../../services/accountStore';
+import {
+  forgetAccount,
+  getRememberedAccounts,
+  rememberSignInWith,
+  signInWith,
+} from '../../services/accountStore';
 import type { RememberedAccount } from '../../services/accountStore';
 import { useAuthContext } from '../../context/AuthContext';
 import { useDevCredentials } from '../../context/DevCredentialsContext';
 import { useUIManager } from '../../context/UIManagerContext';
 import { usePasskeyAutofill } from '../../hooks/usePasskeyAutofill';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
+import { usePhoneLink } from '../../hooks/usePhoneLink';
+import { usePhoneProof } from '../../hooks/usePhoneProof';
+import { UiStates } from '../../enums';
+import { PhoneInput } from '../../screens';
 import { passkeySignInOffered } from '../../utils/passkeySignIn';
 import { decodeJwt } from '../../utils/jwtUtils';
 import { sendErrorToParent } from '../../utils/errorUtils';
@@ -47,6 +56,8 @@ const OrDivider = ({ label }: { label: string }) => (
 
 /**
  * Sign in: an email, Google / Apple (which only give the email), or a passkey.
+ * In the US and Canada one link swaps the email's field for a phone number's
+ * (PHONE_INPUT, the same screen): the rest stays as it is.
  * Accounts used on this device before are offered first, to choose from (or
  * forget, or step past). Nothing is shared with the app here: the email is
  * asked for after sign-in, with the rest of the app's request (see
@@ -58,14 +69,19 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const { clientId, devLicenseAlias, oemBrand, redirectUri, utm } = useDevCredentials();
   const brandName = oemBrand?.name || devLicenseAlias || undefined;
   const appName = brandName || t('common.app_developer_fallback');
-  const { error, setError, altTitle, setLoadingState, setUiState } = useUIManager();
+  const { error, setError, altTitle, setLoadingState, setUiState, uiState } =
+    useUIManager();
+  const byPhone = uiState === UiStates.PHONE_INPUT;
   const [fieldError, setFieldError] = useState<Message | null>(null);
   const {
     resumeAccount,
     accountRequest: { loginHint },
     emailFormIntent,
     clearEmailFormIntent,
+    openEmailForm,
+    forgetPhone,
   } = useAuthContext();
+  const phoneProof = usePhoneProof();
   const [accounts, setAccounts] = useState<RememberedAccount[]>(() =>
     getRememberedAccounts(clientId),
   );
@@ -81,6 +97,10 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   const [otherAccount, setOtherAccount] = useState(
     emailFormIntent || (Boolean(loginHint) && !hintedAccount),
   );
+  // The person swapped the field here, so they go on typing in the new one.
+  const [swapped, setSwapped] = useState(false);
+  // A code is being texted: the passkey waits, as the text does for a passkey.
+  const [texting, setTexting] = useState(false);
   const armed = useRef(false);
   const passkeyFirst = passkeySignInOffered();
   // "Sign in with a passkey" running: one at a time, a double click included.
@@ -98,6 +118,12 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   useEffect(() => {
     if (emailFormIntent) clearEmailFormIntent();
   }, [emailFormIntent, clearEmailFormIntent]);
+
+  // Back at the start, by whatever way: a number proven before is over. What
+  // was typed stays, to be corrected.
+  useEffect(() => {
+    phoneProof.drop();
+  }, [uiState, phoneProof]);
 
   const handleSuccessfulEmailSubmission = async (email: string) => {
     // A browser takes one passkey request at a time, and the next screen may
@@ -157,7 +183,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   // The field's passkey request ends first (a browser takes one at a time),
   // without awaiting anything, so the prompt still opens inside the click.
   const handlePasskeySignIn = async () => {
-    if (passkeyPrompt.current) return;
+    if (passkeyPrompt.current || texting) return;
     passkeyPrompt.current = true;
     setError(null);
     autofill.abort();
@@ -169,13 +195,16 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     }
   };
 
-  const handleCancel = () =>
+  const handleCancel = () => {
+    forgetPhone();
     sendErrorToParent('User cancelled sign-in', redirectUri, utm, setUiState);
+  };
 
   const handleProviderAuth = (provider: AuthProvider) => {
     const url = constructOAuthUrl(provider);
     if (!url) return setError(message('signin.error.storage'));
     autofill.abort();
+    forgetPhone();
     window.location.href = url;
   };
 
@@ -204,13 +233,43 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
     },
   });
 
-  const choosing = accounts.length > 0 && !otherAccount;
-  // While the email form shows: the button's steps are kept loaded, and the
+  // Opening on the number when that was the last way chosen here, unless
+  // something else says who is signing in, or how.
+  const phone = usePhoneLink(
+    uiState === UiStates.EMAIL_INPUT &&
+      signInWith() === 'phone' &&
+      accounts.length === 0 &&
+      !loginHint &&
+      !emailFormIntent &&
+      !isExchanging,
+  );
+  const showPhone = () => {
+    rememberSignInWith('phone');
+    setError(null);
+    setFieldError(null);
+    setSwapped(true);
+    setUiState(UiStates.PHONE_INPUT);
+  };
+  const showEmail = () => {
+    rememberSignInWith('email');
+    setSwapped(true);
+    setOtherAccount(true);
+    openEmailForm();
+  };
+
+  const showAccounts = () => {
+    forgetPhone();
+    setOtherAccount(false);
+    if (byPhone) setUiState(UiStates.EMAIL_INPUT);
+  };
+
+  const choosing = accounts.length > 0 && !otherAccount && !byPhone;
+  // While a form shows: the button's steps are kept loaded, and the email's
   // field offers the device's passkeys in its autofill list.
   const passkeyActive = passkeyFirst && !choosing && !isExchanging;
   const passkey = usePasskeySignIn({ active: passkeyActive, onSubmit });
   const autofill = usePasskeyAutofill({
-    active: passkeyActive,
+    active: passkeyActive && !byPhone && !phone.opening,
     onSession: (session) => {
       setError(null);
       return passkey.continueWith(session);
@@ -224,6 +283,7 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
   if (isExchanging) {
     return <Loader message={message('signin.signing_in')} />;
   }
+  if (phone.opening) return <Loader />;
 
   const title = choosing
     ? t('signin.choose_title')
@@ -277,26 +337,46 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
           </div>
         ) : (
           <>
-            <TextField
-              label={t('signin.email_label')}
-              type="email"
-              inputMode="email"
-              autoComplete={autofill.enabled ? 'email webauthn' : 'email'}
-              onFocus={autofill.refresh}
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder={t('signin.email_placeholder')}
-              value={email}
-              onValueChange={(value) => {
-                setEmail(value);
-                setFieldError(null);
-              }}
-              onKeyDown={getKeyboardEventListener('Enter', handleEmailInputSubmit)}
-              error={fieldError ? translateText(fieldError, t) : undefined}
-            />
-            <Button fullWidth onClick={handleEmailInputSubmit}>
-              {t('signin.continue')}
-            </Button>
+            {byPhone ? (
+              <Suspense fallback={<Loader />}>
+                <PhoneInput
+                  onUseEmail={showEmail}
+                  focusField={swapped}
+                  blocked={passkey.busy}
+                  onSending={setTexting}
+                />
+              </Suspense>
+            ) : (
+              <>
+                <TextField
+                  label={t('signin.email_label')}
+                  action={
+                    phone.offered
+                      ? { label: t('signin.use_phone'), onClick: showPhone }
+                      : undefined
+                  }
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- where the person's click led
+                  autoFocus={swapped}
+                  type="email"
+                  inputMode="email"
+                  autoComplete={autofill.enabled ? 'email webauthn' : 'email'}
+                  onFocus={autofill.refresh}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={t('signin.email_placeholder')}
+                  value={email}
+                  onValueChange={(value) => {
+                    setEmail(value);
+                    setFieldError(null);
+                  }}
+                  onKeyDown={getKeyboardEventListener('Enter', handleEmailInputSubmit)}
+                  error={fieldError ? translateText(fieldError, t) : undefined}
+                />
+                <Button fullWidth onClick={handleEmailInputSubmit}>
+                  {t('signin.continue')}
+                </Button>
+              </>
+            )}
             <OrDivider label={t('signin.or')} />
             <div className="flex flex-col gap-2">
               <SSOButton
@@ -314,11 +394,12 @@ export const EmailInput: React.FC<EmailInputProps> = ({ onSubmit }) => {
                   onClick={handlePasskeySignIn}
                   icon={<KeyIcon className="size-5" aria-hidden="true" />}
                   text={t('signin.passkey')}
+                  disabled={texting}
                 />
               )}
             </div>
             {accounts.length > 0 && (
-              <Button variant="ghost" fullWidth onClick={() => setOtherAccount(false)}>
+              <Button variant="ghost" fullWidth onClick={showAccounts}>
                 {t('signin.back_to_accounts')}
               </Button>
             )}

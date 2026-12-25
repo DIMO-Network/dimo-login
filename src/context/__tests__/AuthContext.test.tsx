@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { captureException } from '@sentry/react';
 
 import { AuthProvider, useAuthContext } from '../AuthContext';
@@ -12,8 +12,11 @@ import {
   type SignInSteps,
 } from '../../services/walletLoader';
 import { NoAccountForEmailError, v2CodeSession } from '../../services/v2/codeSignIn';
-import { PasskeyOffer } from '../../screens';
+import { PasskeyOffer, PhoneFinish } from '../../screens';
 import { shouldOfferPasskey } from '../../services/passkeyOffer';
+import { phoneCodeSession } from '../../services/v2/phoneCode';
+import type { PhoneCodeProof } from '@dimo-network/transactions/accounts';
+import { usePhoneProof } from '../../hooks/usePhoneProof';
 import { sendSignInNotice } from '../../services/signInNotice';
 import { UiStates } from '../../enums';
 
@@ -25,7 +28,10 @@ vi.mock('../../services/walletLoader', () => ({
   loadSignInSteps: vi.fn(),
 }));
 // The passkey offer's screen, which a code sign-in loads before showing it.
-vi.mock('../../screens', () => ({ PasskeyOffer: { preload: vi.fn() } }));
+vi.mock('../../screens', () => ({
+  PasskeyOffer: { preload: vi.fn() },
+  PhoneFinish: { preload: vi.fn() },
+}));
 vi.mock('../../services/passkeyOffer', () => ({ shouldOfferPasskey: vi.fn() }));
 vi.mock('../../services/signInNotice', () => ({ sendSignInNotice: vi.fn() }));
 // The v2 code sign-in, whose sealing and signing these fake steps can't do
@@ -34,6 +40,19 @@ vi.mock('../../services/v2/codeSignIn', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/v2/codeSignIn')>()),
   v2CodeSession: vi.fn(),
 }));
+vi.mock('../../services/v2/phoneCode', () => ({ phoneCodeSession: vi.fn() }));
+// AuthContext.signer.test decides on the phone offer for real.
+const mockDecidePhone = vi.hoisted(() => vi.fn());
+vi.mock('../../hooks/usePasskeyOfferGate', async (importOriginal) => {
+  const { usePasskeyOfferGate } =
+    await importOriginal<typeof import('../../hooks/usePasskeyOfferGate')>();
+  return {
+    usePasskeyOfferGate: (setUiState: Parameters<typeof usePasskeyOfferGate>[0]) => {
+      const gate = usePasskeyOfferGate(setUiState);
+      return { ...gate, decidePhone: (account: never) => mockDecidePhone(account) };
+    },
+  };
+});
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -52,6 +71,8 @@ const expectFixedReport = () => {
   expect(reported.message).not.toContain('deadbeef-secret');
 };
 
+/** The number held, as any screen sees it. */
+const phoneProof = () => renderHook(() => usePhoneProof()).result.current;
 let auth: ReturnType<typeof useAuthContext>;
 const Probe = () => {
   auth = useAuthContext();
@@ -85,6 +106,7 @@ const meFor = (subOrganizationId: string, extra: Record<string, unknown> = {}) =
   hasPasskey: true,
   credentialIds: ['cred-1'],
   hasPhone: false,
+  phone: null,
   ...extra,
 });
 /** A passkey session STAMP_LOGIN opened: its key, which only this page holds, and its JWT. */
@@ -134,6 +156,7 @@ const stepsWith = (
 
 let setUiState: Mock;
 let setError: Mock;
+let setComponentData: Mock;
 let signer: ReturnType<typeof deferred<SignInSteps>>;
 
 /** What a code sign-in's v2 session gives, for the account it was asked for. */
@@ -155,6 +178,7 @@ beforeEach(() => {
   localStorage.clear();
   setUiState = vi.fn();
   setError = vi.fn();
+  setComponentData = vi.fn();
   signer = deferred<SignInSteps>();
   (useDevCredentials as Mock).mockReturnValue({
     clientId: '0xc',
@@ -164,6 +188,7 @@ beforeEach(() => {
   (useUIManager as Mock).mockReturnValue({
     setUiState,
     setError,
+    setComponentData,
     entryState: 'EMAIL_INPUT',
   });
   (signInStepsWithSigner as Mock).mockReturnValue(signer.promise);
@@ -476,6 +501,7 @@ describe('AuthContext per-account wallet sessions', () => {
       'https://app.example/cb',
       'sub-a',
       expect.anything(),
+      {},
     );
     // Bob's was a passkey session's key, which his passkey renews.
     expect(authenticateUser).toHaveBeenCalledWith(
@@ -483,7 +509,7 @@ describe('AuthContext per-account wallet sessions', () => {
       'https://app.example/cb',
       'sub-b',
       { stamp: 'passkey-key' },
-      { passkeySub: 'sub-b' },
+      { passkeySub: 'sub-b', jwt: 'passkey-jwt' },
     );
   });
 
@@ -511,6 +537,7 @@ describe('AuthContext per-account wallet sessions', () => {
       'https://app.example/cb',
       'sub-a',
       expect.anything(),
+      {},
     );
     expect(auth.user.email).toBe('alice@x.co');
     expect(auth.user.subOrganizationId).toBe('sub-a');
@@ -565,6 +592,7 @@ describe('AuthContext per-account wallet sessions', () => {
       'https://app.example/cb',
       'sub-a',
       { stamp: 'v2-key' },
+      { jwt: session },
     );
     expect(auth.jwt).toBe(JWT);
     // Still the v2 session, now ending when its token does.
@@ -653,6 +681,7 @@ describe('AuthContext per-account wallet sessions', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     localStorage.setItem('turnkey_session_sub-b', apiKeySession());
@@ -725,6 +754,7 @@ describe('AuthContext sign-up', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     renderProvider();
@@ -743,7 +773,7 @@ describe('AuthContext sign-up', () => {
       'https://app.example/cb',
       'sub-new',
       { stamp: 'passkey-key' },
-      { passkeySub: 'sub-new' },
+      { passkeySub: 'sub-new', jwt: 'new-jwt' },
     );
     expect(auth.user).toMatchObject({ email: 'new@x.co', hasPasskey: true });
     // Stored as the passkey marker: the sign-up's key never reaches storage.
@@ -803,6 +833,7 @@ describe('AuthContext passkey offer', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
@@ -823,14 +854,20 @@ describe('AuthContext passkey offer', () => {
       expect.objectContaining({ email: 'alice@x.co', subOrganizationId: 'sub-a' }),
       CODE,
       steps,
+      undefined,
     );
-    expect(steps.readAccount).toHaveBeenCalledWith('session-jwt');
-    expect(steps.ensureDeployed).toHaveBeenCalledWith('session-jwt', meFor('sub-a'));
+    expect(steps.readAccount).toHaveBeenCalledWith('session-jwt', undefined);
+    expect(steps.ensureDeployed).toHaveBeenCalledWith(
+      'session-jwt',
+      meFor('sub-a'),
+      undefined,
+    );
     expect(steps.authenticateUser).toHaveBeenCalledWith(
       '0xc',
       'https://app.example/cb',
       'sub-a',
       { stamp: 'v2-key' },
+      { jwt: 'session-jwt' },
     );
     expect(JSON.parse(localStorage.getItem('turnkey_session_sub-a')!)).toMatchObject(
       CODE_SESSION,
@@ -846,6 +883,7 @@ describe('AuthContext passkey offer', () => {
     expect(steps.ensureDeployed).toHaveBeenCalledWith(
       'session-jwt',
       meFor('sub-a', { smartAccount: null }),
+      undefined,
     );
     expect(vi.mocked(steps.ensureDeployed).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(steps.authenticateUser).mock.invocationCallOrder[0],
@@ -877,6 +915,78 @@ describe('AuthContext passkey offer', () => {
     // Done: the next code is checked again.
     await act(() => auth.completeOTPLogin(CODE));
     expect(v2CodeSession).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['the code is checked', () => vi.mocked(v2CodeSession)],
+    ['the account is read', (steps: SignInSteps) => vi.mocked(steps.readAccount)],
+    ['it is deployed', (steps: SignInSteps) => vi.mocked(steps.ensureDeployed)],
+    ['the wallet opens', (steps: SignInSteps) => vi.mocked(steps.authenticateUser)],
+    ['the offer is decided', () => vi.mocked(shouldOfferPasskey)],
+  ] as [string, (steps: SignInSteps) => Mock][])(
+    'a code left while %s signs nobody in, however it turns out',
+    async (_, slowStep) => {
+      const steps = offerSteps(false);
+      const slow = slowStep(steps);
+      const works = slow.getMockImplementation() ?? (() => undefined);
+      let answer = () => {};
+      slow.mockImplementationOnce(async (...args: unknown[]) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return works(...args);
+      });
+      renderProvider();
+      act(() => auth.setUser(ALICE));
+      signer.resolve(steps);
+      const leaving = new AbortController();
+      let outcome: unknown;
+      await act(async () => {
+        auth.completeOTPLogin(CODE, leaving.signal).catch((error) => (outcome = error));
+      });
+      await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+
+      leaving.abort();
+      act(() => auth.resetUser());
+      await act(async () => answer());
+      await vi.waitFor(() => expect(outcome).toMatchObject({ name: 'AbortError' }));
+      expect(auth.jwt).toBe('');
+      expect(auth.user.email).toBe('');
+      expect(setUiState).not.toHaveBeenCalled();
+      expect(localStorage.getItem('user_data_0xc')).toBeNull();
+      expect(sendSignInNotice).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a code for no account, left meanwhile, starts no sign-up', async () => {
+    const leaving = new AbortController();
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(offerSteps(false));
+    vi.mocked(v2CodeSession).mockImplementationOnce(async () => {
+      leaving.abort();
+      throw new NoAccountForEmailError();
+    });
+    await act(async () => {
+      await expect(auth.completeOTPLogin(CODE, leaving.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+    });
+    expect(auth.signUpDraft).toBeNull();
+    expect(setUiState).not.toHaveBeenCalled();
+  });
+
+  it('after a code texted instead of emailed, accounts tells the account itself', async () => {
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(offerSteps(false));
+    await act(() => auth.completeOTPLogin({ ...CODE, texted: true }));
+    expect(auth.jwt).toBe(JWT);
+    expect(v2CodeSession).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ texted: true }),
+      expect.anything(),
+      undefined,
+    );
+    expect(sendSignInNotice).not.toHaveBeenCalled();
   });
 
   it('after a code sign-in, offers a passkey before going on, and goes on once', async () => {
@@ -1027,6 +1137,7 @@ describe('AuthContext passkey sign-in', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
   });
@@ -1051,7 +1162,7 @@ describe('AuthContext passkey sign-in', () => {
       'https://app.example/cb',
       'sub-a',
       { stamp: 'passkey-key' },
-      { passkeySub: 'sub-a' },
+      { passkeySub: 'sub-a', jwt: 'passkey-jwt' },
     );
     expect(auth.jwt).toBe(JWT);
     expect(auth.user).toMatchObject({
@@ -1095,6 +1206,71 @@ describe('AuthContext passkey sign-in', () => {
     expect(auth.jwt).toBe('');
   });
 
+  it('gives the prompt the signal that ends it', async () => {
+    const steps = stepsWith();
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(steps);
+    const { signal } = new AbortController();
+    await act(() => auth.completePasskeyLogin(signal));
+    expect(steps.startPasskeySession).toHaveBeenCalledWith({
+      allowCredentials: [],
+      signal,
+    });
+  });
+
+  it.each([
+    ['before its steps load', 'signInStepsWithSigner'],
+    ['while the account is read', 'passkeyAccount'],
+    ['while the account is deployed', 'ensureDeployed'],
+    ['while the wallet signs in', 'authenticateUser'],
+  ] as const)('left %s, signs nobody in', async (_, step) => {
+    const left = new AbortController();
+    const steps = stepsWith();
+    if (step === 'signInStepsWithSigner') left.abort();
+    else {
+      const real = vi.mocked(steps[step]).getMockImplementation() as (
+        ...args: unknown[]
+      ) => unknown;
+      vi.mocked(steps[step] as Mock).mockImplementation(async (...args: unknown[]) => {
+        left.abort();
+        return real(...args);
+      });
+    }
+    renderProvider();
+    act(() => auth.setUser(ALICE));
+    signer.resolve(steps);
+    await act(async () => {
+      await expect(auth.completePasskeyLogin(left.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+    });
+    if (step === 'signInStepsWithSigner') {
+      expect(steps.startPasskeySession).not.toHaveBeenCalled();
+    }
+    // Nor is the account it read the one signing in now.
+    if (step !== 'authenticateUser') expect(auth.user).toEqual(ALICE);
+    expect(auth.jwt).toBe('');
+    expect(setUiState).not.toHaveBeenCalled();
+    expect(localStorage.getItem('dimo_accounts')).toBeNull();
+  });
+
+  it('one already left doesn’t drop the number of the sign-in after it', async () => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    const flow = phoneProof().start();
+    await act(async () => {
+      await expect(
+        auth.signInWithPasskeySession(
+          Promise.resolve(PASSKEY_SESSION),
+          {},
+          AbortSignal.abort(),
+        ),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    });
+    expect(phoneProof().isCurrent(flow)).toBe(true);
+  });
+
   it('finishes a sign-in whose prompt opened elsewhere (the button, the autofill), for the account it found', async () => {
     const steps = stepsWith();
     vi.mocked(steps.passkeyAccount).mockResolvedValue(meFor('sub-z'));
@@ -1107,6 +1283,303 @@ describe('AuthContext passkey sign-in', () => {
     expect(steps.passkeyAccount).toHaveBeenCalledWith('passkey-jwt', {});
     expect(account).toMatchObject({ email: 'sub-z@x.co', subOrganizationId: 'sub-z' });
     expect(auth.user.subOrganizationId).toBe('sub-z');
+  });
+});
+
+describe('AuthContext phone sign-in', () => {
+  const TEXTED = {
+    phone: '+12125550123',
+    codeId: 'phone-code-1',
+    code: '481234',
+    encryptionTarget: 'target',
+  };
+  /** A code texted now, as the number's form starts one. */
+  const texted = () => ({ ...TEXTED, flow: phoneProof().start() });
+  const hold = () => phoneProof().hold(phoneProof().start(), PROOF);
+  const PROOF = { phone: '+12125550199', codeId: 'phone-code-0' } as PhoneCodeProof;
+  const opened = (hasPasskey: boolean) => ({
+    account: {
+      email: 'alice@x.co',
+      subOrganizationId: 'sub-a',
+      hasPasskey,
+      credentialIds: hasPasskey ? ['cred-1'] : [],
+      hasPhone: true,
+      walletAddress: null,
+      smartContractAddress: null,
+      emailVerified: true,
+    },
+    stamper: { stamp: 'v2-key' } as never,
+    session: CODE_SESSION as never,
+  });
+  const signInByText = async () => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    const code = texted();
+    await act(() => auth.completePhoneLogin(code));
+  };
+
+  beforeEach(() => {
+    vi.mocked(shouldOfferPasskey).mockResolvedValue(true);
+    vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
+    // The account would be offered a phone after an emailed code.
+    mockDecidePhone.mockResolvedValue(true);
+  });
+  afterEach(() => phoneProof().drop());
+
+  it('offers a passkey to an account with none', async () => {
+    vi.mocked(phoneCodeSession).mockResolvedValue(opened(false));
+    await signInByText();
+    expect(setUiState).toHaveBeenLastCalledWith(UiStates.PASSKEY_OFFER);
+  });
+
+  it('never offers a phone number, nor tells accounts of the sign-in again', async () => {
+    vi.mocked(phoneCodeSession).mockResolvedValue(opened(true));
+    await signInByText();
+    expect(auth.jwt).toBe(JWT);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PASSKEY_OFFER);
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PHONE_ADD);
+    expect(sendSignInNotice).not.toHaveBeenCalled();
+  });
+
+  /** Verify pressed, and accounts yet to answer. */
+  const verifying = async () => {
+    const answer = deferred<Awaited<ReturnType<typeof phoneCodeSession>>>();
+    vi.mocked(phoneCodeSession).mockReturnValue(answer.promise);
+    renderProvider();
+    signer.resolve(stepsWith());
+    const code = texted();
+    let done!: Promise<void>;
+    await act(async () => {
+      done = auth.completePhoneLogin(code);
+    });
+    expect(phoneCodeSession).toHaveBeenCalledWith(TEXTED, expect.anything(), undefined);
+    return async (result: Awaited<ReturnType<typeof phoneCodeSession>>) => {
+      answer.resolve(result);
+      await act(() => done);
+    };
+  };
+
+  it('holds the number of an answer in time', async () => {
+    const answer = await verifying();
+    await answer({ proof: PROOF });
+    expect(phoneProof().held()).toBe(PROOF);
+    expect(setUiState).toHaveBeenLastCalledWith(UiStates.PHONE_EMAIL, expect.anything());
+  });
+
+  it.each([
+    ['a number on no account', () => ({ proof: PROOF })],
+    ['a number on an account', () => opened(true)],
+  ])(
+    'an answer for %s that comes after another sign-in started changes nothing',
+    async (_, result) => {
+      const answer = await verifying();
+      // The same number asked again: accounts answers with the same code ID.
+      phoneProof().drop();
+      phoneProof().start();
+      await answer(result());
+      expect(phoneProof().held()).toBeNull();
+      expect(setUiState).not.toHaveBeenCalled();
+      expect(auth.jwt).toBe('');
+      expect(auth.user.subOrganizationId).toBe('');
+    },
+  );
+
+  it('a passkey’s sign-in drops the number held as it starts, before the prompt is answered', async () => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    hold();
+    act(() => {
+      void auth.signInWithPasskeySession(new Promise(() => {}));
+    });
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it.each([
+    ['one that can’t sign in silently', 'sub-unknown'],
+    ['one with no account ID', null],
+  ])('picking a remembered account drops the number held: %s', async (_, sub) => {
+    renderProvider();
+    signer.resolve(stepsWith());
+    hold();
+    await act(() =>
+      auth.resumeAccount({
+        email: 'a@x.co',
+        subOrganizationId: sub,
+        lastUsedAt: 1,
+      } as never),
+    );
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it('resetUser forgets the number typed too, and nothing else kept there', () => {
+    renderProvider();
+    hold();
+    act(() => auth.resetUser());
+    expect(phoneProof().held()).toBeNull();
+    const [forget] = setComponentData.mock.lastCall!;
+    expect(forget({ phoneCode: { typed: '212 555 0123' }, vehicle: 1 })).toEqual({
+      vehicle: 1,
+    });
+    expect(forget(null)).toBeNull();
+  });
+});
+
+describe('AuthContext, with a phone number proven on the way', () => {
+  const KEY = { privateKey: 'phone-priv', publicKey: 'phone-pub' };
+  const PROOF = { phone: '+12125550199', sessionKey: KEY } as PhoneCodeProof;
+  const NEW = {
+    account: { ...meFor('sub-new'), email: 'new@x.co' },
+    key: { privateKey: 'new-priv', publicKey: 'new-pub' },
+    session: 'new-jwt',
+  };
+  const provider = (steps: SignInSteps) => {
+    (useUIManager as Mock).mockReturnValue({
+      setUiState,
+      setError,
+      setComponentData,
+      entryState: 'VEHICLE_MANAGER',
+    });
+    vi.mocked(loadSignInSteps).mockResolvedValue(steps);
+    renderProvider();
+    signer.resolve(steps);
+    // The account the code finds.
+    act(() =>
+      auth.setUser({ ...auth.user, email: 'alice@x.co', subOrganizationId: 'sub-a' }),
+    );
+  };
+  const hold = () => phoneProof().hold(phoneProof().start(), PROOF);
+
+  beforeEach(() => {
+    vi.mocked(PhoneFinish.preload).mockResolvedValue({} as never);
+    vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
+    // Both would be offered otherwise.
+    vi.mocked(shouldOfferPasskey).mockResolvedValue(true);
+    mockDecidePhone.mockResolvedValue(true);
+  });
+  afterEach(() => phoneProof().drop());
+
+  it('an email’s code is sealed with the phone’s key, and the number’s screen comes next, alone', async () => {
+    provider(stepsWith());
+    hold();
+    await act(() => auth.completeOTPLogin(CODE));
+
+    expect(v2CodeSession).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'alice@x.co' }),
+      CODE,
+      expect.anything(),
+      KEY,
+    );
+    expect(setUiState.mock.calls).toEqual([[UiStates.PHONE_FINISH]]);
+    expect(shouldOfferPasskey).not.toHaveBeenCalled();
+    // Signed in already, and the number is still to be added.
+    expect(auth.jwt).toBe(JWT);
+    expect(phoneProof().held()).toBe(PROOF);
+
+    act(() => auth.continueAfterSignIn());
+    act(() => auth.continueAfterSignIn());
+    expect(setUiState.mock.calls).toEqual([
+      [UiStates.PHONE_FINISH],
+      [UiStates.VEHICLE_MANAGER],
+    ]);
+  });
+
+  it('a sign-up goes there too', async () => {
+    provider(
+      stepsWith(
+        {},
+        {
+          createPasskey: vi.fn().mockResolvedValue([{ credentialId: 'c' }, 'ch']),
+          signUpWithProvenCode: vi.fn().mockResolvedValue(NEW),
+        },
+      ),
+    );
+    hold();
+    act(() => auth.signUp.begin('new@x.co', 'code-1'));
+    await act(() => auth.signUp.finish());
+    expect(setUiState).toHaveBeenLastCalledWith(UiStates.PHONE_FINISH);
+    expect(auth.jwt).toBe(JWT);
+    act(() => auth.continueAfterSignIn());
+    expect(setUiState).toHaveBeenLastCalledWith(UiStates.VEHICLE_MANAGER);
+  });
+
+  it('a screen that can’t load doesn’t hold the sign-in: the number is let go', async () => {
+    vi.mocked(PhoneFinish.preload).mockRejectedValue(new Error('chunk'));
+    provider(stepsWith());
+    hold();
+    await act(() => auth.completeOTPLogin(CODE));
+    expect(setUiState).not.toHaveBeenCalledWith(UiStates.PHONE_FINISH);
+    expect(auth.jwt).toBe(JWT);
+    expect(phoneProof().held()).toBeNull();
+  });
+
+  it('without one, an email’s code signs in as before, with a key of its own', async () => {
+    vi.mocked(shouldOfferPasskey).mockResolvedValue(false);
+    mockDecidePhone.mockResolvedValue(false);
+    provider(stepsWith());
+    await act(() => auth.completeOTPLogin(CODE));
+    expect(vi.mocked(v2CodeSession).mock.lastCall![3]).toBeUndefined();
+    expect(PhoneFinish.preload).not.toHaveBeenCalled();
+    expect(setUiState.mock.calls).toEqual([[UiStates.VEHICLE_MANAGER]]);
+  });
+});
+
+describe('AuthContext and what the code screen may offer', () => {
+  it('a code sign-in learns whether the account can sign in by text, for the next time', async () => {
+    renderProvider();
+    act(() =>
+      auth.setUser({ ...auth.user, email: 'alice@x.co', subOrganizationId: 'sub-a' }),
+    );
+    signer.resolve(
+      stepsWith(
+        {},
+        { readAccount: vi.fn(async () => meFor('sub-a', { hasPhone: true })) },
+      ),
+    );
+    await act(() => auth.completeOTPLogin(CODE));
+    expect(auth.user.hasPhone).toBe(true);
+    expect(JSON.parse(localStorage.getItem('user_data_0xc')!).hasPhone).toBe(true);
+  });
+});
+
+describe('AuthContext and the session’s token', () => {
+  it('a code’s session, new or resumed, opens with it', async () => {
+    const steps = stepsWith();
+    renderProvider();
+    act(() =>
+      auth.setUser({ ...auth.user, email: 'alice@x.co', subOrganizationId: 'sub-a' }),
+    );
+    signer.resolve(steps);
+    await act(() => auth.completeOTPLogin(CODE));
+    const opened = () => vi.mocked(steps.authenticateUser).mock.lastCall![4];
+    expect(opened()).toEqual({ jwt: 'session-jwt' });
+
+    await act(async () => {
+      await auth.resumeAccount({
+        email: 'alice@x.co',
+        subOrganizationId: 'sub-a',
+        lastUsedAt: 1,
+      });
+    });
+    expect(vi.mocked(steps.authenticateUser)).toHaveBeenCalledTimes(2);
+    expect(opened()).toEqual({ jwt: 'session-jwt' });
+  });
+
+  it('and so does one opened again from storage', async () => {
+    localStorage.setItem(
+      'turnkey_session_sub-a',
+      JSON.stringify({ ...CODE_SESSION, expiresAt: Date.now() + 60_000 }),
+    );
+    const openSessionWithApiStamper = vi.fn().mockResolvedValue(undefined);
+    renderProvider();
+    signInAs('sub-a');
+    signer.resolve(stepsWith({ openSessionWithApiStamper }));
+    await expect(auth.validateSession()).resolves.toBe(true);
+    expect(openSessionWithApiStamper).toHaveBeenCalledWith(
+      'sub-a',
+      expect.anything(),
+      null,
+      'session-jwt',
+    );
   });
 });
 
@@ -1224,6 +1697,7 @@ describe('a v2 share request from an app DID', () => {
     (useUIManager as Mock).mockReturnValue({
       setUiState,
       setError,
+      setComponentData,
       entryState: 'VEHICLE_MANAGER',
     });
     renderProvider();

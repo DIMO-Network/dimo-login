@@ -121,6 +121,19 @@ const screens = {
       default: m.PhoneAdd,
     })),
   ),
+  // The number's part of the sign-in screen, which EmailInput shows around it.
+  [UiStates.PHONE_INPUT]: lazyScreen(() =>
+    import('./components/Auth/PhoneInput').then((m) => ({ default: m.PhoneInput })),
+  ),
+  [UiStates.PHONE_CODE]: lazyScreen(() =>
+    import('./components/Auth/PhoneCode').then((m) => ({ default: m.PhoneCode })),
+  ),
+  [UiStates.PHONE_EMAIL]: lazyScreen(() =>
+    import('./components/Auth/PhoneEmail').then((m) => ({ default: m.PhoneEmail })),
+  ),
+  [UiStates.PHONE_FINISH]: lazyScreen(() =>
+    import('./components/Auth/PhoneFinish').then((m) => ({ default: m.PhoneFinish })),
+  ),
   [UiStates.VEHICLE_MANAGER]: lazyScreen(() =>
     import('./components/Vehicles/VehicleManager').then((m) => ({
       default: m.VehicleManager,
@@ -203,6 +216,9 @@ const screens = {
       default: m.ConnectedApps,
     })),
   ),
+  [UiStates.PHONE_NUMBER]: lazyScreen(() =>
+    import('./components/Auth/PhoneNumber').then((m) => ({ default: m.PhoneNumber })),
+  ),
   [UiStates.APP_SIGN_IN]: lazyScreen(() =>
     import('./components/Auth/AppSignIn').then((m) => ({ default: m.AppSignIn })),
   ),
@@ -215,6 +231,10 @@ export const PasskeyGeneration = screens[UiStates.PASSKEY_GENERATOR];
 export const RelayEmailNotice = screens[UiStates.SIGNUP_RELAY_NOTICE];
 export const PasskeyOffer = screens[UiStates.PASSKEY_OFFER];
 export const PhoneAdd = screens[UiStates.PHONE_ADD];
+export const PhoneInput = screens[UiStates.PHONE_INPUT];
+export const PhoneCode = screens[UiStates.PHONE_CODE];
+export const PhoneEmail = screens[UiStates.PHONE_EMAIL];
+export const PhoneFinish = screens[UiStates.PHONE_FINISH];
 export const VehicleManager = screens[UiStates.VEHICLE_MANAGER];
 export const ManageVehicle = screens[UiStates.MANAGE_VEHICLE];
 export const AdvancedTransaction = screens[UiStates.ADVANCED_TRANSACTION];
@@ -233,9 +253,13 @@ export const EmailConsent = screens[UiStates.EMAIL_CONSENT];
 export const Logout = screens[UiStates.LOGOUT];
 export const ProvisionDeveloperLicense = screens[UiStates.PROVISION_DEVELOPER_LICENSE];
 export const ConnectedApps = screens[UiStates.CONNECTED_APPS];
+export const PhoneNumber = screens[UiStates.PHONE_NUMBER];
 export const AppSignIn = screens[UiStates.APP_SIGN_IN];
 
-/** The screens a sign-in can pass through after the email screen. */
+/**
+ * The screens a sign-in can pass through after the email screen. The phone's
+ * aren't here: they load once someone chooses it.
+ */
 export const SIGN_IN_STATES: UiStates[] = [
   UiStates.PASSKEY_LOGIN,
   UiStates.OTP_INPUT,

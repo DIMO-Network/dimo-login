@@ -6,10 +6,16 @@ type SSOButtonProps = {
   onClick: () => void;
   icon: React.ReactNode;
   text: string;
+  disabled?: boolean;
 };
 
-export const SSOButton: React.FC<SSOButtonProps> = ({ onClick, icon, text }) => (
-  <Button variant="secondary" fullWidth onClick={onClick}>
+export const SSOButton: React.FC<SSOButtonProps> = ({
+  onClick,
+  icon,
+  text,
+  disabled,
+}) => (
+  <Button variant="secondary" fullWidth onClick={onClick} disabled={disabled}>
     {icon}
     {text}
   </Button>

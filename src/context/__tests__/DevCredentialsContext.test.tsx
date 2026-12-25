@@ -806,6 +806,7 @@ describe('DevCredentialsContext: an app DID', () => {
     'ADVANCED_TRANSACTION',
     'PROVISION_DEVELOPER_LICENSE',
     'CONNECTED_APPS',
+    'PHONE_NUMBER',
     'LOGOUT',
   ])(
     'refuses a DID asking for anything but a login or a share (%s), looking nothing up',

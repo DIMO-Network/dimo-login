@@ -24,6 +24,7 @@ import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
 import type { UserObject } from '../../models/user';
 import { reportOnce } from '../../utils/reportOnce';
 import type { SignInSteps } from '../walletLoader';
+import { getDeviceKey } from '../signInNotice';
 import type { TurnkeySessionData } from '../turnkeyService';
 import type { TStamper } from '../../utils/authUtils';
 
@@ -86,7 +87,10 @@ export type V2CodeLogin = {
   credentialIds?: string[];
 };
 
-const withoutPasskeys = ({ credentialIds, ...user }: UserObject) => user;
+const withoutPasskeys = ({
+  credentialIds,
+  ...user
+}: Pick<UserObject, 'email' | 'hasPhone' | 'credentialIds'>) => user;
 
 /**
  * The account's passkeys as accounts v2 answered them: both fields, well
@@ -193,7 +197,8 @@ export type ClientSignature = {
  * Opens the session (OTP_LOGIN_V2) on the token: sessionPublicKey becomes the
  * session's API key, and clientSignature proves this page holds the token's key.
  * NoAccountForEmailError when the email has no account; AccountNeedsSupportError
- * when only support can sign it in.
+ * when only support can sign it in. `deviceKey` goes with a texted code's login:
+ * accounts emails the account about that one itself, unless it knows this browser.
  */
 export const loginWithV2Code = async (args: {
   email: string;
@@ -201,6 +206,7 @@ export const loginWithV2Code = async (args: {
   verificationToken: string;
   sessionPublicKey: string;
   clientSignature: ClientSignature;
+  deviceKey?: string;
 }): Promise<V2CodeLogin> => {
   const res = await post('/v2/login/email', args);
   // accounts' 409s: final with no Retry-After, temporary with one.
@@ -283,22 +289,74 @@ export const loginWithProvenCode = (
     clientSignature,
   });
 
-/** The code as typed, with the codeId it was sent under and the target to seal it to. */
-export type V2Code = { otpId: string; otpCode: string; encryptionTarget?: string };
+/** A session a code opened: its account, and the stamper over the session's key. */
+export type CodeSession = {
+  account: UserObject;
+  stamper: TStamper;
+  session: Extract<TurnkeySessionData, { sessionType: 'otp_session' }>;
+};
 
 /**
- * Proves the code: a new key for this page, the code sealed with it, accounts'
- * verification token for it (bound to the key), and the login signed with it.
+ * What a code's login opened, emailed or texted: the account as the login
+ * keeps it (`user` with accounts' answer over it), and the session, whose key
+ * is the one the code was sealed with.
+ */
+export const openedSession = (
+  user: Pick<UserObject, 'email' | 'hasPhone' | 'credentialIds'>,
+  login: V2CodeLogin,
+  key: ProvenCode['sessionKey'],
+  steps: SignInSteps,
+): CodeSession => {
+  if (typeof login.session !== 'string' || !login.session) {
+    throw new V2CodeError('unavailable', 'accounts answered without a session');
+  }
+  return {
+    account: {
+      // Passkeys known before this answer were another lookup's, never this account's.
+      ...withoutPasskeys(user),
+      subOrganizationId: login.subOrganizationId,
+      walletAddress: login.walletAddress,
+      emailVerified: login.emailVerified,
+      ...passkeysOf(login),
+      smartContractAddress: null,
+    },
+    stamper: steps.getKeyPairStamper(key),
+    // Field by field: this is what the browser stores.
+    session: {
+      sessionType: 'otp_session',
+      privateKey: key.privateKey,
+      publicKey: key.publicKey,
+      session: login.session,
+    },
+  };
+};
+
+/**
+ * The code as typed, with the codeId it was sent under and the target to seal
+ * it to. `texted`: it went to the account's phone, not its email.
+ */
+export type V2Code = {
+  otpId: string;
+  otpCode: string;
+  encryptionTarget?: string;
+  texted?: boolean;
+};
+
+/**
+ * Proves the code: a key for this page (`key`, or a new one), the code sealed
+ * with it, accounts' verification token for it (bound to the key), and the
+ * login signed with it.
  */
 const proveCode = async (
   email: string,
   { otpId: codeId, otpCode: code, encryptionTarget }: V2Code,
   steps: SignInSteps,
+  key?: ProvenCode['sessionKey'],
 ): Promise<ProvenCode> => {
   if (!encryptionTarget) {
     throw new V2CodeError('unavailable', 'The code has no target to seal it to');
   }
-  const { privateKey, publicKey } = steps.generateP256KeyPair();
+  const { privateKey, publicKey } = key ?? steps.generateP256KeyPair();
   const sessionKey = { privateKey, publicKey };
   // Fixed text from here on: what Turnkey's crypto throws can quote its input.
   const encryptedOtpBundle = await steps
@@ -325,8 +383,9 @@ const proveCode = async (
 };
 
 /**
- * The session from a code: a new key for this page, which the code is sealed
- * with and which becomes the session's own key; accounts v2's answer
+ * The session from a code: a key for this page, which the code is sealed with
+ * and which becomes the session's own key (`key`, the one a phone number was
+ * just proven with, or else a new one); accounts v2's answer
  * (sub-org, wallet, session token); the account as the login keeps it; and
  * the stamper over the key. A code is verified once: when /login/email opens
  * no session but accounts can still take the proof (an outage, say), the
@@ -338,11 +397,8 @@ export const v2CodeSession = async (
   user: UserObject,
   code: V2Code,
   steps: SignInSteps,
-): Promise<{
-  account: UserObject;
-  stamper: TStamper;
-  session: Extract<TurnkeySessionData, { sessionType: 'otp_session' }>;
-}> => {
+  key?: ProvenCode['sessionKey'],
+): Promise<CodeSession> => {
   const { email } = user;
   if (!email) throw new Error('User has not been initialized yet');
   const codeId = code.otpId;
@@ -350,17 +406,17 @@ export const v2CodeSession = async (
   const proof =
     kept && sameEmail(kept.email, email)
       ? kept.proof
-      : await proveCode(email, code, steps);
-  const { verificationToken, sessionKey: key, clientSignature } = proof;
-  const { privateKey, publicKey } = key;
+      : await proveCode(email, code, steps, key);
+  const { verificationToken, sessionKey, clientSignature } = proof;
   let login: V2CodeLogin;
   try {
     login = await loginWithV2Code({
       email,
       codeId,
       verificationToken,
-      sessionPublicKey: publicKey,
+      sessionPublicKey: sessionKey.publicKey,
       clientSignature,
+      ...(code.texted && { deviceKey: getDeviceKey() ?? undefined }),
     });
   } catch (error) {
     if (proofStillGood(error)) keepProvenCode(codeId, email, proof);
@@ -369,26 +425,5 @@ export const v2CodeSession = async (
   }
   // The session opened: accounts has used the proof.
   forgetProvenCode(codeId);
-  if (typeof login.session !== 'string' || !login.session) {
-    throw new V2CodeError('unavailable', 'accounts answered without a session');
-  }
-  const session = {
-    sessionType: 'otp_session' as const,
-    privateKey,
-    publicKey,
-    session: login.session,
-  };
-  return {
-    account: {
-      // Passkeys known before this answer were another lookup's, never this account's.
-      ...withoutPasskeys(user),
-      subOrganizationId: login.subOrganizationId,
-      walletAddress: login.walletAddress,
-      emailVerified: login.emailVerified,
-      ...passkeysOf(login),
-      smartContractAddress: null,
-    },
-    stamper: steps.getKeyPairStamper(key),
-    session,
-  };
+  return openedSession(user, login, sessionKey, steps);
 };
