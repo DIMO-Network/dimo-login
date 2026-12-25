@@ -17,6 +17,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => {
@@ -28,10 +29,12 @@ const mocks = vi.hoisted(() => {
       apiSessionClient: { expires: 0 },
       config: { turnkeyApiBaseUrl: 'https://turnkey.test' },
       resetClient: () => {},
-      hasActiveSession: () => false,
+      hasActiveSession: (): boolean => false,
     },
     tokenFor: (address: string) =>
       `${b64({ alg: 'none' })}.${b64({ sub: address, exp: TOKEN_EXP })}.sig`,
+    /** What accounts allows for phone numbers: GET /phone-codes, asked once per page load. */
+    status: { signIn: 'on', offers: false, country: 'US' },
     sentry: [] as unknown[][],
     /** What the app is told. */
     messages: [] as unknown[][],
@@ -66,6 +69,10 @@ vi.mock('../hooks/useConstructOAuthUrl', () => ({
 vi.mock('../utils/messageHandler', () => ({
   sendMessageToReferrer: (...args: unknown[]) => mocks.messages.push(['post', ...args]),
   backToThirdParty: (...args: unknown[]) => mocks.messages.push(['back', ...args]),
+}));
+vi.mock('../services/v2/phoneStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/v2/phoneStatus')>()),
+  phoneStatus: async () => mocks.status,
 }));
 vi.mock('../services/authService', () => ({
   generateChallenge: async ({ address }: { address: string }) => ({
@@ -167,7 +174,8 @@ vi.mock('../services/signInSteps', async (importOriginal) => {
 
 import App from '../App';
 import { AuthProvider, useAuthContext } from '../context/AuthContext';
-import { UIManagerProvider } from '../context/UIManagerContext';
+import { UIManagerProvider, useUIManager } from '../context/UIManagerContext';
+import { UiStates } from '../enums';
 import { usePhoneProof } from '../hooks/usePhoneProof';
 import {
   ADDRESS,
@@ -241,7 +249,10 @@ const subOf = (session: string | null) => {
 };
 
 const answers: Record<string, Answer> = {
-  'GET /phone-codes': () => json(200, { signIn: 'on', offers: false, country: 'US' }),
+  'DELETE /me/phone': (_, sub) => {
+    delete phones[sub];
+    return json(200, me(sub));
+  },
   'POST /phone-codes': () => json(202, { codeId: 'code-1', encryptionTarget: 'target' }),
   'POST /email-codes': () => json(202, { codeId: 'email-1', encryptionTarget: 'target' }),
   // A passkey's sign-in tells accounts itself; a texted code's never does.
@@ -317,6 +328,7 @@ beforeEach(() => {
   phones = { [JUN.sub]: JUN.phone };
   phoneRefusals = [];
   consent = { state: 'off', canAsk: true };
+  mocks.status = { signIn: 'on', offers: false, country: 'US' };
   mocks.sentry = [];
   mocks.messages = [];
   mocks.prompts = [];
@@ -365,8 +377,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const lines = () =>
-  requests.map(({ line }) => line).filter((l) => l !== 'GET /phone-codes');
+const lines = () => requests.map(({ line }) => line);
 const button = (name: string) => screen.findByRole('button', { name });
 
 const typeNumber = async (number: string) => {
@@ -1171,4 +1182,138 @@ it('after a failed deploy, the next try reuses the opened sign-in and no code', 
   fireEvent.click(await button('Verify'));
   await signedIn();
   expect(lines().slice(before)).toEqual(['GET /me', 'POST /me/deploy']);
+});
+
+/** Signs in with the emailed code, from the first screen. */
+const emailSignIn = async (entryState?: UiStates) => {
+  // No passkey offer: the phone's never shares a sign-in with it.
+  localStorage.setItem(`dimo_passkey_offer_${KIM.sub}`, String(Date.now()));
+  const Enter = () => {
+    const { setEntryState } = useUIManager();
+    React.useEffect(() => {
+      if (entryState) setEntryState(entryState);
+      // Once, as the app's settings arrive.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  };
+  render(
+    <UIManagerProvider>
+      <AuthProvider>
+        <Enter />
+        <App />
+      </AuthProvider>
+    </UIManagerProvider>,
+  );
+  await enterEmail(KIM.email);
+};
+const addNumber = async (number: string) => {
+  fireEvent.change(await screen.findByLabelText('Phone number'), {
+    target: { value: number },
+  });
+  fireEvent.click(await button('Text me a code'));
+  await screen.findByRole('heading', { name: 'Enter the code we texted you' });
+  await enterCode();
+};
+
+describe('the offer to add a number, after an email-code sign-in', () => {
+  beforeEach(() => {
+    mocks.status.offers = true;
+  });
+
+  it('adds it, then signs in to the app, which hears nothing of the number', async () => {
+    await emailSignIn();
+    await screen.findByRole('heading', { name: 'Add a phone number' });
+    await addNumber(UNKNOWN);
+    await added();
+    expect(phones[KIM.sub]).toBe('+12125550199');
+    expect(signIns()).toBe(0);
+    fireEvent.click(await button('Continue'));
+    await signedIn(KIM.sub);
+    expect(signIns()).toBe(1);
+    expectNoNumberOrCode();
+  });
+
+  it('asks before it moves the number from another account, then sends move: true', async () => {
+    phoneRefusals = [[409, 'on_another_account']];
+    await emailSignIn();
+    await addNumber('212 555 0123');
+    await screen.findByRole('heading', { name: 'This number is on another account' });
+    expect(calls('PUT /me/phone')[0].body).not.toHaveProperty('move');
+    fireEvent.click(await button('Move it here'));
+    await added();
+    expect(calls('PUT /me/phone')[1].body).toMatchObject({ move: true });
+  });
+
+  it('a number moved in the last day can’t move again', async () => {
+    phoneRefusals = [[409, 'moved_recently']];
+    await emailSignIn();
+    await addNumber('212 555 0123');
+    await screen.findByRole('heading', { name: 'This number was already moved today' });
+    fireEvent.click(await button('Not now'));
+    await signedIn(KIM.sub);
+  });
+
+  it('on an account that can’t have one, says to contact support', async () => {
+    phoneRefusals = [[409, 'cannot_hold_phone']];
+    await emailSignIn();
+    await addNumber(UNKNOWN);
+    expect(await screen.findByRole('link', { name: 'Contact support' })).toBeVisible();
+    fireEvent.click(await button('Not now'));
+    await signedIn(KIM.sub);
+  });
+
+  it('“Not now” signs in at once', async () => {
+    await emailSignIn();
+    fireEvent.click(await button('Not now'));
+    await signedIn(KIM.sub);
+    expect(calls('POST /phone-codes')).toEqual([]);
+  });
+
+  it.each([
+    ['offers is false', { signIn: 'on', offers: false, country: 'US' }],
+    ['phone sign-in is off', { signIn: 'off', offers: true, country: 'US' }],
+  ])('isn’t made while %s', async (_, status) => {
+    mocks.status = status;
+    await emailSignIn();
+    await signedIn(KIM.sub);
+    expect(screen.queryByRole('heading', { name: 'Add a phone number' })).toBeNull();
+  });
+});
+
+describe('PHONE_NUMBER', () => {
+  it('after a sign-in: add, change and remove, each seen on the page, and the app told nothing', async () => {
+    // The page itself has the button: no offer comes before it.
+    mocks.status.offers = true;
+    await emailSignIn(UiStates.PHONE_NUMBER);
+    vi.spyOn(mocks.signer, 'hasActiveSession').mockReturnValue(true);
+    await screen.findByRole('heading', { name: 'Phone number' });
+
+    fireEvent.click(await button('Add a phone number'));
+    await addNumber(UNKNOWN);
+    await added();
+    fireEvent.click(await button('Continue'));
+    expect(await screen.findByText('(212) 555-0199')).toBeInTheDocument();
+    expect(calls('PUT /me/phone')[0].body).not.toHaveProperty('replace');
+
+    fireEvent.click(await button('Change number'));
+    await addNumber('212 555 0177');
+    await added();
+    fireEvent.click(await button('Continue'));
+    expect(await screen.findByText('(212) 555-0177')).toBeInTheDocument();
+    expect(calls('PUT /me/phone')[1].body).toMatchObject({ replace: true });
+
+    fireEvent.click(await button('Remove number'));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Remove number' }));
+    await button('Add a phone number');
+    expect(phones).not.toHaveProperty(KIM.sub);
+    expect(calls('DELETE /me/phone')).toHaveLength(1);
+
+    expect(screen.getByText('Signed in as kim@x.co')).toBeInTheDocument();
+    expect(mocks.messages).toEqual([]);
+    expect(keptOrTold()).not.toMatch(/212.{0,2}555.?01/);
+    fireEvent.click(await button('Back to Acme'));
+    expect(mocks.messages).toEqual([['back', {}, 'https://acme.example/callback', '']]);
+  });
 });

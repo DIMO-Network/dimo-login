@@ -324,20 +324,33 @@ export const isPasskeyOfferSnoozed = (
   return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
 };
 
-// "Not now" on the phone offer, per account: when it was said (ms).
+// "Not now" on the phone offer, per account: when it was last said (ms), and how
+// often. A bare number, as an older build stored it, is one time.
 const phoneOfferKey = (subOrganizationId: string) =>
   `dimo_phone_offer_${subOrganizationId}`;
+const PHONE_OFFER_TIMES = 2;
 
-/** Don't offer this account a phone number on this browser for 30 days. */
-export const snoozePhoneOffer = (subOrganizationId: string, now = Date.now()): void =>
-  writeJson(phoneOfferKey(subOrganizationId), now);
+const phoneOfferSnooze = (subOrganizationId: string): { at: number; times: number } => {
+  const stored = readJson(phoneOfferKey(subOrganizationId));
+  if (typeof stored === 'number') return { at: stored, times: 1 };
+  const { at, times } = (stored ?? {}) as { at?: unknown; times?: unknown };
+  return typeof at === 'number' && typeof times === 'number'
+    ? { at, times }
+    : { at: 0, times: 0 };
+};
+
+/** Don't offer this account a phone number on this browser for 30 days; the second time, ever. */
+export const snoozePhoneOffer = (subOrganizationId: string, now = Date.now()): void => {
+  const { times } = phoneOfferSnooze(subOrganizationId);
+  writeJson(phoneOfferKey(subOrganizationId), { at: now, times: times + 1 });
+};
 
 export const isPhoneOfferSnoozed = (
   subOrganizationId: string,
   now = Date.now(),
 ): boolean => {
-  const snoozedAt = readJson(phoneOfferKey(subOrganizationId));
-  return typeof snoozedAt === 'number' && now - snoozedAt < PASSKEY_OFFER_SNOOZE_MS;
+  const { at, times } = phoneOfferSnooze(subOrganizationId);
+  return times >= PHONE_OFFER_TIMES || (times > 0 && now - at < PASSKEY_OFFER_SNOOZE_MS);
 };
 
 // How this browser's sign-in opens when no account is remembered: the last way chosen.

@@ -26,6 +26,12 @@ describe('signingInFrame', () => {
     expect(signingInFrame(UiStates.EMAIL_INPUT, state)).toBe(true);
   });
 
+  it('stops the pages that change the account, too', () => {
+    mockEmbedded = true;
+    expect(signingInFrame(UiStates.CONNECTED_APPS)).toBe(true);
+    expect(signingInFrame(UiStates.PHONE_NUMBER)).toBe(true);
+  });
+
   it.each([...SIGNING_STATES])('lets %s run in a popup or a page of its own', (state) => {
     expect(signingInFrame(state)).toBe(false);
   });
@@ -103,6 +109,7 @@ describe('ownWindowUrl', () => {
   it.each([
     'PROVISION_DEVELOPER_LICENSE',
     'CONNECTED_APPS',
+    'PHONE_NUMBER',
     // A link's transaction or signature needs the app's page as its referrer,
     // and a window opened from here has none (linkRequester).
     'ADVANCED_TRANSACTION',

@@ -9,22 +9,34 @@ import { PhoneProve } from './PhoneProve';
  * Adds a phone number to the signed-in account, or not: its code proves it, so
  * a mistyped number is never saved, then PhoneFinish puts it on. With `phone`
  * it starts at that number's code. Offered right after a code sign-in, which
- * goes on whatever happens here (`onDone`).
+ * goes on whatever happens here (`onDone`), and "Not now" snoozes the offer.
+ * PHONE_NUMBER, where the person asked for it, says itself what "Not now" does.
  */
-export const PhoneAdd: FC<{ phone?: string; onDone: () => void }> = ({
-  phone,
-  onDone,
-}) => {
+export const PhoneAdd: FC<{
+  phone?: string;
+  /** The number takes the place of the account's own. */
+  replace?: boolean;
+  onDone: () => void;
+  onNotNow?: () => void;
+  onSignedOut?: () => void;
+}> = ({ phone, replace, onDone, onNotNow, onSignedOut }) => {
   const { user } = useAuthContext();
   const [proven, setProven] = useState(false);
 
-  const notNow = () => {
+  const snooze = () => {
     snoozePhoneOffer(user.subOrganizationId);
     onDone();
   };
+  const notNow = onNotNow ?? snooze;
 
   return proven ? (
-    <PhoneFinish onDone={onDone} onNotNow={notNow} />
+    <PhoneFinish
+      asked
+      replace={replace}
+      onDone={onDone}
+      onNotNow={notNow}
+      onSignedOut={onSignedOut}
+    />
   ) : (
     <PhoneProve phone={phone} onProven={() => setProven(true)} onNotNow={notNow} />
   );

@@ -253,6 +253,33 @@ const es: PluralLocaleResources = {
   'phone.unavailable_title': 'No pudimos agregar tu número',
   'phone.unavailable_body':
     'Iniciaste sesión, pero no pudimos agregar {{phone}} en este momento. Inténtalo de nuevo con un código nuevo o agrégalo más tarde.',
+  'number.why':
+    'Úsalo para iniciar sesión y, si aceptas, para recibir novedades sobre tus vehículos.',
+  'number.why_none':
+    'Inicia sesión con un código por mensaje de texto y recibe novedades sobre tus vehículos si quieres.',
+  'number.none': 'No hay ningún número de teléfono en tu cuenta.',
+  'number.open': 'Continuar para ver tu número',
+  'number.again': 'Confirma que eres tú para continuar.',
+  'number.confirmed': 'Confirmado el {{date}}',
+  'number.not_confirmed': 'Sin confirmar',
+  'number.texts': 'Novedades de vehículos por mensaje de texto',
+  'number.texts_rates': 'Pueden aplicarse tarifas de mensajes y datos.',
+  'number.texts_stopped':
+    'Respondiste STOP. Para volver a activar los mensajes, envía START al (248) 218-9490.',
+  'number.texts_error':
+    'No pudimos guardar tu elección sobre los mensajes. Inténtalo de nuevo.',
+  'number.change': 'Cambiar número',
+  'number.remove': 'Eliminar número',
+  'number.keep': 'Conservarlo',
+  'number.remove_title': '¿Eliminar {{phone}}?',
+  'number.remove_title_unnamed': '¿Eliminar tu número de teléfono?',
+  'number.remove_body':
+    'No podrás iniciar sesión con él y dejarás de recibir mensajes de texto de DIMO. Podrás seguir iniciando sesión con {{email}}.',
+  'number.error_remove': 'No pudimos eliminar tu número. Inténtalo de nuevo.',
+  'number.error_remove_support': 'No podemos eliminar tu número.',
+  'number.remove_unknown':
+    'No pudimos comprobar si tu número se eliminó. Inténtalo de nuevo para verlo.',
+  'number.error_load': 'No pudimos cargar tu número de teléfono. Inténtalo de nuevo.',
   'sms_consent.title': 'Envíenme mensajes de texto sobre mis vehículos',
   'sms_consent.text':
     'Acepto recibir mensajes de texto de DIMO sobre mis vehículos y mis conversaciones con el asistente de IA en este número. La frecuencia de los mensajes varía. Pueden aplicarse tarifas de mensajes y datos. Responde STOP para darte de baja o HELP para obtener ayuda. El consentimiento no es una condición de compra. Consulta nuestros <termsLink>Términos del Servicio</termsLink> y <privacyLink>Política de Privacidad</privacyLink>.',

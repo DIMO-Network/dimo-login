@@ -12,16 +12,15 @@ import {
 import { statusOf } from '../../utils/errorStatus';
 import { formatUsPhone } from '../../utils/phoneNumber';
 import { reportOnce } from '../../utils/reportOnce';
-import { ActionBar, Button, buttonClassName, DoneHeader, Notice, Screen } from '../ui';
-import { cn } from '../ui/cn';
+import { ActionBar, Button, DoneHeader, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
 import { PhoneErrorBox, SEND_ERRORS, type PhoneErrorCopy } from './PhoneErrorBox';
+import { SupportLink } from './SupportLink';
 
 /** accounts texts a number at most once a minute. */
 const RESEND_GAP_MS = 60_000;
 /** Wrong tries a code takes. accounts answers a used-up code as it does a wrong one. */
 const TRIES = 3;
-const SUPPORT_LINK = 'mailto:support@dimo.org';
 
 // What a sign-in says; adding a number says some of it differently (`errors`).
 const ERRORS = {
@@ -164,9 +163,7 @@ export const PhoneCodeStep: React.FC<{
   const actions = (
     <ActionBar className="[&>div]:flex-col">
       {needsSupport ? (
-        <a className={cn(buttonClassName(), 'w-full')} href={SUPPORT_LINK}>
-          {t('otp.contact_support')}
-        </a>
+        <SupportLink />
       ) : (
         <Button
           fullWidth

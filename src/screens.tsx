@@ -216,6 +216,9 @@ const screens = {
       default: m.ConnectedApps,
     })),
   ),
+  [UiStates.PHONE_NUMBER]: lazyScreen(() =>
+    import('./components/Auth/PhoneNumber').then((m) => ({ default: m.PhoneNumber })),
+  ),
   [UiStates.APP_SIGN_IN]: lazyScreen(() =>
     import('./components/Auth/AppSignIn').then((m) => ({ default: m.AppSignIn })),
   ),
@@ -250,6 +253,7 @@ export const EmailConsent = screens[UiStates.EMAIL_CONSENT];
 export const Logout = screens[UiStates.LOGOUT];
 export const ProvisionDeveloperLicense = screens[UiStates.PROVISION_DEVELOPER_LICENSE];
 export const ConnectedApps = screens[UiStates.CONNECTED_APPS];
+export const PhoneNumber = screens[UiStates.PHONE_NUMBER];
 export const AppSignIn = screens[UiStates.APP_SIGN_IN];
 
 /**

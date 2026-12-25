@@ -159,10 +159,13 @@ describe('logout', () => {
 });
 
 describe('handlePostAuthUIState', () => {
-  it('opens connected apps after sign-in, sending the app nothing', () => {
+  it.each([
+    ['connected apps', UiStates.CONNECTED_APPS],
+    ['the phone number', UiStates.PHONE_NUMBER],
+  ])('opens %s after sign-in, sending the app nothing', (_, entryState) => {
     const setUiState = vi.fn();
     handlePostAuthUIState({
-      entryState: UiStates.CONNECTED_APPS,
+      entryState,
       clientId: CLIENT,
       jwt: tokenExpiringIn(3600, 'alice'),
       user: account('alice'),
@@ -170,7 +173,7 @@ describe('handlePostAuthUIState', () => {
       utm: '',
       setUiState,
     });
-    expect(setUiState).toHaveBeenCalledWith(UiStates.CONNECTED_APPS);
+    expect(setUiState).toHaveBeenCalledWith(entryState);
     expect(messageHandler.sendMessageToReferrer).not.toHaveBeenCalled();
     expect(messageHandler.backToThirdParty).not.toHaveBeenCalled();
   });

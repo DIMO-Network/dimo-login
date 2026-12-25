@@ -27,6 +27,7 @@ export const SIGNING_STATES: ReadonlySet<string> = new Set<string>([
   UiStates.SIGN_MESSAGE,
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.PHONE_NUMBER,
 ]);
 
 /** Whether this page is embedded and one of `states` is a step that signs. */
@@ -43,6 +44,7 @@ export const signingInFrame = (...states: (string | null | undefined)[]): boolea
 const NO_OWN_WINDOW: ReadonlySet<string> = new Set<string>([
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.PHONE_NUMBER,
   UiStates.ADVANCED_TRANSACTION,
   UiStates.SIGN_MESSAGE,
 ]);

@@ -125,6 +125,11 @@ vi.mock('../../screens', () => ({
   PhoneFinish: { preload: vi.fn() },
 }));
 // A first sign-in on this browser tells the accounts API; not from these tests.
+let phoneOffers = false;
+vi.mock('../../services/v2/phoneStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/v2/phoneStatus')>()),
+  phoneStatus: async () => ({ signIn: 'on', offers: phoneOffers, country: 'US' }),
+}));
 vi.mock('../../services/signInNotice', () => ({ sendSignInNotice: vi.fn() }));
 
 // The auth server issues a challenge for an address and accepts it only when
@@ -326,6 +331,7 @@ const withV2Config = () => {
 
 // signInByCode stubs fetch with accounts v2's answers.
 afterEach(() => {
+  phoneOffers = false;
   delete process.env.REACT_APP_DAUTH_URL;
   delete process.env.REACT_APP_DID_DIRECTORY_URL;
   delete process.env.REACT_APP_POLYGON_RPC_URL;
@@ -635,15 +641,16 @@ describe('an account’s code sign-in', () => {
       vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
     ).mock.calls.map(([state]) => state);
 
-  it('is offered a phone when it has none, with the v2 config set', async () => {
-    withV2Config();
+  it('is offered a phone when it has none and accounts offers them', async () => {
+    phoneOffers = true;
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
     hasPhone = false;
     await signInByCode(ALICE);
     expect(uiStates().at(-1)).toBe(UiStates.PHONE_ADD);
   });
 
-  it('is never offered a phone without the v2 config (prod): PHONE_ADD never shows', async () => {
+  it('is never offered a phone while accounts doesn’t, v2 config or not: PHONE_ADD never shows', async () => {
+    withV2Config();
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
     hasPhone = false;
     await signInByCode(ALICE);
@@ -700,7 +707,7 @@ describe('the offers after a code sign-in of an email typed in', () => {
 
   it('offers none when accounts doesn’t say (an older accounts)', async () => {
     // A phone on the account already: no phone offer either.
-    withV2Config();
+    phoneOffers = true;
     hasPhone = true;
     answers({});
     await signInMoved();
@@ -709,7 +716,7 @@ describe('the offers after a code sign-in of an email typed in', () => {
   });
 
   it('with the passkey offer shown, doesn’t offer a phone', async () => {
-    withV2Config();
+    phoneOffers = true;
     answers({ hasPasskey: false, credentialIds: [] });
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PASSKEY_OFFER);
@@ -717,7 +724,7 @@ describe('the offers after a code sign-in of an email typed in', () => {
   });
 
   it('without a passkey offer, still offers a phone', async () => {
-    withV2Config();
+    phoneOffers = true;
     answers({});
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PHONE_ADD);

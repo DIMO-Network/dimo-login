@@ -7,12 +7,11 @@ import type { UserObject } from '../models/user';
 import { PasskeyOffer, PhoneAdd, PhoneFinish } from '../screens';
 import { isPhoneOfferSnoozed } from '../services/accountStore';
 import { shouldOfferPasskey } from '../services/passkeyOffer';
+import { phoneOffered, phoneStatus } from '../services/v2/phoneStatus';
 import { withTimeout } from '../utils/withTimeout';
 
-/** How long a code sign-in waits to decide on the passkey offer. */
+/** How long a code sign-in waits to decide on an offer, the passkey's or the phone's. */
 const OFFER_DECISION_MS = 1_500;
-/** The phone offer loads the v2 settings first. */
-const PHONE_DECISION_MS = 3_000;
 /** Adding a proven number. Its screen has been loading since the email was asked for. */
 const FINISH_LOAD_MS = 8_000;
 
@@ -48,25 +47,23 @@ export const usePasskeyOfferGate = (setUiState: (state: UiStates) => void) => {
   };
 
   /**
-   * Whether to offer a phone number for text-message codes (PHONE_ADD): not
-   * within 30 days of "Not now", only to an account accounts says has none, and
-   * never without the v2 config (dauth, the directory, ...: v2Config throws).
-   * Within PHONE_DECISION_MS; otherwise, or on any failure, not.
+   * Whether to offer a phone number for text-message codes (PHONE_ADD): where
+   * accounts says to offer one and the sign-in screen would show the phone link,
+   * to an account with a verified email and, as accounts says, no number; not
+   * within 30 days of "Not now", nor after two of them. Within
+   * OFFER_DECISION_MS; otherwise, or on any failure, not.
    */
   const decidePhone = async (account: UserObject): Promise<boolean> => {
-    const { subOrganizationId: sub, hasPhone } = account;
-    if (!sub || hasPhone !== false || isPhoneOfferSnoozed(sub)) return false;
+    const { subOrganizationId: sub, hasPhone, emailVerified } = account;
+    if (!sub || hasPhone !== false || !emailVerified) return false;
+    if (isPhoneOfferSnoozed(sub)) return false;
     const offer = async () => {
-      const { v2Config } = await import('../services/v2/accountsV2');
-      try {
-        v2Config();
-      } catch {
-        return false;
-      }
+      const status = await phoneStatus();
+      if (status.offers !== true || !phoneOffered(status)) return false;
       await PhoneAdd.preload();
       return true;
     };
-    return withTimeout(offer(), PHONE_DECISION_MS, 'phone offer').catch(() => false);
+    return withTimeout(offer(), OFFER_DECISION_MS, 'phone offer').catch(() => false);
   };
 
   /** Whether the screen that adds a proven number is there to show (PHONE_FINISH). */

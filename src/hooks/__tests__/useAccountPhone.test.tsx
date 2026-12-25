@@ -6,9 +6,17 @@ import type { UserObject } from '../../models/user';
 
 const mockAttach = vi.fn();
 const mockDetach = vi.fn();
+const mockRead = vi.fn();
 vi.mock('../../services/v2/accountPhone', () => ({
   attachProvenPhone: (...args: unknown[]) => mockAttach(...args),
   detachAccountPhone: (...args: unknown[]) => mockDetach(...args),
+  readAccountPhone: () => mockRead(),
+}));
+const mockResetClient = vi.fn();
+vi.mock('../../services/walletLoader', () => ({
+  signInStepsWithSigner: async () => ({
+    getKernelSigner: () => ({ resetClient: mockResetClient }),
+  }),
 }));
 vi.mock('../../context/DevCredentialsContext', () => ({
   useDevCredentials: () => ({ clientId: '0xc' }),
@@ -75,13 +83,44 @@ it('any other answer records nothing', async () => {
 });
 
 it('a removal records that it can’t any more, and a failed one nothing', async () => {
-  mockDetach.mockResolvedValue(false);
-  await expect(accountPhone().detach()).resolves.toBe(false);
+  mockDetach.mockResolvedValue({ kind: 'failed' });
+  await expect(accountPhone().detach()).resolves.toEqual({ kind: 'failed' });
   expect(stored()).toBeUndefined();
 
-  mockDetach.mockResolvedValue(true);
+  mockDetach.mockResolvedValue({ kind: 'removed' });
   await accountPhone().detach();
   expect(mockDetach).toHaveBeenCalledWith('sub-jun');
   expect(stored()).toBe(false);
   expect(changed(USER)).toEqual({ ...USER, hasPhone: false });
 });
+
+it('reading it records what the account says, and an outage nothing', async () => {
+  for (const nothing of [null, 'signed_out']) {
+    mockRead.mockResolvedValue(nothing);
+    await expect(accountPhone().read()).resolves.toBe(nothing);
+  }
+  expect(stored()).toBeUndefined();
+  const phone = { number: '+12125550123', verifiedAt: 'x', hasPhone: true };
+  mockRead.mockResolvedValue(phone);
+  await expect(accountPhone().read()).resolves.toBe(phone);
+  expect(stored()).toBe(true);
+  // Never the number.
+  expect(JSON.stringify({ ...localStorage })).not.toContain('5550123');
+});
+
+it.each([
+  ['otp_session', { privateKey: 'k', publicKey: 'p', session: 's' }, false],
+  ['passkey', {}, true],
+])(
+  'ending a refused %s session leaves only what can open another',
+  async (type, more, kept) => {
+    const key = 'turnkey_session_sub-jun';
+    localStorage.setItem(
+      key,
+      JSON.stringify({ sessionType: type, expiresAt: Date.now() + 1e6, ...more }),
+    );
+    await accountPhone().endSession();
+    expect(mockResetClient).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(key) !== null).toBe(kept);
+  },
+);

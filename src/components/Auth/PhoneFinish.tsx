@@ -15,6 +15,7 @@ import { Loader } from '../Shared/Loader';
 import { ActionBar, Button, DoneHeader, Screen } from '../ui';
 import { PhoneAdded } from './PhoneAdded';
 import { PhoneProve } from './PhoneProve';
+import { SupportLink } from './SupportLink';
 
 /** How long "Number added" waits to know about texts. Past that nothing is asked. */
 const CONSENT_WAIT_MS = 4_000;
@@ -26,6 +27,8 @@ type View =
   | { step: 'moved_today' }
   /** The number isn't on: its proof ran out, or it couldn't be added now. */
   | { step: 'again'; why: 'expired' | 'unavailable' }
+  /** Only support can put a number on this account. */
+  | { step: 'support' }
   | { step: 'prove'; phone?: string }
   | { step: 'added'; moved: boolean; consent: SmsConsent | null };
 
@@ -47,13 +50,18 @@ const Question: FC<{
  * first when that takes it, or another number, away. Every end of it leads to
  * `onDone`, with the number forgotten: the person is signed in, and nothing
  * about the number keeps them from going on. An account that can't have a
- * number goes on at once, with nothing shown. `onNotNow`: they'd rather not,
- * where that differs.
+ * number goes on at once, with nothing shown, unless they `asked` to add one.
  */
-export const PhoneFinish: FC<{ onDone: () => void; onNotNow?: () => void }> = ({
-  onDone,
-  onNotNow = onDone,
-}) => {
+export const PhoneFinish: FC<{
+  onDone: () => void;
+  /** They'd rather not, where that differs. */
+  onNotNow?: () => void;
+  /** The session ended. Without it, that reads as any other failure. */
+  onSignedOut?: () => void;
+  asked?: boolean;
+  /** They asked to change the account's number, so losing the old one isn't asked about. */
+  replace?: boolean;
+}> = ({ onDone, onNotNow = onDone, onSignedOut, asked = false, replace = false }) => {
   const t = useT();
   const { setBusy } = useUIManager();
   const { forgetPhone } = useAuthContext();
@@ -64,7 +72,8 @@ export const PhoneFinish: FC<{ onDone: () => void; onNotNow?: () => void }> = ({
   const [number, setNumber] = useState(() => phoneProof.held()?.phone ?? '');
   const [sending, setSending] = useState(false);
   // accounts asks one thing at a time, so each answer goes with the ones before it.
-  const agreed = useRef<AttachFlags>({});
+  const agreedFirst: AttachFlags = replace ? { replace } : {};
+  const agreed = useRef(agreedFirst);
   // Only the latest request, of a screen still there, shows its answer.
   const latest = useRef(0);
   useStepHeading(view.step);
@@ -107,8 +116,14 @@ export const PhoneFinish: FC<{ onDone: () => void; onNotNow?: () => void }> = ({
       case 'expired':
       case 'unavailable':
         return setView({ step: 'again', why: answer.kind });
+      case 'signed_out':
+        if (onSignedOut) return leave(onSignedOut)();
+        return setView({ step: 'again', why: 'unavailable' });
+      case 'cannot_hold_phone':
+        if (asked) return setView({ step: 'support' });
+        return leave(onDone)();
       default:
-        // cannot_hold_phone: only support could change that. dropped: nothing to say.
+        // dropped: nothing to say.
         return leave(onDone)();
     }
   };
@@ -131,7 +146,7 @@ export const PhoneFinish: FC<{ onDone: () => void; onNotNow?: () => void }> = ({
 
   const addProven = () => {
     // The answers were about the number before.
-    agreed.current = {};
+    agreed.current = agreedFirst;
     setView({ step: 'adding' });
     void add();
   };
@@ -209,6 +224,17 @@ export const PhoneFinish: FC<{ onDone: () => void; onNotNow?: () => void }> = ({
           <Button fullWidth onClick={anotherNumber}>
             {t('phone.change_number')}
           </Button>
+          {notNow}
+        </Question>
+      );
+    case 'support':
+      return (
+        <Question
+          icon={DevicePhoneMobileIcon}
+          title={t('phone.unavailable_title')}
+          body={t('otp.error.support_next')}
+        >
+          <SupportLink />
           {notNow}
         </Question>
       );

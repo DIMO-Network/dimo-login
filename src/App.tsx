@@ -42,6 +42,7 @@ import {
   PhoneCode,
   PhoneEmail,
   PhoneFinish,
+  PhoneNumber,
   preloadScreens,
   ProvisionDeveloperLicense,
   RelayEmailNotice,
@@ -232,6 +233,7 @@ const App = () => {
     [UiStates.LOGOUT]: <Logout />,
     [UiStates.PROVISION_DEVELOPER_LICENSE]: <ProvisionDeveloperLicense />,
     [UiStates.CONNECTED_APPS]: <ConnectedApps />,
+    [UiStates.PHONE_NUMBER]: <PhoneNumber />,
     [UiStates.APP_SIGN_IN]: <AppSignIn />,
   };
 

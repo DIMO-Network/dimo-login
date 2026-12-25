@@ -24,14 +24,18 @@ const mockReportOnce = vi.fn();
 vi.mock('../../../utils/reportOnce', () => ({
   reportOnce: (...args: unknown[]) => mockReportOnce(...args),
 }));
+const mockFinish = vi.fn();
 // What adds the number once it is proven (its own test).
 vi.mock('../PhoneFinish', () => ({
-  PhoneFinish: ({ onDone, onNotNow }: Record<string, () => void>) => (
-    <>
-      <button onClick={onDone}>finish</button>
-      <button onClick={onNotNow}>finish: not now</button>
-    </>
-  ),
+  PhoneFinish: (props: Record<string, () => void>) => {
+    mockFinish(props);
+    return (
+      <>
+        <button onClick={props.onDone}>finish</button>
+        <button onClick={props.onNotNow}>finish: not now</button>
+      </>
+    );
+  },
 }));
 
 import { PhoneAdd } from '../PhoneAdd';
@@ -270,4 +274,26 @@ it('Not now sits full width under the main button, as on the passkey offer', () 
   const row = notNow.parentElement!;
   expect(row).toContainElement(button('Text me a code'));
   expect(row.parentElement!.className).toContain('[&>div]:flex-col');
+});
+
+it('the person asked to add it, and may be changing one', async () => {
+  const onSignedOut = vi.fn();
+  render(<PhoneAdd replace onDone={onDone} onSignedOut={onSignedOut} />);
+  typeNumber();
+  await click('Text me a code');
+  await enterCode();
+  expect(mockFinish.mock.lastCall![0]).toMatchObject({
+    asked: true,
+    replace: true,
+    onSignedOut,
+  });
+});
+
+it('asked for on its own page, “Not now” snoozes no offer', async () => {
+  const onNotNow = vi.fn();
+  render(<PhoneAdd onDone={onDone} onNotNow={onNotNow} />);
+  await click('Not now');
+  expect(onNotNow).toHaveBeenCalledTimes(1);
+  expect(onDone).not.toHaveBeenCalled();
+  expect(mockSnooze).not.toHaveBeenCalled();
 });

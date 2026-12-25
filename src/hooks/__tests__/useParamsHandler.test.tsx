@@ -80,12 +80,12 @@ describe('responseMode', () => {
   );
 });
 
-describe('entryState=CONNECTED_APPS', () => {
-  it('is accepted', () => {
+describe('entryState=CONNECTED_APPS and PHONE_NUMBER', () => {
+  it.each(['CONNECTED_APPS', 'PHONE_NUMBER'])('%s is accepted', (entryState) => {
     const { apply, state } = setup();
-    apply({ entryState: 'CONNECTED_APPS' });
-    expect(state().entryState).toBe('CONNECTED_APPS');
-    expect(mockUi.setEntryState).toHaveBeenCalledWith('CONNECTED_APPS');
+    apply({ entryState });
+    expect(state().entryState).toBe(entryState);
+    expect(mockUi.setEntryState).toHaveBeenCalledWith(entryState);
   });
 
   it('leaves other entry states alone', () => {

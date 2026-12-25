@@ -244,6 +244,32 @@ const en = {
   'phone.unavailable_title': 'We couldn’t add your number',
   'phone.unavailable_body':
     'You’re signed in, but we couldn’t add {{phone}} just now. Try again with a new code, or add it later.',
+  'number.why':
+    'Use it to sign in and, if you agree, to get updates about your vehicles.',
+  'number.why_none':
+    'Sign in with a code by text message, and get updates about your vehicles if you want them.',
+  'number.none': 'There’s no phone number on your account.',
+  'number.open': 'Continue to see your number',
+  'number.again': 'Confirm it’s you to go on.',
+  'number.confirmed': 'Confirmed {{date}}',
+  'number.not_confirmed': 'Not confirmed',
+  'number.texts': 'Vehicle updates by text',
+  'number.texts_rates': 'Message and data rates may apply.',
+  'number.texts_stopped':
+    'You replied STOP. To turn texts back on, text START to (248) 218-9490.',
+  'number.texts_error': 'We couldn’t save your choice about texts. Try again.',
+  'number.change': 'Change number',
+  'number.remove': 'Remove number',
+  'number.keep': 'Keep it',
+  'number.remove_title': 'Remove {{phone}}?',
+  'number.remove_title_unnamed': 'Remove your phone number?',
+  'number.remove_body':
+    'You won’t be able to sign in with it, and texts from DIMO will stop. You can still sign in with {{email}}.',
+  'number.error_remove': 'Couldn’t remove your number. Try again.',
+  'number.error_remove_support': 'We can’t remove your number.',
+  'number.remove_unknown':
+    'We couldn’t check whether your number was removed. Try again to see.',
+  'number.error_load': 'Couldn’t load your phone number. Try again.',
   'sms_consent.title': 'Text me about my vehicles',
   'sms_consent.text':
     'I agree to receive text messages from DIMO about my vehicles and my AI assistant conversations at this number. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. See our <termsLink>Terms of Service</termsLink> and <privacyLink>Privacy Policy</privacyLink>.',

@@ -8,6 +8,11 @@ const mockFinishPreload = vi.fn();
 vi.mock('../../services/accountStore', () => ({
   isPhoneOfferSnoozed: (...a: unknown[]) => mockSnoozed(...a),
 }));
+const mockStatus = vi.fn();
+vi.mock('../../services/v2/phoneStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/v2/phoneStatus')>()),
+  phoneStatus: () => mockStatus(),
+}));
 vi.mock('../../screens', () => ({
   PasskeyOffer: { preload: vi.fn() },
   PhoneAdd: { preload: () => mockPreload() },
@@ -22,6 +27,7 @@ const ACCOUNT = {
   email: 'a@b.co',
   subOrganizationId: 'sub-1',
   hasPhone: false,
+  emailVerified: true,
 } as UserObject;
 const setUiState = vi.fn();
 let gate!: ReturnType<typeof usePasskeyOfferGate>;
@@ -29,47 +35,53 @@ const Probe = () => {
   gate = usePasskeyOfferGate(setUiState);
   return null;
 };
-const saved = { ...process.env };
-
-const V2_ENV = {
-  REACT_APP_DIMO_ACCOUNTS_URL: 'https://accounts.example/api',
-  REACT_APP_DAUTH_URL: 'https://dauth.example',
-  REACT_APP_DID_DIRECTORY_URL: 'https://directory.example',
-  REACT_APP_TURNKEY_PARENT_ORG_ID: 'parent-org',
-  REACT_APP_POLYGON_RPC_URL: 'https://rpc.example',
-};
-
-// decidePhone gives the whole decision PHONE_DECISION_MS (3 s), its dynamic
-// import of accountsV2 (and the transactions SDK under it) included. Cold, that
-// import alone takes most of the window, and more on a loaded machine, so the
-// offer timed out. Loaded here first, the window times the decision itself.
-beforeAll(async () => {
-  await import('../../services/v2/accountsV2');
-}, 60_000);
-
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(process.env, V2_ENV);
+  mockStatus.mockResolvedValue({ signIn: 'on', offers: true, country: 'US' });
   mockSnoozed.mockReturnValue(false);
   render(<Probe />);
 });
-afterEach(() => {
-  process.env = { ...saved };
-});
+afterEach(() => localStorage.clear());
 
 it('offers an account with no phone, and loads the screen first', async () => {
   await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(true);
   expect(mockPreload).toHaveBeenCalled();
 });
 
-it.each(['REACT_APP_DAUTH_URL', 'REACT_APP_DID_DIRECTORY_URL'])(
-  'never offers a phone without %s: the add can only fail',
-  async (name) => {
-    delete process.env[name];
-    await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
-    expect(mockPreload).not.toHaveBeenCalled();
-  },
-);
+it.each([
+  ['accounts doesn’t offer them', { signIn: 'on', offers: false, country: 'US' }],
+  ['an accounts from before offers', { signIn: 'on', country: 'US' }],
+  ['signing in with one is off', { signIn: 'off', offers: true, country: 'US' }],
+  [
+    'it’s for staff, in a browser that isn’t previewing',
+    { signIn: 'staff', offers: true, country: 'US' },
+  ],
+  [
+    'the person is outside the US and Canada',
+    { signIn: 'on', offers: true, country: 'MX' },
+  ],
+  ['the country isn’t known', { signIn: 'on', offers: true, country: null }],
+])('never when %s', async (_, status) => {
+  mockStatus.mockResolvedValue(status);
+  await expect(gate.decidePhone(ACCOUNT)).resolves.toBe(false);
+  expect(mockPreload).not.toHaveBeenCalled();
+});
+
+it('not an account whose email isn’t verified: it can’t have a number', async () => {
+  await expect(gate.decidePhone({ ...ACCOUNT, emailVerified: false })).resolves.toBe(
+    false,
+  );
+  expect(mockStatus).not.toHaveBeenCalled();
+});
+
+it('an accounts that doesn’t say in time holds nobody up', async () => {
+  vi.useFakeTimers();
+  mockStatus.mockReturnValue(new Promise(() => {}));
+  const pending = gate.decidePhone(ACCOUNT);
+  await vi.advanceTimersByTimeAsync(1_500);
+  await expect(pending).resolves.toBe(false);
+  vi.useRealTimers();
+});
 
 it.each([
   ['has a phone', true],

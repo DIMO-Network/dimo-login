@@ -485,3 +485,84 @@ it('moves focus to each step’s heading', async () => {
   expect(await heading('Phone number added')).toHaveFocus();
   expect(within(screen.getByRole('main')).getAllByRole('heading')).toHaveLength(1);
 });
+
+describe('a number the person asked to add', () => {
+  const onNotNow = vi.fn();
+  const onSignedOut = vi.fn();
+  const openAsked = async (replace = false) => {
+    await act(async () => {
+      render(
+        <PhoneFinish
+          asked
+          replace={replace}
+          onDone={onDone}
+          onNotNow={onNotNow}
+          onSignedOut={onSignedOut}
+        />,
+      );
+    });
+  };
+
+  it('on an unverified account says to contact support', async () => {
+    mockAttach.mockResolvedValue({ kind: 'cannot_hold_phone' });
+    await openAsked();
+    await heading('We couldn’t add your number');
+    expect(
+      screen.getByText('Contact DIMO support so we can fix it.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute(
+      'href',
+      'mailto:support@dimo.org',
+    );
+    expect(phoneProof().held()).toBeNull();
+    await click('Not now');
+    expect(onNotNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('changing a number sends replace: true and doesn’t ask again', async () => {
+    await openAsked(true);
+    await heading('Phone number added');
+    expect(mockAttach.mock.calls).toEqual([[PROOF, { replace: true }]]);
+  });
+
+  it('changing to one on another account still asks to move it, and sends both', async () => {
+    mockAttach.mockResolvedValueOnce({ kind: 'on_another_account' });
+    await openAsked(true);
+    await click('Move it here');
+    expect(mockAttach.mock.lastCall![1]).toEqual({ replace: true, move: true });
+  });
+
+  it('another number proven on the way still replaces the old one', async () => {
+    mockAttach.mockResolvedValueOnce({ kind: 'moved_recently' });
+    mockSend.mockResolvedValue({
+      phone: PHONE,
+      codeId: 'code-2',
+      encryptionTarget: 't',
+      sentAt: Date.now(),
+    });
+    mockProve.mockResolvedValue({ ...PROOF, codeId: 'code-2' });
+    await openAsked(true);
+    await click('Use another number');
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '2125550123' },
+    });
+    await click('Text me a code');
+    await enterCode();
+    await heading('Phone number added');
+    expect(mockAttach.mock.lastCall![1]).toEqual({ replace: true });
+  });
+
+  it('a session that ended leads to where it can be opened again', async () => {
+    mockAttach.mockResolvedValue({ kind: 'signed_out' });
+    await openAsked();
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(phoneProof().held()).toBeNull();
+  });
+});
+
+it('a session that ended reads as a number that couldn’t be added, after a sign-in', async () => {
+  mockAttach.mockResolvedValue({ kind: 'signed_out' });
+  await open();
+  await heading('We couldn’t add your number');
+});

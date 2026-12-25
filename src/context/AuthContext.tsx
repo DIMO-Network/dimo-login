@@ -509,6 +509,8 @@ export const AuthProvider = ({
       !finishPhone &&
       !offerPasskey &&
       !texted &&
+      // There the page itself offers it.
+      entryState !== UiStates.PHONE_NUMBER &&
       (await passkeyOffer.decidePhone(account));
     stopIfLeft(left);
     codeLogin.current = null;

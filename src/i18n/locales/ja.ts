@@ -234,6 +234,32 @@ const ja: LocaleResources = {
   'phone.unavailable_title': '電話番号を追加できませんでした',
   'phone.unavailable_body':
     'サインインしましたが、現在{{phone}}を追加できません。新しいコードでもう一度お試しいただくか、後から追加してください。',
+  'number.why':
+    'サインインに使用します。同意いただいた場合は、車両に関するお知らせもお送りします。',
+  'number.why_none':
+    'SMSのコードでサインインできます。ご希望の場合は、車両に関するお知らせも受け取れます。',
+  'number.none': 'アカウントに電話番号は登録されていません。',
+  'number.open': '続行して番号を表示',
+  'number.again': '続けるには本人確認をしてください。',
+  'number.confirmed': '{{date}}に確認済み',
+  'number.not_confirmed': '未確認',
+  'number.texts': 'SMSでの車両に関するお知らせ',
+  'number.texts_rates': 'メッセージ料金およびデータ通信料がかかる場合があります。',
+  'number.texts_stopped':
+    'STOPと返信されています。SMSを再びオンにするには、(248) 218-9490にSTARTと送信してください。',
+  'number.texts_error': 'SMSに関する選択を保存できませんでした。もう一度お試しください。',
+  'number.change': '番号を変更',
+  'number.remove': '番号を削除',
+  'number.keep': '残す',
+  'number.remove_title': '{{phone}}を削除しますか？',
+  'number.remove_title_unnamed': '電話番号を削除しますか？',
+  'number.remove_body':
+    'この番号ではサインインできなくなり、DIMOからのSMSも届かなくなります。{{email}}では引き続きサインインできます。',
+  'number.error_remove': '番号を削除できませんでした。もう一度お試しください。',
+  'number.error_remove_support': '番号を削除できません。',
+  'number.remove_unknown':
+    '番号が削除されたかどうかを確認できませんでした。もう一度お試しください。',
+  'number.error_load': '電話番号を読み込めませんでした。もう一度お試しください。',
   'sms_consent.title': '車両に関するSMSを受け取る',
   'sms_consent.text':
     'この番号で、車両およびAIアシスタントとの会話に関するDIMOからのSMSを受信することに同意します。メッセージの頻度は一定ではありません。メッセージ料金およびデータ通信料がかかる場合があります。配信停止するにはSTOP、ヘルプが必要な場合はHELPと返信してください。同意は購入の条件ではありません。<termsLink>利用規約</termsLink>および<privacyLink>プライバシーポリシー</privacyLink>をご覧ください。',

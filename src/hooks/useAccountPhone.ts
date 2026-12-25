@@ -2,19 +2,27 @@ import type { PhoneCodeProof } from '@dimo-network/transactions/accounts';
 
 import { useAuthContext } from '../context/AuthContext';
 import { useDevCredentials } from '../context/DevCredentialsContext';
-import { markHasPhone } from '../services/accountStore';
+import {
+  clearWalletSession,
+  getWalletSession,
+  isKeySession,
+  markHasPhone,
+} from '../services/accountStore';
 import {
   attachProvenPhone,
   detachAccountPhone,
+  readAccountPhone,
   type AttachAnswer,
   type AttachFlags,
+  type DetachAnswer,
 } from '../services/v2/accountPhone';
+import { signInStepsWithSigner } from '../services/walletLoader';
 import { usePhoneProof } from './usePhoneProof';
 
 /**
- * The signed-in account's phone number: adding a proven one, or taking it off.
- * Either also records whether the account can sign in by text now, so the code
- * screen offers a text. Neither rejects.
+ * The signed-in account's phone number: reading it, adding a proven one, or
+ * taking it off. Each also records whether the account can sign in by text now,
+ * so the code screen offers a text. None of them rejects.
  */
 export const useAccountPhone = () => {
   const { user, setUser } = useAuthContext();
@@ -46,12 +54,30 @@ export const useAccountPhone = () => {
     return answer;
   };
 
-  /** Takes the number off; false when it couldn't. */
-  const detach = async (): Promise<boolean> => {
-    const removed = await detachAccountPhone(subOrganizationId);
-    if (removed) record(false);
-    return removed;
+  const detach = async (): Promise<DetachAnswer> => {
+    const answer = await detachAccountPhone(subOrganizationId);
+    if (answer.kind === 'removed') record(false);
+    return answer;
   };
 
-  return { attach, detach };
+  const read = async (): ReturnType<typeof readAccountPhone> => {
+    const answer = await readAccountPhone();
+    if (answer && answer !== 'signed_out' && answer.hasPhone !== user.hasPhone) {
+      record(answer.hasPhone);
+    }
+    return answer;
+  };
+
+  /**
+   * Ends a session that is refused though its time isn't up, so validateSession
+   * opens another. A passkey's stays marked, and its passkey renews it.
+   */
+  const endSession = async (): Promise<void> => {
+    if (isKeySession(getWalletSession(subOrganizationId))) {
+      clearWalletSession(subOrganizationId);
+    }
+    (await signInStepsWithSigner()).getKernelSigner().resetClient();
+  };
+
+  return { read, attach, detach, endSession };
 };

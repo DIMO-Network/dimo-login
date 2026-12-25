@@ -18,7 +18,7 @@ vi.mock('../../turnkeyService', () => ({
 import { ApiKeyStamper } from '@turnkey/api-key-stamper';
 import { generateP256KeyPair } from '@turnkey/crypto';
 
-import { attachProvenPhone, detachAccountPhone } from '../accountPhone';
+import { attachProvenPhone, detachAccountPhone, readAccountPhone } from '../accountPhone';
 import { clearSessionStamper, setSessionStamper } from '../../sessionStamper';
 import { resetReportOnce } from '../../../utils/reportOnce';
 import { json, meAnswer, tokenFor } from './codeFixtures';
@@ -190,8 +190,18 @@ describe('attachProvenPhone', () => {
     ]);
   });
 
-  it('Turnkey refusing the key reads as unavailable, once, with nothing of its words', async () => {
-    answers[WHOAMI] = () => json(403, { code: 7, message: `no key for ${PHONE}` });
+  it.each([
+    [401, 16],
+    [403, 7],
+  ])('Turnkey refusing the key (%s) is a session that ended', async (status, code) => {
+    answers[WHOAMI] = () => json(status, { code, message: `no key for ${PHONE}` });
+    await expect(attach()).resolves.toEqual({ kind: 'signed_out' });
+    expect(calls.map(({ line }) => line)).toEqual([WHOAMI]);
+    expect(sentry.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('Turnkey refusing anything else reads as unavailable, once, with nothing of its words', async () => {
+    answers[WHOAMI] = () => json(429, { code: 8, message: `slow down, ${PHONE}` });
     await expect(attach()).resolves.toEqual({ kind: 'unavailable' });
     expect(calls.map(({ line }) => line)).toEqual([WHOAMI]);
     expect(JSON.stringify(sentry.captureMessage.mock.calls)).toBe(
@@ -211,7 +221,7 @@ describe('attachProvenPhone', () => {
     ],
   ])('with %s, asks nobody', async (_, without) => {
     without();
-    await expect(attach()).resolves.toEqual({ kind: 'unavailable' });
+    await expect(attach()).resolves.toEqual({ kind: 'signed_out' });
     expect(calls).toEqual([]);
   });
 
@@ -299,9 +309,54 @@ describe('attachProvenPhone', () => {
   });
 });
 
+describe('readAccountPhone', () => {
+  it('is the number, and when it was confirmed', async () => {
+    answers[ME] = added;
+    await expect(readAccountPhone()).resolves.toEqual({
+      number: PHONE,
+      verifiedAt: '2026-12-25T12:00:00Z',
+      hasPhone: true,
+    });
+    expect(sent(ME)[0].session).toBe('Bearer session-jwt');
+  });
+
+  it.each([
+    ['none', { hasPhone: false, phone: null }, false],
+    ['one accounts can’t name', { hasPhone: true, phone: null }, true],
+  ])('is null for %s', async (_, me, hasPhone) => {
+    answers[ME] = () => json(200, meAnswer(me));
+    await expect(readAccountPhone()).resolves.toEqual({
+      number: null,
+      verifiedAt: null,
+      hasPhone,
+    });
+  });
+
+  it('tells a session that ended from an outage', async () => {
+    answers[ME] = () => refuse(401, 'unauthenticated');
+    await expect(readAccountPhone()).resolves.toBe('signed_out');
+    answers[ME] = () => refuse(503, 'unavailable');
+    await expect(readAccountPhone()).resolves.toBeNull();
+    expect(JSON.stringify(sentry.captureMessage.mock.calls)).not.toContain('5550123');
+    clearSessionStamper();
+    await expect(readAccountPhone()).resolves.toBe('signed_out');
+  });
+
+  it('gives up in time', async () => {
+    vi.useFakeTimers();
+    answers[ME] = () => new Promise(() => {});
+    const reading = readAccountPhone();
+    await vi.advanceTimersByTimeAsync(12_000);
+    await expect(reading).resolves.toBeNull();
+  });
+});
+
 describe('detachAccountPhone', () => {
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+  const none = () => json(200, meAnswer({ hasPhone: false, phone: null }));
+
   it('takes the number off, with Turnkey’s copy', async () => {
-    await expect(detachAccountPhone(SUB)).resolves.toBe(true);
+    await expect(detachAccountPhone(SUB)).resolves.toEqual({ kind: 'removed' });
     const [{ body, session }] = sent(DELETE);
     expect(session).toBe('Bearer session-jwt');
     expect(JSON.parse(body.signedPhoneRemoval.body).parameters).toEqual({
@@ -310,23 +365,56 @@ describe('detachAccountPhone', () => {
     });
   });
 
+  it('after a lost answer, sends it once more', async () => {
+    const replies = [lost, none];
+    answers[DELETE] = () => replies.shift()!();
+    await expect(detachAccountPhone(SUB)).resolves.toEqual({ kind: 'removed' });
+    expect(sent(DELETE)).toHaveLength(2);
+    expect(sent(ME)).toEqual([]);
+  });
+
   it.each([
+    ['the number is gone', none, 'removed'],
+    ['the number is there', added, 'failed'],
     [
-      'accounts is down',
-      () => {
-        answers[DELETE] = () => refuse(503, 'unavailable');
-      },
+      'a text still signs in',
+      () => json(200, meAnswer({ hasPhone: true, phone: null })),
+      'failed',
     ],
-    [
-      'Turnkey refuses the key',
-      () => {
-        answers[WHOAMI] = () => json(403, { code: 7, message: `no key for ${PHONE}` });
-      },
-    ],
-    ['there is no session', () => clearSessionStamper()],
-  ])('is false when %s', async (_, fail) => {
-    fail();
-    await expect(detachAccountPhone(SUB)).resolves.toBe(false);
+    ['nothing either', lost, 'unknown'],
+  ])('with two answers lost, the account says %s', async (_, now, kind) => {
+    answers[DELETE] = lost;
+    answers[ME] = now;
+    await expect(detachAccountPhone(SUB)).resolves.toEqual({ kind });
+    expect(sent(DELETE)).toHaveLength(2);
+  });
+
+  it('nothing answers at all: it ends, and claims neither', async () => {
+    vi.useFakeTimers();
+    answers[DELETE] = () => new Promise(() => {});
+    answers[ME] = () => new Promise(() => {});
+    const removing = detachAccountPhone(SUB);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await expect(removing).resolves.toEqual({ kind: 'unknown' });
+  });
+
+  it.each([
+    [400, 'bad_request', 'failed'],
+    [429, 'rate_limited', 'failed'],
+    [401, 'unauthenticated', 'signed_out'],
+    [409, 'cannot_hold_phone', 'cannot_hold_phone'],
+  ])('a %s %s is %s, and is asked once', async (status, code, kind) => {
+    answers[DELETE] = () => refuse(status, code);
+    await expect(detachAccountPhone(SUB)).resolves.toEqual({ kind });
+    expect(sent(DELETE)).toHaveLength(1);
     expect(JSON.stringify(sentry.captureMessage.mock.calls)).not.toContain('5550123');
+  });
+
+  it('Turnkey refusing the key, or no session, is a session that ended', async () => {
+    answers[WHOAMI] = () => json(401, { code: 16, message: `no key for ${PHONE}` });
+    await expect(detachAccountPhone(SUB)).resolves.toEqual({ kind: 'signed_out' });
+    clearSessionStamper();
+    await expect(detachAccountPhone(SUB)).resolves.toEqual({ kind: 'signed_out' });
+    expect(sent(DELETE)).toEqual([]);
   });
 });
