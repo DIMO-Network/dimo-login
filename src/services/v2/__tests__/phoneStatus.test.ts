@@ -55,7 +55,21 @@ describe('phoneStatus', () => {
     const read = await phoneStatus();
     expect(read.signIn).toBe('off');
     expect(phoneOffered(read)).toBe(false);
+
+    // Not kept: whoever asks next asks accounts again, and nobody does by itself.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockImplementation(async () => json(200, status('on', 'US')));
+    await expect(phoneStatus()).resolves.toEqual(status('on', 'US'));
+    await phoneStatus();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+});
+
+it('asks once for all who wait on the same answer, a failed one too', async () => {
+  fetchMock.mockImplementation(async () => json(503, {}));
+  const { phoneStatus } = await load();
+  await Promise.all([phoneStatus(), phoneStatus()]);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 describe('phoneOffered', () => {

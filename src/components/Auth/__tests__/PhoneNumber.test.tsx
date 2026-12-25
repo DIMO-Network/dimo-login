@@ -17,6 +17,10 @@ vi.mock('../../../context/AuthContext', () => ({
     validateSession: mockValidate,
   }),
 }));
+const mockReportOnce = vi.fn();
+vi.mock('../../../utils/reportOnce', () => ({
+  reportOnce: (...args: unknown[]) => mockReportOnce(...args),
+}));
 const mockUi = { setBusy: vi.fn(), setUiState: vi.fn() };
 vi.mock('../../../context/UIManagerContext', () => ({ useUIManager: () => mockUi }));
 vi.mock('../../../context/DevCredentialsContext', () => ({
@@ -255,9 +259,14 @@ describe('without a live session', () => {
     await open();
     await click('Continue to see your number');
     expect(screen.queryByRole('alert')).toBeNull();
-    mockValidate.mockRejectedValueOnce(new Error('boom'));
+    expect(mockReportOnce).not.toHaveBeenCalled();
+    mockValidate.mockRejectedValueOnce(
+      Object.assign(new Error('jun@x.co'), { status: 503 }),
+    );
     await click('Continue to see your number');
     expect(alert()).toHaveTextContent('Couldn’t use your passkey.');
+    // The status only.
+    expect(mockReportOnce.mock.calls).toEqual([['Phone page session not opened', 503]]);
     await click('Continue to see your number');
     expect(screen.getByText('(212) 555-0123')).toBeInTheDocument();
   });

@@ -31,9 +31,11 @@ import {
 import type { AccountPhone } from '../../services/v2/accountPhone';
 import { phoneOffered, phoneStatus } from '../../services/v2/phoneStatus';
 import { signInStepsWithSigner } from '../../services/walletLoader';
+import { statusOf } from '../../utils/errorStatus';
 import { isFramed } from '../../utils/isEmbed';
 import { backToThirdParty } from '../../utils/messageHandler';
 import { formatUsPhone } from '../../utils/phoneNumber';
+import { reportOnce } from '../../utils/reportOnce';
 import { withTimeout } from '../../utils/withTimeout';
 import { ErrorContent } from '../Shared/ErrorScreen';
 import { Loader } from '../Shared/Loader';
@@ -179,7 +181,10 @@ const PhoneNumberPage: FC = () => {
     try {
       if (!(await validateSession())) return false;
     } catch (failure) {
-      if (!isPromptClosed(failure)) setError('signin.error.passkey');
+      if (!isPromptClosed(failure)) {
+        reportOnce('Phone page session not opened', statusOf(failure));
+        setError('signin.error.passkey');
+      }
       return false;
     }
     const left = (getSessionStamperExpiry() ?? 0) - Date.now();

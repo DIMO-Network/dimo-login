@@ -37,12 +37,19 @@ let asked: Promise<PhoneCodeStatus> | undefined;
 
 /**
  * What accounts allows for phone numbers now, and the country the request came
- * from: asked once per page load. Any failure reads as off.
+ * from: asked once per page load. Any failure reads as off, and isn't kept: the
+ * next screen to need it asks again.
  */
 export const phoneStatus = (): Promise<PhoneCodeStatus> => {
   asked ??= fetch(`${DIMO_ACCOUNTS_BASE_URL}/v2/phone-codes`)
-    .then((res) => (res.ok ? res.json() : OFF))
-    .catch(() => OFF);
+    .then((res) => {
+      if (!res.ok) throw new Error(`accounts answered ${res.status}`);
+      return res.json();
+    })
+    .catch(() => {
+      asked = undefined;
+      return OFF;
+    });
   return asked;
 };
 
