@@ -301,9 +301,7 @@ describe('the account has another number', () => {
     expect(mockAttach).toHaveBeenLastCalledWith(PROOF, { replace: true, move: true });
     await heading('Phone number added');
     expect(
-      screen.getByText(
-        'We took this number off the other account and emailed its owner.',
-      ),
+      screen.getByText('We took this number off the other account.'),
     ).toBeInTheDocument();
   });
 });
@@ -314,7 +312,7 @@ describe('the number is on another account', () => {
     await open();
     expect(
       await screen.findByText(
-        'Move (212) 555\u20110123 to this account? The other account won’t be able to sign in with it or get texts on it. We’ll email its owner.',
+        'Move (212) 555\u20110123 to this account? The other account won’t be able to sign in with it or get texts on it.',
       ),
     ).toBeInTheDocument();
     await click('Move it here');

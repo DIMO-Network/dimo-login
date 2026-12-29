@@ -238,15 +238,14 @@ const es: PluralLocaleResources = {
   'phone.replace_keep': 'Conservar el número que termina en {{last2}}',
   'phone.move_title': 'Este número está en otra cuenta',
   'phone.move_body':
-    '¿Mover {{phone}} a esta cuenta? La otra cuenta ya no podrá iniciar sesión con él ni recibir SMS en él. Le avisaremos a su dueño por correo.',
+    '¿Mover {{phone}} a esta cuenta? La otra cuenta ya no podrá iniciar sesión con él ni recibir SMS en él.',
   'phone.move_yes': 'Moverlo aquí',
   'phone.moved_today_title': 'Este número ya se movió hoy',
   'phone.moved_today_body':
     '{{phone}} se puede mover una vez al día. Inténtalo de nuevo mañana o usa otro número. Tu sesión sigue iniciada.',
   'phone.added_title': 'Número de teléfono agregado',
   'phone.added_body': 'Ya puedes iniciar sesión con {{phone}}.',
-  'phone.added_moved':
-    'Quitamos este número de la otra cuenta y le avisamos a su dueño por correo.',
+  'phone.added_moved': 'Quitamos este número de la otra cuenta.',
   'phone.expired_title': 'Confirma tu número otra vez',
   'phone.expired_body':
     'Iniciaste sesión, pero el código para {{phone}} venció. Te enviaremos uno nuevo por SMS.',

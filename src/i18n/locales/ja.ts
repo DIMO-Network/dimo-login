@@ -219,15 +219,14 @@ const ja: LocaleResources = {
   'phone.replace_keep': '末尾が{{last2}}の番号のままにする',
   'phone.move_title': 'この番号は別のアカウントに登録されています',
   'phone.move_body':
-    '{{phone}}をこのアカウントに移しますか？元のアカウントでは、この番号でのサインインやSMSの受信ができなくなります。元の所有者にはメールでお知らせします。',
+    '{{phone}}をこのアカウントに移しますか？元のアカウントでは、この番号でのサインインやSMSの受信ができなくなります。',
   'phone.move_yes': 'ここに移す',
   'phone.moved_today_title': 'この番号は今日すでに移されています',
   'phone.moved_today_body':
     '{{phone}}を移せるのは1日1回です。明日もう一度お試しいただくか、別の番号を使ってください。サインインは完了しています。',
   'phone.added_title': '電話番号を追加しました',
   'phone.added_body': '{{phone}}でサインインできるようになりました。',
-  'phone.added_moved':
-    'この番号を元のアカウントから外し、所有者にメールでお知らせしました。',
+  'phone.added_moved': 'この番号を元のアカウントから外しました。',
   'phone.expired_title': '番号をもう一度確認してください',
   'phone.expired_body':
     'サインインしましたが、{{phone}}のコードは期限切れです。新しいコードをSMSで送信します。',
