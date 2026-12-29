@@ -199,14 +199,14 @@ const zhHans: LocaleResources = {
   'phone.replace_keep': '保留尾号为{{last2}}的号码',
   'phone.move_title': '此号码已关联其他账户',
   'phone.move_body':
-    '要将{{phone}}移至此账户吗？其他账户将无法再使用该号码登录或接收短信。我们会通过电子邮件通知其所有者。',
+    '要将{{phone}}移至此账户吗？其他账户将无法再使用该号码登录或接收短信。',
   'phone.move_yes': '移至此账户',
   'phone.moved_today_title': '此号码今天已移动过',
   'phone.moved_today_body':
     '{{phone}}每天只能移动一次。请明天重试，或使用其他号码。你仍处于登录状态。',
   'phone.added_title': '已添加手机号码',
   'phone.added_body': '你现在可以使用{{phone}}登录。',
-  'phone.added_moved': '我们已将此号码从其他账户移除，并通过电子邮件通知了其所有者。',
+  'phone.added_moved': '我们已将此号码从其他账户移除。',
   'phone.expired_title': '请重新验证你的号码',
   'phone.expired_body':
     '你已登录，但{{phone}}的验证码已过期。我们将通过短信向你发送新的验证码。',

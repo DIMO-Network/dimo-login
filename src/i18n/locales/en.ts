@@ -230,14 +230,14 @@ const en = {
   'phone.replace_keep': 'Keep the number ending in {{last2}}',
   'phone.move_title': 'This number is on another account',
   'phone.move_body':
-    'Move {{phone}} to this account? The other account won’t be able to sign in with it or get texts on it. We’ll email its owner.',
+    'Move {{phone}} to this account? The other account won’t be able to sign in with it or get texts on it.',
   'phone.move_yes': 'Move it here',
   'phone.moved_today_title': 'This number was already moved today',
   'phone.moved_today_body':
     '{{phone}} can move once a day. Try again tomorrow, or use another number. You’re still signed in.',
   'phone.added_title': 'Phone number added',
   'phone.added_body': 'You can now sign in with {{phone}}.',
-  'phone.added_moved': 'We took this number off the other account and emailed its owner.',
+  'phone.added_moved': 'We took this number off the other account.',
   'phone.expired_title': 'Confirm your number again',
   'phone.expired_body':
     'You’re signed in, but the code for {{phone}} has expired. We’ll text you a new one.',

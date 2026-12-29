@@ -203,14 +203,14 @@ const zhHant: LocaleResources = {
   'phone.replace_keep': '保留末兩碼為{{last2}}的號碼',
   'phone.move_title': '此號碼已在其他帳號中',
   'phone.move_body':
-    '要將{{phone}}移至此帳號嗎？其他帳號將無法再使用此號碼登入或接收簡訊。我們會以電子郵件通知其擁有者。',
+    '要將{{phone}}移至此帳號嗎？其他帳號將無法再使用此號碼登入或接收簡訊。',
   'phone.move_yes': '移至此帳號',
   'phone.moved_today_title': '此號碼今天已移動過',
   'phone.moved_today_body':
     '{{phone}}每天只能移動一次。請明天再試，或使用其他號碼。你仍保持登入狀態。',
   'phone.added_title': '已新增手機號碼',
   'phone.added_body': '你現在可以使用{{phone}}登入。',
-  'phone.added_moved': '我們已將此號碼從其他帳號移除，並以電子郵件通知其擁有者。',
+  'phone.added_moved': '我們已將此號碼從其他帳號移除。',
   'phone.expired_title': '請重新驗證你的號碼',
   'phone.expired_body':
     '你已登入，但{{phone}}的驗證碼已過期。我們會以簡訊傳送新的驗證碼給你。',
