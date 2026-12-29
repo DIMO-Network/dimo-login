@@ -34,6 +34,7 @@ export const Switch = ({
   checked,
   onChange,
   disabled,
+  pending,
   labelledBy,
   describedBy,
   label,
@@ -42,6 +43,8 @@ export const Switch = ({
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Takes no press for now, and keeps keyboard focus, which `disabled` drops. */
+  pending?: boolean;
   labelledBy?: string;
   describedBy?: string;
   /** Used when there is no visible label to point at. */
@@ -57,8 +60,11 @@ export const Switch = ({
     aria-describedby={describedBy}
     aria-label={labelledBy ? undefined : label}
     disabled={disabled}
-    onClick={() => onChange(!checked)}
-    className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-control-border transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-accent"
+    aria-disabled={pending || undefined}
+    onClick={() => {
+      if (!pending) onChange(!checked);
+    }}
+    className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-control-border transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-accent aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
   >
     <span className="pointer-events-none block size-5 translate-x-0 rounded-full bg-ink shadow-sm transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-on-accent" />
   </button>
@@ -89,10 +95,26 @@ export const TextField = React.forwardRef<
     onChange?: React.ChangeEventHandler<HTMLInputElement>;
     /** Accessible name of the clear button; the button shows only with a value. */
     clearLabel?: string;
+    /** A link beside the label, such as one that swaps the field for another. */
+    action?: { label: React.ReactNode; onClick: () => void };
+    /** Shown before what is typed, such as a fixed country code. */
+    lead?: React.ReactNode;
   }
 >(
   (
-    { label, hint, error, onValueChange, onChange, clearLabel, className, id, ...input },
+    {
+      label,
+      hint,
+      error,
+      onValueChange,
+      onChange,
+      clearLabel,
+      action,
+      lead,
+      className,
+      id,
+      ...input
+    },
     ref,
   ) => {
     const autoId = useId();
@@ -101,8 +123,26 @@ export const TextField = React.forwardRef<
     const errorId = error ? `${inputId}-error` : undefined;
     return (
       <div className={cn('flex flex-col gap-2', className)}>
-        {label && <FieldLabel htmlFor={inputId}>{label}</FieldLabel>}
+        {label && (
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
+            {action && (
+              <button
+                type="button"
+                className="text-[13px] font-semibold leading-[18px] text-ink underline underline-offset-2"
+                onClick={action.onClick}
+              >
+                {action.label}
+              </button>
+            )}
+          </div>
+        )}
         <div className={fieldShell}>
+          {lead && (
+            <span className="mr-2 border-r border-outline pr-2 text-[14px] leading-5 text-muted">
+              {lead}
+            </span>
+          )}
           <input
             ref={ref}
             id={inputId}

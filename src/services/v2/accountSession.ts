@@ -2,7 +2,7 @@
  * accountSession.ts
  *
  * The accounts v2 calls that need no DID, through the transactions SDK
- * (@dimo-network/transactions/accounts 0.8.x). Each is authenticated by the
+ * (@dimo-network/transactions/accounts). Each is authenticated by the
  * Turnkey session JWT a sign-in opened (Authorization: Bearer): the account
  * (GET /v2/me), its deploy, a sign-up from a proven email code, adding a
  * passkey, and the new-sign-in notice. Passkey sign-in is Turnkey's own way:
@@ -21,7 +21,6 @@ import {
   type MeResponse,
   type MeSignInRequest,
   recordSignInWithSession,
-  type SdkConfig,
   type SessionAccountView,
   signUpWithEmail,
   type StampedRequest,
@@ -33,8 +32,7 @@ import { generateP256KeyPair } from '@turnkey/crypto';
 import type { PasskeyCreationResult } from '../../models/resultTypes';
 import { normalizeEmail } from '../../utils/emailUtils';
 import { reportOnce } from '../../utils/reportOnce';
-import { fetchWithTimeout } from '../../utils/withTimeout';
-import { DIMO_ACCOUNTS_BASE_URL } from '../accountsBaseUrl';
+import { stopIfLeft } from '../../utils/stopIfLeft';
 import {
   AccountNeedsSupportError,
   forgetProvenCode,
@@ -44,6 +42,7 @@ import {
   V2CodeError,
 } from './codeSignIn';
 import { PasskeyPromptStamper, type PasskeyPromptOptions } from './passkeyPrompt';
+import { sdkConfig } from './sdkConfig';
 
 export { conditionalMediationAvailable } from './passkeyPrompt';
 
@@ -142,21 +141,6 @@ export class PasskeyOtherAccountError extends Error {
   }
 }
 
-/**
- * The SDK's settings for these calls, read on each call: accounts' origin
- * (the v1 setting ends in /api; the SDK adds /api/v2), DIMO's Turnkey parent
- * organization, and each request bounded by `timeoutMs`. dauth, the directory
- * and the chain aren't used here.
- */
-const sdkConfig = (timeoutMs: number, extra: RequestInit = {}): SdkConfig => ({
-  accountsUrl: new URL(DIMO_ACCOUNTS_BASE_URL).origin,
-  dauthUrl: '',
-  directoryUrl: '',
-  rpcUrls: {},
-  turnkeyParentOrgId: process.env.REACT_APP_TURNKEY_PARENT_ORG_ID ?? '',
-  fetchImpl: (input, init) => fetchWithTimeout(input, { ...init, ...extra }, timeoutMs),
-});
-
 const errorName = (error: unknown) =>
   error instanceof Error ? error.name : typeof error;
 
@@ -187,11 +171,16 @@ const needsSupportFor = (error: unknown, route: string): unknown => {
 
 /**
  * GET /v2/me: the account the session is for. A final 409 is
- * AccountNeedsSupportError; anything else is as the SDK throws it.
+ * AccountNeedsSupportError; anything else is as the SDK throws it. `left` ends
+ * the request.
  */
-export const readAccount = async (session: string): Promise<MeResponse> => {
+export const readAccount = async (
+  session: string,
+  left?: AbortSignal,
+): Promise<MeResponse> => {
   try {
-    return await getMeWithSession(sdkConfig(READ_TIMEOUT_MS), session);
+    const cfg = sdkConfig(READ_TIMEOUT_MS, { signal: left });
+    return await getMeWithSession(cfg, session);
   } catch (error) {
     throw needsSupportFor(error, 'GET /v2/me');
   }
@@ -204,18 +193,20 @@ export const readAccount = async (session: string): Promise<MeResponse> => {
  * account read again; a deploy is asked for again while it hasn't finished, up
  * to DEPLOY_WAITS waits. A final 409 (no Retry-After), from the deploy or the
  * read, is AccountNeedsSupportError at once. Any other failure is
- * AccountNotDeployedError, named, with no cause.
+ * AccountNotDeployedError, named, with no cause. Once `left` is aborted nothing
+ * more is asked, and it rejects with an AbortError.
  */
 export const ensureDeployed = async (
   session: string,
   account: Pick<SessionAccountView, 'smartAccount'>,
+  left?: AbortSignal,
 ): Promise<void> => {
   if (account.smartAccount) return;
   try {
     for (let waits = 0; ; waits += 1) {
       try {
         const deployed = await deployWallet(
-          sdkConfig(DEPLOY_TIMEOUT_MS),
+          sdkConfig(DEPLOY_TIMEOUT_MS, { signal: left }),
           session,
           ACCOUNT_CHAIN,
         );
@@ -230,10 +221,13 @@ export const ensureDeployed = async (
           throw needsSupportFor(error, 'POST /v2/me/deploy');
         }
         await sleep(Math.min(error.retryAfterSeconds, DEPLOY_WAIT_MAX_S) * 1000);
-        if ((await readAccount(session)).smartAccount) return;
+        stopIfLeft(left);
+        if ((await readAccount(session, left)).smartAccount) return;
+        stopIfLeft(left);
       }
     }
   } catch (error) {
+    stopIfLeft(left);
     if (error instanceof AccountNeedsSupportError) throw error;
     throw new AccountNotDeployedError(errorName(error));
   }

@@ -6,11 +6,11 @@ const mockMarkPasskeyRecovery = vi.fn();
 const mockSetUiState = vi.fn();
 const mockSetError = vi.fn();
 // The prompt stays open, unless a test says how the sign-in ends.
-let mockSignIn: () => Promise<void> = () => new Promise(() => {});
+let mockSignIn: (left: AbortSignal) => Promise<void> = () => new Promise(() => {});
 vi.mock('../../../context/AuthContext', () => ({
   useAuthContext: () => ({
     user: { email: 'jun@example.com' },
-    completePasskeyLogin: () => mockSignIn(),
+    completePasskeyLogin: (left: AbortSignal) => mockSignIn(left),
     resetUser: vi.fn(),
     markPasskeyRecovery: mockMarkPasskeyRecovery,
   }),
@@ -61,6 +61,49 @@ it('its other ways on don’t mark anything', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Use passkey' }));
   fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
   expect(mockMarkPasskeyRecovery).not.toHaveBeenCalled();
+});
+
+describe('its prompt never outlives it', () => {
+  /** The prompt open; it ends as a browser's does. */
+  const opened = async () => {
+    vi.useFakeTimers();
+    let signal!: AbortSignal;
+    mockSignIn = (left) => {
+      signal = left;
+      return new Promise((_, reject) => {
+        left.addEventListener('abort', () =>
+          reject(new DOMException('ended', 'AbortError')),
+        );
+      });
+    };
+    const view = render(<PasskeyLogin />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(signal.aborted).toBe(false);
+    return { ...view, signal };
+  };
+
+  it('after a minute it ends, and the retry screen shows with no error', async () => {
+    const { signal } = await opened();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(signal.aborted).toBe(true);
+    expect(mockSetUiState.mock.calls).toEqual([[UiStates.PASSKEY_LOGIN_FAIL]]);
+    expect(mockSetError).toHaveBeenLastCalledWith(null);
+  });
+
+  it('it ends when the person leaves, and leads nowhere', async () => {
+    const { signal, unmount } = await opened();
+    unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(signal.aborted).toBe(true);
+    expect(mockSetUiState).not.toHaveBeenCalled();
+    expect(mockSetError).not.toHaveBeenCalled();
+  });
 });
 
 describe('a failed passkey sign-in, on the retry screen', () => {

@@ -1,14 +1,24 @@
 /* eslint-disable import/first -- vi.mock calls must precede the imports they mock */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 // Every request the screen makes; a v1 `/auth/otp` call would show here.
 const fetchMock = vi.fn();
 const mockComplete = vi.fn();
+/** Aborted once the person leaves the code being checked. */
+let mockLeft: AbortSignal;
 const mockResetUser = vi.fn();
 const mockSetUiState = vi.fn();
 const mockRequestV2Code = vi.fn();
 const mockPasskeySignIn = vi.fn();
+const mockSetBusy = vi.fn();
 // An account renewing its session has its sub-org; a typed email arrives
 // without one (per test).
 const mockAuth = {
@@ -17,7 +27,10 @@ const mockAuth = {
     subOrganizationId: string;
     hasPhone?: boolean;
   },
-  completeOTPLogin: mockComplete,
+  completeOTPLogin: (args: unknown, left: AbortSignal) => {
+    mockLeft = left;
+    return mockComplete(args);
+  },
   resetUser: mockResetUser,
   signInWithPasskeySession: mockPasskeySignIn,
 };
@@ -33,6 +46,7 @@ vi.mock('../../../context/UIManagerContext', () => ({
     setError: vi.fn(),
     setUiState: mockSetUiState,
     setLoadingState: vi.fn(),
+    setBusy: mockSetBusy,
   }),
 }));
 // The passkey's sign-in steps (the wallet chunk): its prompt, then the session.
@@ -51,6 +65,7 @@ vi.mock('../../../utils/isEmbed', () => ({ isEmbed: () => mockIsEmbed() }));
 import { captureException } from '@sentry/react';
 import { OtpInput } from '../OtpInput';
 import { UiStates } from '../../../enums';
+import { usePhoneProof } from '../../../hooks/usePhoneProof';
 import { hasNewDigit, toDigits } from '../CodeBoxes';
 import { AccountNeedsSupportError, V2CodeError } from '../../../services/v2/codeSignIn';
 
@@ -403,8 +418,26 @@ describe('every code is a v2 code (Turnkey retires the v1 one)', () => {
     ]);
     expect(requests().some(({ url }) => url.includes('/auth/otp'))).toBe(false);
     expect(mockComplete).toHaveBeenCalledWith(
-      expect.objectContaining({ otpId: 'code-1', encryptionTarget: 'target-1' }),
+      expect.objectContaining({
+        otpId: 'code-1',
+        encryptionTarget: 'target-1',
+        texted: true,
+      }),
     );
+  });
+
+  it('a text that didn’t go out leaves the emailed code an emailed one', async () => {
+    mockAuth.user = { ...mockAuth.user, hasPhone: true };
+    await renderSent();
+    mockRequestV2Code.mockRejectedValueOnce(new V2CodeError('unavailable', 'x'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text me a code instead' }));
+    });
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    expect(mockComplete.mock.lastCall![0]).not.toHaveProperty('texted');
   });
 
   it('a resend waits the 30 s accounts v2 asks for', async () => {
@@ -625,6 +658,44 @@ describe('v2 codes wait 30 s per channel (fix pass I-1)', () => {
     });
     expect(mockRequestV2Code).toHaveBeenCalledTimes(2);
   });
+
+  it('a text waits 60 s, on its own screen and from the email’s; an email still 30 s', async () => {
+    mockAuth.user = {
+      email: 'jun@example.com',
+      subOrganizationId: 'sub-jun',
+      hasPhone: true,
+    };
+    render(<OtpInput email="" />);
+    const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+    const press = (name: RegExp) =>
+      act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+    const channels = () => mockRequestV2Code.mock.calls.map(([, via]) => via);
+    await pass(1000);
+    await press(/^Text me a code instead/);
+    expect(resend()).toHaveTextContent(/60 s/);
+
+    await pass(30_000);
+    // Past the email's gap, not the text's: accounts would send no second text.
+    await press(/^Send a new code/);
+    expect(channels()).toEqual(['email', 'sms']);
+    await press(/^Email me a code instead/);
+    expect(channels()).toEqual(['email', 'sms', 'email']);
+    expect(resend()).toHaveTextContent(/ 30 s/);
+
+    await press(/^Text me a code instead · in 30 s/);
+    expect(channels()).toHaveLength(3);
+    await pass(30_000);
+    await press(/^Text me a code instead$/);
+    expect(channels()).toEqual(['email', 'sms', 'email', 'sms']);
+    await pass(59_000);
+    await press(/^Send a new code · in \d s/);
+    expect(channels()).toHaveLength(4);
+    // The clock on screen ticks once a second.
+    await pass(2000);
+    await press(/^Send a new code$/);
+    expect(channels().at(-1)).toBe('sms');
+    expect(channels()).toHaveLength(5);
+  });
 });
 
 describe('"Use a passkey instead"', () => {
@@ -689,9 +760,11 @@ describe('"Use a passkey instead"', () => {
     });
     expect(mockStartPasskey).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(mockPasskeySignIn).toHaveBeenCalledWith(SESSION, {
-        email: 'jun@example.com',
-      }),
+      expect(mockPasskeySignIn).toHaveBeenCalledWith(
+        SESSION,
+        { email: 'jun@example.com' },
+        expect.any(AbortSignal),
+      ),
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -797,6 +870,107 @@ describe('"Use a passkey instead"', () => {
     fireEvent.click(passkeyLink()!);
     await act(async () => {});
     expect(mockStartPasskey).not.toHaveBeenCalled();
+  });
+
+  it('isn’t offered while a phone number is held: only the code carries it to the account', async () => {
+    const phoneProof = renderHook(() => usePhoneProof()).result.current;
+    phoneProof.hold(phoneProof.start(), { phone: '+12125550199' } as never);
+    await renderSent();
+    expect(screen.queryByRole('button', { name: 'Use a passkey instead' })).toBeNull();
+    phoneProof.drop();
+  });
+
+  it('with a phone number held, the way out is another email, which keeps the number', async () => {
+    const phoneProof = renderHook(() => usePhoneProof()).result.current;
+    phoneProof.hold(phoneProof.start(), { phone: '+12125550199' } as never);
+    await renderSent();
+    expect(screen.queryByRole('button', { name: 'Use another account' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another email' }));
+    expect(mockSetUiState).toHaveBeenCalledWith(UiStates.PHONE_EMAIL, {
+      setBack: true,
+      removeCurrent: true,
+    });
+    expect(mockResetUser).not.toHaveBeenCalled();
+    expect(phoneProof.held()).not.toBeNull();
+    phoneProof.drop();
+  });
+
+  describe('a check that never answers', () => {
+    const other = () => screen.getByRole('button', { name: 'Use another account' });
+    const verifyForever = async () => {
+      let fail!: (error: unknown) => void;
+      mockComplete.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      const view = render(<OtpInput email="" />);
+      await act(async () => void vi.advanceTimersByTime(1000));
+      fireEvent.paste(boxes()[0], { clipboardData: { getData: () => '481234' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+      });
+      return { ...view, fail };
+    };
+
+    it('gives Back and “Use another account” back after 15 s, and leaving ends the check', async () => {
+      const { fail } = await verifyForever();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(14_000)));
+      expect(other()).toHaveAttribute('aria-disabled', 'true');
+      expect(mockSetBusy).toHaveBeenLastCalledWith(true);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+      expect(mockSetBusy).toHaveBeenLastCalledWith(false);
+      expect(other()).not.toHaveAttribute('aria-disabled');
+      // Still running, in case it answers: nothing else starts beside it.
+      expect(
+        screen.getByRole('button', { name: 'Use a passkey instead' }),
+      ).toHaveAttribute('aria-disabled', 'true');
+      expect(mockLeft.aborted).toBe(false);
+
+      fireEvent.click(other());
+      expect(mockLeft.aborted).toBe(true);
+      expect(mockSetUiState).toHaveBeenCalledWith(UiStates.EMAIL_INPUT);
+      await act(async () => fail(new DOMException('left', 'AbortError')));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(mockReportOnce).not.toHaveBeenCalled();
+    });
+
+    it('Back, which takes the screen away, ends it too', async () => {
+      const { unmount } = await verifyForever();
+      unmount();
+      expect(mockLeft.aborted).toBe(true);
+    });
+  });
+
+  it('while a code is being verified, Back is hidden', async () => {
+    let answer = () => {};
+    mockComplete.mockReturnValue(
+      new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await renderSent();
+    fireEvent.paste(boxes()[0], { clipboardData: { getData: () => '481234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(mockSetBusy).toHaveBeenLastCalledWith(true);
+    await act(async () => answer());
+    expect(mockSetBusy).toHaveBeenLastCalledWith(false);
+  });
+
+  it('while a code is being verified, no other account can start signing in', async () => {
+    let fail!: (error: unknown) => void;
+    mockComplete.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await renderTyped();
+    fireEvent.change(boxes()[0], { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    });
+    const other = () => screen.getByRole('button', { name: 'Use another account' });
+    expect(other()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(other());
+    expect(mockResetUser).not.toHaveBeenCalled();
+    await act(async () => fail(new V2CodeError('invalid', 'x')));
+    expect(other()).not.toHaveAttribute('aria-disabled');
   });
 
   // The person is on the code screen already: the copy points at the code,

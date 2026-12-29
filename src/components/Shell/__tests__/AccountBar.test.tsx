@@ -46,8 +46,9 @@ beforeEach(() => {
   mockState.switchAccount = vi.fn();
 });
 
-it('is part of the connected apps page', () => {
+it('is part of the connected apps page and the phone number’s', () => {
   expect(ACCOUNT_BAR_STATES.has(UiStates.CONNECTED_APPS)).toBe(true);
+  expect(ACCOUNT_BAR_STATES.has(UiStates.PHONE_NUMBER)).toBe(true);
 });
 
 it.each([...ACCOUNT_BAR_STATES])('names the account on %s', (state) => {

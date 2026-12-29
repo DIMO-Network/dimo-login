@@ -6,7 +6,7 @@ export interface UserObject {
   smartContractAddress: `0x${string}` | null;
   walletAddress: `0x${string}` | null;
   emailVerified: boolean;
-  /** The account has a phone for text-message codes (v1 lookup); unknown for a moved account. */
+  /** The account can sign in with a texted code (/me's hasPhone); absent when it isn't known. */
   hasPhone?: boolean;
   /**
    * The credential IDs of the account's recorded passkeys (base64url), as the
@@ -15,3 +15,13 @@ export interface UserObject {
    */
   credentialIds?: string[];
 }
+
+/** An email whose account, if it has one, isn't known yet: its code tells. */
+export const unknownAccount = (email: string): UserObject => ({
+  email,
+  subOrganizationId: '',
+  hasPasskey: false,
+  walletAddress: null,
+  smartContractAddress: null,
+  emailVerified: false,
+});

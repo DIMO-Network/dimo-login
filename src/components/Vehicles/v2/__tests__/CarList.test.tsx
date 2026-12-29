@@ -138,6 +138,9 @@ it.each([
   ['deleted-soft', 'Deleted, history kept'],
   ['deleted-hard', 'Deleted'],
   ['sold', 'Sold'],
+  // Told apart from a sold car since SDK 0.11.
+  ['moved', 'Sold'],
+  ['incoming', 'Sold'],
 ] as const)('labels a %s car “%s”', (state, label) => {
   const CAR = 'did:dimo:ffffffffffffffffffffffff';
   renderList({

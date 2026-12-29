@@ -8,8 +8,13 @@ import {
   isPasskeyOfferSnoozed,
   listAppsSignedInAs,
   markHasPasskey,
+  isPhoneOfferSnoozed,
+  markHasPhone,
   rememberAccount,
+  rememberSignInWith,
   setWalletSession,
+  signInWith,
+  snoozePhoneOffer,
   signOutAppHere,
   snoozePasskeyOffer,
   walletSessionEnd,
@@ -394,6 +399,42 @@ describe('the passkey offer', () => {
   });
 });
 
+describe('how this browser signs in', () => {
+  it('is by email until a phone was chosen, and follows the last choice', () => {
+    expect(signInWith()).toBe('email');
+    rememberSignInWith('phone');
+    expect(signInWith()).toBe('phone');
+    rememberSignInWith('email');
+    expect(signInWith()).toBe('email');
+  });
+
+  it('is by email when the stored choice can’t be read', () => {
+    localStorage.setItem('dimo_sign_in_with', '{');
+    expect(signInWith()).toBe('email');
+  });
+});
+
+describe('markHasPhone', () => {
+  const stored = () => JSON.parse(localStorage.getItem(`user_data_${CLIENT}`)!);
+
+  it('records whether the account can sign in by text in the app’s stored user, never a number', () => {
+    signInApp(CLIENT, A);
+    markHasPhone(CLIENT, A, true);
+    expect(stored()).toEqual({ ...A, hasPhone: true });
+    markHasPhone(CLIENT, A, false);
+    expect(stored()).toEqual({ ...A, hasPhone: false });
+  });
+
+  it('leaves another account’s alone, and stores nobody who isn’t', () => {
+    signInApp(CLIENT, B);
+    markHasPhone(CLIENT, A, true);
+    expect(stored()).toEqual(B);
+    localStorage.clear();
+    markHasPhone(CLIENT, A, true);
+    expect(localStorage.length).toBe(0);
+  });
+});
+
 describe('markHasPasskey', () => {
   it('records the passkey in the app’s stored user and the remembered account, and nothing else', () => {
     signInApp(CLIENT, A);
@@ -477,5 +518,36 @@ describe('walletSessionEnd', () => {
     expect(walletSessionEnd(otp(later), SIGNER_END)).toBe(SIGNER_END);
     expect(walletSessionEnd(otp('not-a-jwt'), SIGNER_END)).toBe(SIGNER_END);
     expect(walletSessionEnd(otp(sessionToken({})), SIGNER_END)).toBe(SIGNER_END);
+  });
+});
+
+describe('the phone offer’s “Not now”', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const snoozed = (day: number) => isPhoneOfferSnoozed('sub-a', day * DAY);
+  const notNow = (day: number) => snoozePhoneOffer('sub-a', day * DAY);
+
+  it('hides it for 30 days, and after two of them for good', () => {
+    expect(snoozed(0)).toBe(false);
+    notNow(1);
+    expect(snoozed(30)).toBe(true);
+    expect(snoozed(31)).toBe(false);
+    notNow(40);
+    expect(snoozed(41)).toBe(true);
+    expect(snoozed(4_000)).toBe(true);
+    // Another account's is its own.
+    expect(isPhoneOfferSnoozed('sub-b', 41 * DAY)).toBe(false);
+  });
+
+  it('one stored by an older build counts as one', () => {
+    localStorage.setItem('dimo_phone_offer_sub-a', String(DAY));
+    expect(snoozed(30)).toBe(true);
+    expect(snoozed(31)).toBe(false);
+    notNow(40);
+    expect(snoozed(4_000)).toBe(true);
+  });
+
+  it('something else there is none', () => {
+    localStorage.setItem('dimo_phone_offer_sub-a', '{"at":"x"}');
+    expect(snoozed(1)).toBe(false);
   });
 });

@@ -50,7 +50,8 @@ REACT_APP_ORG_HOST_URL=https://org-host.const1.dimo.xyz
 REACT_APP_DIN_URL=https://din-attest.const1.dimo.xyz
 REACT_APP_DQ_URL=https://dq.const1.dimo.xyz
 # Optional: tesla-oracle, which connects Teslas, and dimo-app-backend, which has their
-# data plan. Unset, they follow REACT_APP_ENVIRONMENT: the prod hosts in prod, dev otherwise.
+# data plan and the choice about texts (/sms-consent). Unset, they follow
+# REACT_APP_ENVIRONMENT: the prod hosts in prod, dev otherwise.
 REACT_APP_TESLA_ORACLE_URL=
 REACT_APP_APP_BACKEND_URL=
 # Optional: canopy-oracle, which imports the connected insurer's documents into the
@@ -64,9 +65,9 @@ REACT_APP_CANOPY_PUBLIC_ALIAS=
 REACT_APP_CANOPY_BRAND_ALIASES={"Toyota":"dimo-toyota","Ford":"dimo-ford"}
 ```
 
-Passkey sign-in without typing an email, the passkey offer after a code sign-in (and the phone offer, where the v2 sends below are configured), text-message codes, the new-browser sign-in notice, Google/Apple sign-up proof, the connected-apps page (`entryState=CONNECTED_APPS`) and sends through accounts v2 are always on: there are no feature flags.
+Passkey sign-in without typing an email, the passkey offer after a code sign-in (and the phone offer, while accounts offers it: `PHONE_OFFERS` and `PHONE_SIGN_IN` there), text-message codes, the new-browser sign-in notice, Google/Apple sign-up proof, the connected-apps page (`entryState=CONNECTED_APPS`), the phone number page (`entryState=PHONE_NUMBER`) and sends through accounts v2 are always on: there are no feature flags.
 
-Every account call is to accounts v2; nothing calls v1's `/account` or `/auth` routes. `src/services/v2/accountSession.ts` makes its calls through the transactions SDK. `codeSignIn.ts` sends the three code calls with plain fetch, so Turnkey's crypto stays off the first screen; Turnkey's OTP_LOGIN_V2 checks that the verification token is bound to the signing key. They need accounts #76's `POST /v2/email-codes` (and `/verify`), `POST /v2/login/email`, `POST /v2/accounts`, `GET /v2/me`, `POST /v2/me/passkeys`, `POST /v2/me/deploy` and `POST /v2/me/sign-ins`, allowing the `Authorization` header (CORS); the `/me` calls send the Turnkey session JWT as Bearer. There is no lookup before the code: a code for an email with no account leads to sign-up. Google and Apple only give the email, which then gets its code.
+Every account call is to accounts v2; nothing calls v1's `/account` or `/auth` routes. `src/services/v2/accountSession.ts` makes its calls through the transactions SDK. `codeSignIn.ts` sends the three code calls with plain fetch, so Turnkey's crypto stays off the first screen; Turnkey's OTP_LOGIN_V2 checks that the verification token is bound to the signing key. They need accounts #76's `POST /v2/email-codes` (and `/verify`), `POST /v2/login/email`, `POST /v2/accounts`, `GET /v2/me`, `POST /v2/me/passkeys`, `POST /v2/me/deploy` and `POST /v2/me/sign-ins`, allowing the `Authorization` header (CORS); the `/me` calls send the Turnkey session JWT as Bearer. There is no lookup before the code: a code for an email with no account leads to sign-up. Signing in with a phone number needs `/v2/phone-codes` (and `/verify`) and `POST /v2/login/phone`, and adding one to the account `PUT /v2/me/phone`. Google and Apple only give the email, which then gets its code.
 
 Passkey sign-in (the button, the email field's autofill, and a remembered passkey account) is Turnkey's STAMP_LOGIN against DIMO's parent organization, then `GET /v2/me`; it needs `REACT_APP_TURNKEY_PARENT_ORG_ID`. Without it, passkey sign-in isn't offered and every sign-in is by code. A passkey session's key stays in memory and only the passkey marker is stored (a code session's key is stored, so its account can resume silently). A sign-up signs in the same way with its first session, and a reload asks for its new passkey.
 

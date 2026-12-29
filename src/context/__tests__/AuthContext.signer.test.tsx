@@ -122,9 +122,14 @@ vi.mock('../../utils/messageHandler', () => ({
 vi.mock('../../screens', () => ({
   PasskeyOffer: { preload: vi.fn() },
   PhoneAdd: { preload: vi.fn() },
+  PhoneFinish: { preload: vi.fn() },
 }));
-vi.mock('../../services/v2/phone', () => ({ accountPhone: vi.fn() }));
 // A first sign-in on this browser tells the accounts API; not from these tests.
+let phoneOffers = false;
+vi.mock('../../services/v2/phoneStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/v2/phoneStatus')>()),
+  phoneStatus: async () => ({ signIn: 'on', offers: phoneOffers, country: 'US' }),
+}));
 vi.mock('../../services/signInNotice', () => ({ sendSignInNotice: vi.fn() }));
 
 // The auth server issues a challenge for an address and accepts it only when
@@ -186,7 +191,6 @@ import * as signInSteps from '../../services/signInSteps';
 import { signInStepsWithSigner } from '../../services/walletLoader';
 import { logout } from '../../utils/authUtils';
 import { PasskeyOffer, PhoneAdd } from '../../screens';
-import { accountPhone } from '../../services/v2/phone';
 import { snoozePasskeyOffer } from '../../services/accountStore';
 import { UiStates } from '../../enums';
 import type { UserObject } from '../../models/user';
@@ -223,10 +227,12 @@ const meAnswer = (sub: string, email: string) =>
       smartAccount: { address: ADDRESS, chain: 'POLYGON' },
       hasPasskey: true,
       credentialIds: [],
-      hasPhone: true,
+      hasPhone,
     }),
     { status: 200 },
   );
+/** Whether the accounts can sign in by text already: then no phone offer. */
+let hasPhone = true;
 /** Each account's email, by sub-organization, as accounts and Turnkey know them. */
 const known = new Map<string, string>();
 /** The person at the browser: whose passkey the prompt gives. */
@@ -325,6 +331,7 @@ const withV2Config = () => {
 
 // signInByCode stubs fetch with accounts v2's answers.
 afterEach(() => {
+  phoneOffers = false;
   delete process.env.REACT_APP_DAUTH_URL;
   delete process.env.REACT_APP_DID_DIRECTORY_URL;
   delete process.env.REACT_APP_POLYGON_RPC_URL;
@@ -338,6 +345,7 @@ beforeEach(() => {
   localStorage.clear();
   wallet.signer = new wallet.FakeKernelSigner();
   known.clear();
+  hasPhone = true;
   person = '';
   process.env.REACT_APP_TURNKEY_PARENT_ORG_ID = 'parent-org';
   vi.stubGlobal('fetch', v2CodeAnswers());
@@ -366,6 +374,7 @@ beforeEach(() => {
   (useUIManager as Mock).mockReturnValue({
     setUiState: vi.fn(),
     setError: vi.fn(),
+    setComponentData: vi.fn(),
     entryState: 'VEHICLE_MANAGER',
   });
   (signInStepsWithSigner as Mock).mockResolvedValue(signInSteps);
@@ -632,20 +641,20 @@ describe('an account’s code sign-in', () => {
       vi.mocked(useUIManager).mock.results.at(-1)!.value.setUiState as Mock
     ).mock.calls.map(([state]) => state);
 
-  it('is offered a phone when it has none, with the v2 config set', async () => {
-    withV2Config();
+  it('is offered a phone when it has none and accounts offers them', async () => {
+    phoneOffers = true;
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
-    vi.mocked(accountPhone).mockResolvedValue(null);
+    hasPhone = false;
     await signInByCode(ALICE);
     expect(uiStates().at(-1)).toBe(UiStates.PHONE_ADD);
   });
 
-  it('is never offered a phone without the v2 config (prod): PHONE_ADD never shows', async () => {
+  it('is never offered a phone while accounts doesn’t, v2 config or not: PHONE_ADD never shows', async () => {
+    withV2Config();
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
-    vi.mocked(accountPhone).mockResolvedValue(null);
+    hasPhone = false;
     await signInByCode(ALICE);
     expect(uiStates()).not.toContain(UiStates.PHONE_ADD);
-    expect(accountPhone).not.toHaveBeenCalled();
   });
 });
 
@@ -680,7 +689,7 @@ describe('the offers after a code sign-in of an email typed in', () => {
     vi.mocked(PasskeyOffer.preload).mockResolvedValue({} as never);
     vi.mocked(PhoneAdd.preload).mockResolvedValue({} as never);
     // No phone on the account: the phone offer would show.
-    vi.mocked(accountPhone).mockResolvedValue(null);
+    hasPhone = false;
   });
   afterEach(() => {
     Reflect.deleteProperty(window, 'PublicKeyCredential');
@@ -698,7 +707,8 @@ describe('the offers after a code sign-in of an email typed in', () => {
 
   it('offers none when accounts doesn’t say (an older accounts)', async () => {
     // A phone on the account already: no phone offer either.
-    vi.mocked(accountPhone).mockResolvedValue('+15551234567');
+    phoneOffers = true;
+    hasPhone = true;
     answers({});
     await signInMoved();
     expect(states()).not.toContain(UiStates.PASSKEY_OFFER);
@@ -706,15 +716,15 @@ describe('the offers after a code sign-in of an email typed in', () => {
   });
 
   it('with the passkey offer shown, doesn’t offer a phone', async () => {
+    phoneOffers = true;
     answers({ hasPasskey: false, credentialIds: [] });
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PASSKEY_OFFER);
     expect(states()).not.toContain(UiStates.PHONE_ADD);
-    expect(accountPhone).not.toHaveBeenCalled();
   });
 
   it('without a passkey offer, still offers a phone', async () => {
-    withV2Config();
+    phoneOffers = true;
     answers({});
     await signInMoved();
     expect(states().at(-1)).toBe(UiStates.PHONE_ADD);

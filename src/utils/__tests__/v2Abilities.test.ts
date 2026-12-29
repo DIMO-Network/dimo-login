@@ -57,14 +57,18 @@ describe('abilitiesFromRequest: v2 abilities', () => {
     ).toEqual({ abilities: ['telemetry:read', 'events:read', 'documents:read'] });
   });
 
-  it.each(['command:lock', 'stream:live', 'telemetry:write', 'Telemetry:read'])(
-    'refuses %s, naming it',
-    (ability) => {
-      expect(abilitiesFromRequest({ abilities: `raw:read,${ability}` })).toEqual({
-        refused: ability,
-      });
-    },
-  );
+  it.each([
+    'command:lock',
+    'stream:live',
+    'telemetry:write',
+    'Telemetry:read',
+    // The SDK lists it, for a car's sale only.
+    'summary:read',
+  ])('refuses %s, naming it', (ability) => {
+    expect(abilitiesFromRequest({ abilities: `raw:read,${ability}` })).toEqual({
+      refused: ability,
+    });
+  });
 
   it('wins over permissions', () => {
     expect(

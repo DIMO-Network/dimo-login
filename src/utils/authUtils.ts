@@ -207,6 +207,9 @@ export function handlePostAuthUIState({
   } else if (entryState === UiStates.CONNECTED_APPS) {
     // The app that opened it gets nothing: no token, no list.
     setUiState(UiStates.CONNECTED_APPS);
+  } else if (entryState === UiStates.PHONE_NUMBER) {
+    // Nor here: no token, no number.
+    setUiState(UiStates.PHONE_NUMBER);
   }
 }
 

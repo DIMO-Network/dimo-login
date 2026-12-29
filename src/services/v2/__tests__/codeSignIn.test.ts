@@ -374,6 +374,27 @@ describe('v2CodeSession on Turnkey’s current flow', () => {
     });
   });
 
+  it('takes the key to use, such as the one a phone was proven with, and makes no other', async () => {
+    accounts();
+    const held = generateP256KeyPair();
+    const generate = vi.fn();
+    const { session } = await v2CodeSession(
+      user,
+      code,
+      { ...stepsFor(), generateP256KeyPair: generate } as SignInSteps,
+      { privateKey: held.privateKey, publicKey: held.publicKey },
+    );
+    expect(generate).not.toHaveBeenCalled();
+    expect(sealOtpCode).toHaveBeenCalledWith('123456', 'target', held.publicKey);
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body)).sessionPublicKey).toBe(
+      held.publicKey,
+    );
+    expect(session).toMatchObject({
+      privateKey: held.privateKey,
+      publicKey: held.publicKey,
+    });
+  });
+
   it('a wrong code is invalid, and no login is tried', async () => {
     fetchMock.mockResolvedValue(answer(401, { error: { code: 'x', message: 'm' } }));
     await expect(v2CodeSession(user, code, stepsFor())).rejects.toMatchObject({

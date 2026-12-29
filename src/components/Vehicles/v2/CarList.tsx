@@ -55,6 +55,9 @@ const STATE_LABEL: Partial<Record<CarState, TranslationKey>> = {
   'deleted-soft': 'cars.deleted_soft',
   'deleted-hard': 'cars.deleted_hard',
   'sold': 'cars.sold',
+  // The SDK read both as sold before 0.11; nothing moves a car yet.
+  'moved': 'cars.sold',
+  'incoming': 'cars.sold',
 };
 
 /**

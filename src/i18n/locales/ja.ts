@@ -147,6 +147,8 @@ const ja: LocaleResources = {
   'signin.google': 'Googleで続行',
   'signin.apple': 'Appleで続行',
   'signin.passkey': 'パスキーでサインイン',
+  'signin.use_phone': '電話番号を使う',
+  'signin.use_email': 'メールアドレスを使う',
   'signin.signing_in': 'サインインしています…',
   'signin.error.details':
     'アカウント情報を取得できませんでした。もう一度お試しください。',
@@ -183,22 +185,90 @@ const ja: LocaleResources = {
   'otp.body_sms': 'アカウントの電話番号に6桁のコードをSMSで送信しました。',
   'otp.text_instead': '代わりにSMSでコードを受け取る',
   'otp.email_instead': '代わりにメールでコードを受け取る',
+  'otp.other_email': '別のメールアドレスを使用',
   'otp.use_passkey': '代わりにパスキーを使う',
   'phone.title': '電話番号を追加',
-  'phone.why': 'SMSで届くコードでサインインできます。',
+  'phone.why': 'メールを確認できないときも、SMSで届くコードでサインインできます。',
   'phone.number_label': '電話番号',
-  'phone.number_hint': '国番号を含めて入力してください（例：+81 90 1234 5678）。',
   'phone.send': 'SMSでコードを受け取る',
-  'phone.code_sent': '{{phone}}に6桁のコードをSMSで送信しました。',
-  'phone.verify': '確認',
   'phone.change_number': '別の番号を使う',
-  'phone.saved': '電話番号を保存しました。SMSで届くコードでサインインできます。',
-  'phone.continue': '続ける',
   'phone.not_now': '今はしない',
   'phone.error': '電話番号を追加できませんでした。もう一度お試しください。',
-  'phone.error_code': 'コードが正しくありません。確認してもう一度お試しください。',
-  'phone.error_number':
-    'この番号にSMSを送信できませんでした。確認してもう一度お試しください。',
+  'phone.us_ca_hint':
+    '現在ご利用いただけるのは米国とカナダの番号のみです。SMSの受信料やデータ通信料がかかる場合があります。',
+  'phone.error_incomplete': '米国またはカナダの10桁の電話番号を入力してください。',
+  'phone.error_country':
+    'この国の番号にはまだSMSを送信できません。代わりにメールアドレスを使ってください。',
+  'phone.error_locked': 'この番号へのコードの送信回数が多すぎます。',
+  'phone.error_locked_next':
+    '{{time}}後にもう一度お試しいただくか、メールアドレスを使ってください。',
+  'phone.error_off': '現在、SMSでコードを送信できません。',
+  'phone.error_off_next': '代わりにメールアドレスを使ってください。',
+  'phone.error_refused': 'この番号にSMSを送信できませんでした。',
+  'phone.error_refused_next':
+    '固定電話や一部のインターネット電話の番号はSMSを受信できません。代わりにメールアドレスを使ってください。',
+  'phone.add_later': '電話番号は後から追加できます。',
+  'phone.adding': '電話番号を追加しています…',
+  'phone.email_title': 'メールアドレスを入力してください',
+  'phone.email_body':
+    '{{phone}}はまだDIMOアカウントに登録されていません。メールアドレスを入力して、アカウントを探すか、新しく作成してください。',
+  'phone.replace_title': '電話番号を変更しますか？',
+  'phone.replace_body':
+    'このアカウントには、末尾が{{last2}}の番号がすでに登録されています。登録できる番号は1アカウントにつき1つです。',
+  'phone.replace_use': '{{phone}}を使う',
+  'phone.replace_keep': '末尾が{{last2}}の番号のままにする',
+  'phone.move_title': 'この番号は別のアカウントに登録されています',
+  'phone.move_body':
+    '{{phone}}をこのアカウントに移しますか？元のアカウントでは、この番号でのサインインやSMSの受信ができなくなります。元の所有者にはメールでお知らせします。',
+  'phone.move_yes': 'ここに移す',
+  'phone.moved_today_title': 'この番号は今日すでに移されています',
+  'phone.moved_today_body':
+    '{{phone}}を移せるのは1日1回です。明日もう一度お試しいただくか、別の番号を使ってください。サインインは完了しています。',
+  'phone.added_title': '電話番号を追加しました',
+  'phone.added_body': '{{phone}}でサインインできるようになりました。',
+  'phone.added_moved':
+    'この番号を元のアカウントから外し、所有者にメールでお知らせしました。',
+  'phone.expired_title': '番号をもう一度確認してください',
+  'phone.expired_body':
+    'サインインしましたが、{{phone}}のコードは期限切れです。新しいコードをSMSで送信します。',
+  'phone.unavailable_title': '電話番号を追加できませんでした',
+  'phone.unavailable_body':
+    'サインインしましたが、現在{{phone}}を追加できません。新しいコードでもう一度お試しいただくか、後から追加してください。',
+  'number.why':
+    'サインインに使用します。同意いただいた場合は、車両に関するお知らせもお送りします。',
+  'number.why_none':
+    'SMSのコードでサインインできます。ご希望の場合は、車両に関するお知らせも受け取れます。',
+  'number.none': 'アカウントに電話番号は登録されていません。',
+  'number.open': '続行して番号を表示',
+  'number.again': '続けるには本人確認をしてください。',
+  'number.confirmed': '{{date}}に確認済み',
+  'number.not_confirmed': '未確認',
+  'number.texts': 'SMSでの車両に関するお知らせ',
+  'number.texts_rates': 'メッセージ料金およびデータ通信料がかかる場合があります。',
+  'number.texts_stopped':
+    'STOPと返信されています。SMSを再びオンにするには、(248) 218-9490にSTARTと送信してください。',
+  'number.texts_error': 'SMSに関する選択を保存できませんでした。もう一度お試しください。',
+  'number.change': '番号を変更',
+  'number.remove': '番号を削除',
+  'number.keep': '残す',
+  'number.remove_title': '{{phone}}を削除しますか？',
+  'number.remove_title_unnamed': '電話番号を削除しますか？',
+  'number.remove_body':
+    'この番号ではサインインできなくなり、DIMOからのSMSも届かなくなります。{{email}}では引き続きサインインできます。',
+  'number.error_remove': '番号を削除できませんでした。もう一度お試しください。',
+  'number.error_remove_support': '番号を削除できません。',
+  'number.remove_unknown':
+    '番号が削除されたかどうかを確認できませんでした。もう一度お試しください。',
+  'number.error_load': '電話番号を読み込めませんでした。もう一度お試しください。',
+  'sms_consent.title': '車両に関するSMSを受け取る',
+  'sms_consent.text':
+    'この番号で、車両およびAIアシスタントとの会話に関するDIMOからのSMSを受信することに同意します。メッセージの頻度は一定ではありません。メッセージ料金およびデータ通信料がかかる場合があります。配信停止するにはSTOP、ヘルプが必要な場合はHELPと返信してください。同意は購入の条件ではありません。<termsLink>利用規約</termsLink>および<privacyLink>プライバシーポリシー</privacyLink>をご覧ください。',
+  'sms_consent.on':
+    '{{phone}}で車両に関するSMSがオンになっています。設定でオフにできます。',
+  'sms_consent.stopped':
+    'この番号からSTOPと返信があったため、車両に関するお知らせはオフになっています。再びオンにするには、(248) 218-9490にSTARTと送信してください。',
+  'sms_consent.not_saved':
+    'SMSの設定を保存できませんでした。後からDIMOアプリでオンにできます。',
   'otp.in_seconds': '{{seconds}}秒後',
   'otp.label': '確認コード',
   'otp.digit_label': '6桁中{{index}}桁目',
@@ -214,6 +284,15 @@ const ja: LocaleResources = {
     'そのパスキーは登録されていません。送信したコードを使ってください。',
   'otp.error.passkey':
     'パスキーを使用できませんでした。もう一度お試しいただくか、送信したコードを使ってください。',
+  'otp.body_phone': '{{phone}}に6桁のコードを送信しました。有効期限は5分です。',
+  'otp.use_email': '代わりにメールアドレスを使う',
+  'otp.contact_support': 'サポートに問い合わせる',
+  'otp.error.used': 'コードの確認に3回失敗しました。',
+  'otp.error.used_next': '続けるには、コードを再送信してください。',
+  'otp.error.locked': '試行回数が多すぎます。{{time}}後にもう一度お試しください。',
+  'otp.error.locked_next': 'または、メールアドレスでサインインしてください。',
+  'otp.error.support': 'この番号ではサインインできません。',
+  'otp.error.support_next': '問題を解決しますので、DIMOサポートにお問い合わせください。',
   'signup.relay.title': 'Appleがメールアドレスを非公開にしています',
   'signup.relay.body':
     '{{email}} でサインインしようとしています。これはAppleがあなたのアドレスを隠すために作成したアドレスです。ご自身のメールアドレスのアカウントとは別の、新しいDIMOアカウントが作成されます。車両や共有の設定は元のアカウントに残ります。',

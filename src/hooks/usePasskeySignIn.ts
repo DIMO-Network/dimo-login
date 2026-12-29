@@ -38,6 +38,12 @@ const reportedAlready = (error: unknown) =>
  * email field's autofill): true when it signed in. Errors are in `error`; a
  * closed prompt has none. `busy` is true while a `signIn` runs, its prompt
  * included.
+ *
+ * It ends with the form it was asked on: once that is gone, or no longer
+ * `active`, an open prompt closes, and a passkey already approved signs nobody
+ * in and says nothing. Otherwise it could sign in beside, or over, whatever the
+ * person went on to. The loader that hides the form meanwhile isn't leaving:
+ * the screen that uses this hook stays mounted under it.
  */
 export const usePasskeySignIn = ({
   active,
@@ -55,6 +61,14 @@ export const usePasskeySignIn = ({
   // One attempt at a time, a double click included.
   const attempt = useRef(false);
   const loaded = useRef<SignInSteps | null>(null);
+  // Aborted once the form showing now is left.
+  const left = useRef<AbortSignal>(undefined);
+  useEffect(() => {
+    if (!active) return undefined;
+    const leaving = new AbortController();
+    left.current = leaving.signal;
+    return () => leaving.abort();
+  }, [active]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -76,14 +90,25 @@ export const usePasskeySignIn = ({
   const failedPasskey = () =>
     message(email ? 'otp.error.passkey' : 'signin.error.passkey');
 
-  const continueWith = async (session: Promise<KeySession>): Promise<boolean> => {
+  const continueWith = async (
+    session: Promise<KeySession>,
+    signal = left.current,
+  ): Promise<boolean> => {
+    // Approved just as the person left.
+    if (signal?.aborted) return false;
     setError(null);
     setLoadingState(true, message('signin.signing_in'), false);
+    // Leaving takes the loader away at once, not when the request settles: the
+    // next screen may show it too.
+    const hideLoader = () => setLoadingState(false);
+    signal?.addEventListener('abort', hideLoader);
     try {
-      const account = await signInWithPasskeySession(session, email ? { email } : {});
+      const expected = email ? { email } : {};
+      const account = await signInWithPasskeySession(session, expected, signal);
       onSubmit?.(account.email);
       return true;
     } catch (err) {
+      if (signal?.aborted) return false;
       if (named(err, 'UnknownPasskeyError')) {
         setError(unknownPasskey());
       } else if (named(err, 'PasskeyOtherAccountError') && email) {
@@ -101,7 +126,8 @@ export const usePasskeySignIn = ({
       }
       return false;
     } finally {
-      setLoadingState(false);
+      signal?.removeEventListener('abort', hideLoader);
+      if (!signal?.aborted) hideLoader();
     }
   };
 
@@ -115,16 +141,19 @@ export const usePasskeySignIn = ({
     setBusy(true);
     setError(null);
     const ready = loaded.current;
+    const signal = left.current;
     // Only the prompt's own refusal can be a person closing it.
     let prompting = false;
     try {
       const steps = ready ?? (await loadSignInSteps());
+      if (signal?.aborted) return;
       prompting = true;
-      const { picked, session } = steps.startPasskeySession();
+      const { picked, session } = steps.startPasskeySession({ signal });
       await picked;
       prompting = false;
-      await continueWith(session);
+      await continueWith(session, signal);
     } catch (err) {
+      if (signal?.aborted) return;
       const closed = prompting && isPromptClosed(err);
       if (closed && ready) return;
       if (!closed && !reportedAlready(err)) captureException(err);

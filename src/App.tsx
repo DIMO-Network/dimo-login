@@ -39,6 +39,10 @@ import {
   PasskeyLoginFail,
   PasskeyOffer,
   PhoneAdd,
+  PhoneCode,
+  PhoneEmail,
+  PhoneFinish,
+  PhoneNumber,
   preloadScreens,
   ProvisionDeveloperLicense,
   RelayEmailNotice,
@@ -54,7 +58,7 @@ import { useInitialLanguagePending, useLanguage, useT } from './i18n';
 import { useLanguageSync } from './i18n/useLanguageSync';
 
 const App = () => {
-  const { setJwt, setUser, accountRequest } = useAuthContext();
+  const { setJwt, setUser, accountRequest, continueAfterSignIn } = useAuthContext();
   const {
     clientId,
     devLicenseAlias,
@@ -204,7 +208,13 @@ const App = () => {
     [UiStates.PASSKEY_GENERATOR]: <PasskeyGeneration />,
     [UiStates.SIGNUP_RELAY_NOTICE]: <RelayEmailNotice />,
     [UiStates.PASSKEY_OFFER]: <PasskeyOffer />,
-    [UiStates.PHONE_ADD]: <PhoneAdd />,
+    [UiStates.PHONE_ADD]: <PhoneAdd onDone={continueAfterSignIn} />,
+    // The email screen again, with the number's field in place of the email's.
+    [UiStates.PHONE_INPUT]: <EmailInput onSubmit={setEmail} />,
+    [UiStates.PHONE_CODE]: <PhoneCode />,
+    // A number no account has: its person's email comes next, then it is added.
+    [UiStates.PHONE_EMAIL]: <PhoneEmail onSubmit={setEmail} />,
+    [UiStates.PHONE_FINISH]: <PhoneFinish onDone={continueAfterSignIn} />,
     [UiStates.VEHICLE_MANAGER]: <VehicleManager />,
     [UiStates.MANAGE_VEHICLE]: <ManageVehicle />,
     [UiStates.ADVANCED_TRANSACTION]: <AdvancedTransaction />,
@@ -223,13 +233,18 @@ const App = () => {
     [UiStates.LOGOUT]: <Logout />,
     [UiStates.PROVISION_DEVELOPER_LICENSE]: <ProvisionDeveloperLicense />,
     [UiStates.CONNECTED_APPS]: <ConnectedApps />,
+    [UiStates.PHONE_NUMBER]: <PhoneNumber />,
     [UiStates.APP_SIGN_IN]: <AppSignIn />,
   };
+
+  // The email's and the phone number's forms are one screen, which stays mounted
+  // between them: it finishes a Google or Apple return, and only once.
+  const screenKey = uiState === UiStates.PHONE_INPUT ? UiStates.EMAIL_INPUT : uiState;
 
   return (
     <AppShell>
       {/* Keyed by the screen, so Back recovers from one that failed. */}
-      <ScreenErrorBoundary key={uiState} firstScreen={firstScreen}>
+      <ScreenErrorBoundary key={screenKey} firstScreen={firstScreen}>
         <Suspense fallback={<LoadingScreen />}>
           {componentMap[uiState] || null}
           <FocusScreenHeading firstScreen={firstScreen} />

@@ -21,6 +21,7 @@ import {
 } from './turnkeyService';
 import { GenerateChallengeParams, SubmitChallengeParams } from '../models/web3';
 import type { TStamper } from '../utils/authUtils';
+import { stopIfLeft } from '../utils/stopIfLeft';
 import { getOAuthRedirectUri } from '../utils/authUrls';
 import { isTokenExpired } from './tokenService';
 
@@ -60,12 +61,14 @@ const LOGIN_CLIENT_ID = 'login-with-dimo';
 /**
  * `passkeySub`: the API-key session a passkey opened (a passkey sign-in, or a
  * sign-up's, whose account has its new passkey). The key stays in memory, and
- * once the session lapses the passkey renews it (turnkeyService).
+ * once the session lapses the passkey renews it (turnkeyService). `jwt`: the
+ * session's token.
  */
 async function initializeKernelClient(
   subOrganizationId: string,
   stamper: TStamper,
   passkeySub: string | null,
+  jwt: string | null,
 ): Promise<{
   smartContractAddress: `0x${string}`;
   walletAddress: `0x${string}`;
@@ -73,7 +76,7 @@ async function initializeKernelClient(
 }> {
   let expires: number;
   if (stamper instanceof ApiKeyStamper) {
-    await openApiKeySession(subOrganizationId, stamper, passkeySub);
+    await openApiKeySession(subOrganizationId, stamper, passkeySub, jwt);
     expires = getKernelSigner().apiSessionClient.expires;
   } else {
     expires = await initializePasskey(subOrganizationId);
@@ -142,19 +145,25 @@ async function submitSignedChallenge({
   return jwtResponse.data.access_token;
 }
 
-/** Signs dex's challenge with the open session, for a token issued to `clientId`. */
+/**
+ * Signs dex's challenge with the open session, for a token issued to `clientId`.
+ * `left` ends it between the steps: by then the session may be another person's.
+ */
 async function tokenFor(
   clientId: string | null,
   redirectUri: string,
   smartContractAddress: string,
+  left?: AbortSignal,
 ): Promise<string> {
   const { challenge, state } = await getChallenge({
     clientId,
     redirectUri,
     smartContractAddress,
   });
+  stopIfLeft(left);
 
   const signature = await signChallenge(challenge);
+  stopIfLeft(left);
   if (!signature) {
     throw new Error('Failed to sign challenge');
   }
@@ -187,13 +196,18 @@ export async function authenticateUser(
   redirectUri: string,
   subOrganizationId: string | null,
   stamper: TStamper,
-  { passkeySub = null }: { passkeySub?: string | null } = {},
+  {
+    passkeySub = null,
+    jwt = null,
+    left,
+  }: { passkeySub?: string | null; jwt?: string | null; left?: AbortSignal } = {},
 ) {
   if (!subOrganizationId) {
     throw new Error('Could not authenticate user, account not deployed');
   }
   const { smartContractAddress, walletAddress, turnkeySessionExpiration } =
-    await initializeKernelClient(subOrganizationId, stamper, passkeySub);
+    await initializeKernelClient(subOrganizationId, stamper, passkeySub, jwt);
+  stopIfLeft(left);
 
   // An app DID gets no token: dex never sees a DID as a client. The Turnkey
   // session above is all its share and its sign-in code need (accounts v2,
@@ -207,7 +221,7 @@ export async function authenticateUser(
     };
   }
 
-  const accessToken = await tokenFor(clientId, redirectUri, smartContractAddress);
+  const accessToken = await tokenFor(clientId, redirectUri, smartContractAddress, left);
 
   return {
     accessToken,

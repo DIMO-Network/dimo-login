@@ -122,7 +122,12 @@ import {
   getSessionStamper,
   initializePasskey,
 } from '../turnkeyService';
-import { clearSessionStamper, getPasskeySessionSub } from '../sessionStamper';
+import {
+  clearSessionStamper,
+  getPasskeySessionSub,
+  getSessionJwt,
+  setSessionStamper,
+} from '../sessionStamper';
 import { logout } from '../../utils/authUtils';
 
 const SUB = 'sub-alice';
@@ -249,6 +254,37 @@ describe('the email-code session', () => {
     await getKernelSigner().openSessionWithApiStamper(SUB, stamper);
 
     expect(getSessionStamper()).toBe(stamper);
+  });
+});
+
+describe('the session’s token', () => {
+  const stamper = () => getApiKeyStamper({ credentialBundle: 'b', embeddedKey: 'k' });
+
+  it('is kept beside the stamper after a passkey sign-in, in memory only', async () => {
+    await initializePasskey(SUB);
+    expect(getSessionJwt()).toBe(
+      (turnkey.state.loginResult as ReturnType<typeof fullSession>).stampLoginResult
+        .session,
+    );
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
+  it('is the one a code’s session opens with, and none for a session that has none', async () => {
+    await getKernelSigner().openSessionWithApiStamper(SUB, stamper(), null, 'code-jwt');
+    expect(getSessionJwt()).toBe('code-jwt');
+    // A v1 code's.
+    await getKernelSigner().openSessionWithApiStamper(SUB, stamper());
+    expect(getSessionJwt()).toBeNull();
+  });
+
+  it('goes with the stamper: when the session ends, and when it lapses', async () => {
+    await getKernelSigner().openSessionWithApiStamper(SUB, stamper(), null, 'code-jwt');
+    getKernelSigner().resetClient();
+    expect(getSessionJwt()).toBeNull();
+
+    setSessionStamper(stamper(), Date.now() - 1, null, 'code-jwt');
+    expect(getSessionStamper()).toBeNull();
+    expect(getSessionJwt()).toBeNull();
   });
 });
 

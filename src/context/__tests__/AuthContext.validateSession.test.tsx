@@ -188,6 +188,7 @@ beforeEach(() => {
   (useUIManager as Mock).mockReturnValue({
     setUiState,
     setError: vi.fn(),
+    setComponentData: vi.fn(),
     entryState: 'VEHICLE_MANAGER',
   });
   (signInStepsWithSigner as Mock).mockResolvedValue(signInSteps);

@@ -2,13 +2,13 @@
  * frameGuard.ts
  *
  * Steps that sign something, or send a transaction, don't run inside another
- * site's frame. Embedded (isEmbed), the login is a frame the embedding page
+ * site's frame. Framed (isFramed), the login is something the page around it
  * draws over and around, so it can't show that a click on Share, Approve or
  * Sign was meant for it. Sign-in still works embedded; a step that signs offers
  * a window of its own instead, where the person sees the whole page.
  */
 import { UiStates } from '../enums';
-import { isEmbed } from './isEmbed';
+import { isFramed } from './isEmbed';
 
 /**
  * The screens that sign, or lead straight to one that does. An app may name any
@@ -27,11 +27,12 @@ export const SIGNING_STATES: ReadonlySet<string> = new Set<string>([
   UiStates.SIGN_MESSAGE,
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.PHONE_NUMBER,
 ]);
 
-/** Whether this page is embedded and one of `states` is a step that signs. */
+/** Whether this page is in a frame and one of `states` is a step that signs. */
 export const signingInFrame = (...states: (string | null | undefined)[]): boolean =>
-  isEmbed() && states.some((state) => Boolean(state) && SIGNING_STATES.has(state!));
+  isFramed() && states.some((state) => Boolean(state) && SIGNING_STATES.has(state!));
 
 /**
  * Steps that can't go on in a window of their own: provisioning hands its key
@@ -43,6 +44,7 @@ export const signingInFrame = (...states: (string | null | undefined)[]): boolea
 const NO_OWN_WINDOW: ReadonlySet<string> = new Set<string>([
   UiStates.PROVISION_DEVELOPER_LICENSE,
   UiStates.CONNECTED_APPS,
+  UiStates.PHONE_NUMBER,
   UiStates.ADVANCED_TRANSACTION,
   UiStates.SIGN_MESSAGE,
 ]);

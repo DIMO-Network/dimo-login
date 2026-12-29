@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import debounce from 'lodash/debounce';
 import { DevicePhoneMobileIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
@@ -11,20 +11,29 @@ import {
 import { useAuthContext } from '../../context/AuthContext';
 import { UiStates } from '../../enums';
 import { usePasskeySignIn } from '../../hooks/usePasskeySignIn';
+import { usePhoneProof } from '../../hooks/usePhoneProof';
 import { message, translateText, useT, type Message } from '../../i18n';
 import { ActionBar, Button, DoneHeader, ErrorBox, Notice, Screen } from '../ui';
 import { CODE_LENGTH, CodeBoxes, hasNewDigit } from './CodeBoxes';
+import { statusOf } from '../../utils/errorStatus';
 import { canSignInWithPasskey } from '../../utils/passkeySignIn';
 import { reportOnce } from '../../utils/reportOnce';
 
 type Channel = 'email' | 'sms';
 
 /**
- * accounts v2 sends a second code on the same channel no sooner than this
- * (V2_EMAIL_CODE_MIN_INTERVAL_SECONDS): one asked for sooner is never sent,
- * and the code already sent stops being the one the screen checks.
+ * accounts v2 sends a second code on the same channel no sooner than this. An
+ * email asked for sooner (V2_EMAIL_CODE_MIN_INTERVAL_SECONDS) is never sent, and
+ * the code already sent stops being the one the screen checks. A number gets one
+ * text a minute, whoever asks: sooner, accounts answers with the code still
+ * live and texts nothing.
  */
-const V2_CODE_GAP_MS = 30_000;
+const V2_CODE_GAP_MS: Record<Channel, number> = { email: 30_000, sms: 60_000 };
+/**
+ * How long a code is checked before the ways out come back. The check goes on
+ * (a deploy alone can take minutes) until the person takes one.
+ */
+const WAY_OUT_MS = 15_000;
 const other = (channel: Channel): Channel => (channel === 'sms' ? 'email' : 'sms');
 
 interface OtpInputProps {
@@ -34,12 +43,6 @@ interface OtpInputProps {
 // codeRejected: the code itself was wrong, so the boxes show as invalid; a
 // code that couldn't be sent leaves them alone.
 type OtpError = { message: Message; detail?: string; codeRejected?: boolean };
-
-/** The HTTP status a failure carries (V2CodeError, the SDK's errors), if any. */
-const statusOf = (err: unknown): number | undefined => {
-  const { status } = (err ?? {}) as { status?: unknown };
-  return typeof status === 'number' ? status : undefined;
-};
 
 /** accounts' lock after too many codes or tries (429). */
 const isLock = (err: unknown) => err instanceof V2CodeError && err.kind === 'locked';
@@ -53,12 +56,15 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // The account the code goes to (requestV2Code below); the email typed on the
   // sign-in screen only until an account is set.
   const email = user?.email || emailProp || '';
-  const { setError: setScreenError, setUiState } = useUIManager();
+  const { setBusy, setError: setScreenError, setUiState } = useUIManager();
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [otpId, setOtpId] = useState('');
   // A v2 code's target (Turnkey's): the code is sealed to it on this device.
   const [encryptionTarget, setEncryptionTarget] = useState('');
+  // The code to check went by text: not the same as `channel` once a send fails.
+  const [texted, setTexted] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState<OtpError | null>(null);
   // Only DIMO support can sign this email in: nothing is offered again.
   const [needsSupport, setNeedsSupport] = useState(false);
@@ -80,7 +86,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const waitSeconds = (via: Channel) => {
     const at = sentAt[via];
     if (at === undefined) return 0;
-    return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS - now) / 1000));
+    return Math.max(0, Math.ceil((at + V2_CODE_GAP_MS[via] - now) / 1000));
   };
   const withWait = (label: string, seconds: number) =>
     seconds > 0 ? `${label} · ${t('otp.in_seconds', { seconds })}` : label;
@@ -89,11 +95,32 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   // passkey" does, and only one for this email signs in. Embedded too: the
   // browser may not remember the account there, and the iframe's `allow`
   // attribute decides whether the prompt works, as for PASSKEY_LOGIN.
-  const passkeyOffered = canSignInWithPasskey();
+  // Not for a phone number's email: only its code carries the number on.
+  const phoneProof = usePhoneProof();
+  const [forPhone] = useState(() => phoneProof.held() !== null);
+  const passkeyOffered = canSignInWithPasskey() && !forPhone;
   const passkey = usePasskeySignIn({ active: passkeyOffered, email });
   useEffect(() => {
     if (passkey.error) setError({ message: passkey.error });
   }, [passkey.error]);
+
+  // While a code is checked, Back and "Use another account" wait for the answer,
+  // or for WAY_OUT_MS. Leaving ends the check, so two never sign in at once.
+  const leaving = useRef<AbortController | null>(null);
+  useEffect(() => () => leaving.current?.abort(), []);
+  useEffect(() => {
+    if (!verifying) return undefined;
+    setBusy(true);
+    const timer = setTimeout(() => {
+      setBusy(false);
+      setSlow(true);
+    }, WAY_OUT_MS);
+    return () => {
+      clearTimeout(timer);
+      setBusy(false);
+      setSlow(false);
+    };
+  }, [verifying, setBusy]);
 
   const sendV2Code = async (isResend: boolean, via: Channel) => {
     const { codeId, encryptionTarget: target } = await requestV2Code(user.email, via);
@@ -102,6 +129,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     setNow(at);
     setOtpId(codeId);
     setEncryptionTarget(target);
+    setTexted(via === 'sms');
     setResent(isResend);
   };
 
@@ -147,11 +175,17 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
   const handleSubmit = async () => {
     // A passkey attempt and a code never race each other to sign in.
     if (!complete || verifying || passkey.busy) return;
+    const check = new AbortController();
+    leaving.current = check;
     try {
       setVerifying(true);
       setError(null);
-      await completeOTPLogin({ otpId, otpCode: code, encryptionTarget });
+      await completeOTPLogin(
+        { otpId, otpCode: code, encryptionTarget, ...(texted && { texted }) },
+        check.signal,
+      );
     } catch (err: unknown) {
+      if (check.signal.aborted) return;
       // The code was right, and no code will do (reported where it was thrown).
       if (err instanceof AccountNeedsSupportError) {
         setNeedsSupport(true);
@@ -186,6 +220,16 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
     } finally {
       setVerifying(false);
     }
+  };
+
+  const leave = () => {
+    leaving.current?.abort();
+    if (forPhone) {
+      setUiState(UiStates.PHONE_EMAIL, { setBack: true, removeCurrent: true });
+      return;
+    }
+    resetUser();
+    setUiState(UiStates.EMAIL_INPUT);
   };
 
   const actions = needsSupport ? undefined : (
@@ -292,12 +336,11 @@ export const OtpInput: React.FC<OtpInputProps> = ({ email: emailProp }) => {
         variant="ghost"
         size="sm"
         className="self-start"
-        onClick={() => {
-          resetUser();
-          setUiState(UiStates.EMAIL_INPUT);
-        }}
+        // A code being verified signs in, or says why not, before another account starts.
+        disabled={verifying && !slow}
+        onClick={leave}
       >
-        {t('signin.other_account')}
+        {t(forPhone ? 'otp.other_email' : 'signin.other_account')}
       </Button>
     </Screen>
   );

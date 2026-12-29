@@ -201,7 +201,10 @@ export const previewFailure = ({ state }: CarDeletePreview): DeleteFailure | nul
       return { kind: 'already', mode: 'soft' };
     case 'deleted-hard':
       return { kind: 'already', mode: 'hard' };
+    // Moved to another account, or still on its way here: SDK 0.9 read both as sold.
     case 'sold':
+    case 'moved':
+    case 'incoming':
       return { kind: 'not_controlled' };
     default:
       return { kind: 'failed' };
